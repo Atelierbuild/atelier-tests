@@ -12,41 +12,35 @@ api.get('/auth/me').then(({ user }) => user && location.replace(safeNext)).catch
 function render(error = '') {
   const signup = mode === 'signup';
   $('#root').innerHTML = `
-  <main class="auth">
-    <section class="auth-art" aria-hidden="true">
-      <span class="brand">${LOGO_SVG}<strong>Atelier</strong></span>
-      <div class="frames"><span></span><span></span><span></span></div>
-      <blockquote><p>Where creative teams <em>make things</em> together.</p></blockquote>
-      <div class="credits"><span>Plan · Dossier · Approve</span><span>Est. 2026</span></div>
-    </section>
-    <section class="auth-form-side">
-      <div class="auth-box reveal">
-        <div>
-          <div class="eyebrow">${signup ? 'New to Atelier' : 'Welcome back'}</div>
-          <h1 class="mt-8">${signup ? 'Start your studio' : 'Sign in to Atelier'}</h1>
-        </div>
-        <div class="tabs auth-tabs" role="tablist">
-          <button type="button" class="tab ${signup ? '' : 'active'}" role="tab" data-mode="signin" aria-selected="${!signup}">Sign in</button>
-          <button type="button" class="tab ${signup ? 'active' : ''}" role="tab" data-mode="signup" aria-selected="${signup}">Create account</button>
-        </div>
-        <form class="auth-form" novalidate>
-          ${signup ? `<label class="field"><span class="label">Full name</span><input class="input" name="name" autocomplete="name" required placeholder="Emmanuel Adams"></label>` : ''}
-          <label class="field"><span class="label">Email</span><input class="input" type="email" name="email" autocomplete="email" required placeholder="you@studio.com"></label>
-          <label class="field"><span class="label">Password</span>
-            <span class="pw-wrap"><input class="input" type="password" name="password" autocomplete="${signup ? 'new-password' : 'current-password'}" required minlength="8" placeholder="${signup ? 'At least 8 characters' : 'Your password'}">
-            <button type="button" class="icon-btn" id="pw-toggle" aria-label="Show password">${icon('eye', 'icon-sm')}</button></span>
-          </label>
-          ${error ? `<p class="error-text" role="alert">${esc(error)}</p>` : ''}
-          <button class="btn btn-dark btn-lg btn-block mt-8" type="submit">${signup ? 'Create account' : 'Sign in'} ${icon('arrowRight', 'icon-sm')}</button>
-        </form>
-        ${
-          signup
-            ? '<p class="auth-legal">Free while in preview. No card required.</p>'
-            : `<div class="demo-hint"><div class="grow"><strong>Exploring?</strong><div class="tiny muted mt-8" style="margin-top:2px"><code>demo@atelier.app</code> · <code>atelier123</code></div></div><button class="btn btn-light btn-sm" id="use-demo" type="button">Use demo</button></div>`
-        }
+  <div class="ambient">
+    <div class="float-card">
+      <div class="float-head"><span class="brand">${LOGO_SVG}Atelier</span></div>
+      <div class="auth-tabs" role="tablist">
+        <button type="button" role="tab" data-mode="signin" class="${signup ? '' : 'active'}" aria-selected="${!signup}">Sign in</button>
+        <button type="button" role="tab" data-mode="signup" class="${signup ? 'active' : ''}" aria-selected="${signup}">Create account</button>
       </div>
-    </section>
-  </main>`;
+      <form class="auth-form" novalidate>
+        <div>
+          <h1 class="auth-title">${signup ? 'Start creating together' : 'Welcome back'}</h1>
+          <p class="muted small mt-8">${signup ? 'Create an account to start a project and invite your team.' : 'Sign in to pick up where your team left off.'}</p>
+        </div>
+        ${signup ? `<label class="field"><span class="label">Full name</span><input class="input" name="name" autocomplete="name" required placeholder="Emmanuel Adams"></label>` : ''}
+        <label class="field"><span class="label">Email</span><input class="input" type="email" name="email" autocomplete="email" required placeholder="you@studio.com"></label>
+        <label class="field"><span class="label">Password</span>
+          <span class="pw-wrap"><input class="input" type="password" name="password" autocomplete="${signup ? 'new-password' : 'current-password'}" required minlength="8" placeholder="${signup ? 'At least 8 characters' : 'Your password'}">
+          <button type="button" class="icon-btn" id="pw-toggle" aria-label="Show password">${icon('eye', 'icon-sm')}</button></span>
+        </label>
+        ${error ? `<p class="error-text" role="alert">${esc(error)}</p>` : ''}
+        <button class="btn btn-dark btn-lg btn-block" type="submit">${signup ? 'Create account' : 'Sign in'}</button>
+      </form>
+      ${
+        signup
+          ? ''
+          : `<div class="demo-hint">Trying it out? Use the demo account: <code>demo@atelier.app</code> / <code>atelier123</code>
+             <button class="btn btn-light btn-sm mt-8" id="use-demo" type="button">Fill in demo account</button></div>`
+      }
+    </div>
+  </div>`;
   bind();
 }
 

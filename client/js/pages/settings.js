@@ -2,7 +2,6 @@ import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { mountShell } from '../layout.js';
 import { $, esc, avatar, toast, handleError } from '../ui.js';
-import { hapticsEnabled, setHaptics, hapticsSupported, haptic } from '../haptics.js';
 
 let user = await mountShell({ crumbs: '<span class="current">Settings</span>' });
 const { fields } = await api.get('/spring/fields').catch(() => ({ fields: [] }));
@@ -10,8 +9,7 @@ const { fields } = await api.get('/spring/fields').catch(() => ({ fields: [] }))
 function render() {
   $('#content').innerHTML = `
   <div class="narrow">
-    <div class="eyebrow">Account</div>
-    <h1 class="h1 mt-8">Settings</h1>
+    <h1 class="h1">Settings</h1>
     <p class="muted mt-8">Your profile is what collaborators see in galleries, chats and project pages.</p>
     <div class="settings-grid">
       <section class="panel">
@@ -38,13 +36,6 @@ function render() {
           <label class="field"><span class="label">New password</span><input class="input" type="password" name="next" autocomplete="new-password" minlength="8" required></label>
           <div class="full"><button class="btn btn-light">Change password</button></div>
         </form>
-      </section>
-      <section class="panel">
-        <h2 class="h3">Preferences</h2>
-        <label class="row between gap-12" style="cursor:pointer">
-          <div><strong class="small">Haptic feedback</strong><p class="tiny muted">Gentle vibrations when you tap, complete or drop things on phones that support it${hapticsSupported() ? '' : ' (not available on this device)'}.</p></div>
-          <input type="checkbox" id="haptics-toggle" class="switch" ${hapticsEnabled() ? 'checked' : ''}>
-        </label>
       </section>
       <section class="panel">
         <h2 class="h3">Account</h2>
@@ -95,11 +86,6 @@ function bind() {
     } catch (err) {
       handleError(err);
     }
-  });
-  $('#haptics-toggle').addEventListener('change', (e) => {
-    setHaptics(e.target.checked);
-    if (e.target.checked) haptic('success');
-    toast(e.target.checked ? 'Haptics on' : 'Haptics off');
   });
   $('#logout').addEventListener('click', async () => {
     await api.post('/auth/logout');

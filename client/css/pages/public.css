@@ -24,17 +24,15 @@
   background: linear-gradient(90deg, rgba(0, 0, 0, 0.55) 0%, rgba(0, 0, 0, 0.15) 70%), linear-gradient(0deg, rgba(0, 0, 0, 0.35), transparent 60%);
 }
 .pub-hero h1 {
-  font-family: var(--serif);
-  font-size: clamp(52px, 7vw, 92px);
-  font-weight: 400;
-  letter-spacing: -0.02em;
-  line-height: 0.95;
+  font-size: clamp(40px, 6vw, 68px);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1;
 }
 .pub-kicker {
-  font-family: var(--mono);
   font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.12em;
+  font-weight: 700;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   margin-top: 12px;
   opacity: 0.9;
@@ -89,26 +87,21 @@
 }
 .stat strong {
   display: block;
-  font-size: 26px;
-  font-weight: 600;
-  letter-spacing: -0.04em;
-  font-variant-numeric: tabular-nums;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 .stat span {
-  font-family: var(--mono);
-  font-size: 10.5px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
 }
 .pub-section {
   margin-top: 48px;
 }
 .pub-section > h2 {
-  font-family: var(--serif);
-  font-size: 36px;
-  font-weight: 400;
-  letter-spacing: -0.015em;
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   margin-bottom: 16px;
 }
 .tile-grid {
@@ -215,19 +208,17 @@
   padding: 48px;
   border-radius: var(--r-xl);
   color: #fff;
-  background: var(--grain), radial-gradient(60% 120% at 85% 40%, rgba(240, 83, 45, 0.85) 0%, transparent 70%), linear-gradient(110deg, #17120e 0%, #2b1d15 45%, #6a2c18 100%);
+  background: radial-gradient(60% 120% at 85% 50%, #e0248a 0%, transparent 70%), linear-gradient(110deg, #1a0b24 0%, #4c1561 45%, #a0279a 100%);
   box-shadow: var(--shadow-lg);
 }
 .cta h2 {
-  font-family: var(--serif);
-  font-size: clamp(40px, 5vw, 64px);
-  font-weight: 400;
-  letter-spacing: -0.02em;
-  line-height: 0.98;
+  font-size: clamp(30px, 4vw, 44px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
 }
 .cta h2 span {
-  font-style: italic;
-  color: #ffb79c;
+  color: #ff5fa8;
 }
 .cta .btn {
   margin-top: 20px;
@@ -259,25 +250,4 @@
   .cta {
     padding: 28px;
   }
-}
-
-.stats {
-  border: 0;
-  box-shadow: var(--shadow-sm), 0 0 0 1px var(--border);
-}
-.info-tile {
-  border: 0;
-  box-shadow: var(--shadow-sm), 0 0 0 1px var(--border);
-  transition: box-shadow 0.2s, transform 0.2s var(--ease);
-}
-a.info-tile:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-md), 0 0 0 1px var(--border-strong);
-}
-.creator {
-  border: 0;
-  box-shadow: var(--shadow-sm), 0 0 0 1px var(--border);
-}
-.pub-hero {
-  min-height: 420px;
 }

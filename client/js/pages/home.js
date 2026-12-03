@@ -1,124 +1,105 @@
 import { api } from '../api.js';
 import { icon } from '../icons.js';
-import { mountShell } from '../layout.js';
-import { haptic } from '../haptics.js';
-import { $, $$, esc, taskRow, emptyState, handleError, timeAgo, parseDate, toast } from '../ui.js';
-import { projectCard } from '../tasks-shared.js';
+import { mountShell, openPalette } from '../layout.js';
+import { $, esc, taskCard, skeletonCards, emptyState, watchRails, handleError } from '../ui.js';
+import { bindTaskCards, projectCard } from '../tasks-shared.js';
 
-const user = await mountShell({ active: 'home', crumbs: '<span class="current">Home</span>' });
+const user = await mountShell({ active: 'home' });
 
-const now = new Date();
-const hour = now.getHours();
-const part = hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening';
+const hour = new Date().getHours();
+const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 const first = esc(user.name.split(' ')[0]);
-const dateLine = now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+
+const QUICK = [
+  ['Storm', 'zap', '/storm.html', '#f1e8ff', '#7c3aed'],
+  ['Create', 'plus', '/new-project.html', '#e7f0ff', '#2563eb'],
+  ['Collaborate', 'users', '/conversations.html', '#e3f7f4', '#0f766e'],
+  ['Gallery', 'grid', '/gallery.html', '#ffe8ef', '#e11d48'],
+  ['Tasks', 'checkCircle', '/projects.html?view=upcoming', '#eaf7e6', '#15803d'],
+  ['Spring', 'cap', '/spring.html', '#fff1e3', '#c2410c'],
+  ['Converse', 'chat', '/conversations.html?new=1', '#efeaff', '#5b21b6'],
+  ['Your Gallery', 'image', '/gallery.html?tab=mine', '#eef0f3', '#3f3f46'],
+];
 
 $('#content').innerHTML = `
-  <div class="reveal">
-    <header class="home-head">
-      <div>
-        <div class="eyebrow">${esc(dateLine)}</div>
-        <h1>Good ${part}, <em>${first}.</em></h1>
-        <p class="summary" id="summary">Gathering your day…</p>
+  <div class="offer-row"><a class="offer" href="/pricing.html"><span class="offer-tag">ANNUAL OFFER</span><span><strong>Get 1 month free</strong> <span class="muted">· same plans, billed once a year</span></span><span class="btn btn-dark btn-sm">See pricing</span></a></div>
+  <section class="hero">
+    <h1>${greeting} ${first}, start creating!</h1>
+    <form class="home-search" id="home-search" role="search">
+      ${icon('search')}
+      <input type="text" placeholder="What would you be doing today?" aria-label="Search or jump to anything">
+      <span class="kbd">⌘K</span>
+    </form>
+  </section>
+  <nav class="quick" aria-label="Quick actions">
+    ${QUICK.map(([l, i, h, bg, ink]) => `<a href="${h}"><span class="tile" style="--tile:${bg};--tile-ink:${ink}">${icon(i)}</span>${l}</a>`).join('')}
+  </nav>
+  ${
+    localStorage.getItem('atelier.tip.dismissed')
+      ? ''
+      : `<div class="tip-banner" id="tip"><span class="icon-btn bordered">${icon('keyboard', 'icon-sm')}</span>
+          <div class="grow"><strong>Move faster with ⌘K.</strong> <span class="muted">Search projects, tasks and people, or create something new, from anywhere.</span></div>
+          <button class="icon-btn" id="tip-close" aria-label="Dismiss tip">${icon('x', 'icon-sm')}</button></div>`
+  }
+  <div class="home-grid">
+    <section class="panel home-projects" aria-labelledby="hp-title">
+      <div class="section-head" style="margin-bottom:8px">
+        <a class="section-title" id="hp-title" href="/projects.html">Projects ${icon('chevronRight', 'icon-sm')}</a>
+        <a class="icon-btn bordered" href="/new-project.html" aria-label="New project" style="width:28px;height:28px">${icon('plus', 'icon-sm')}</a>
       </div>
-      <div class="row gap-8">
-        <a class="btn btn-light" href="/storm.html">${icon('zap', 'icon-sm')} Storm an idea</a>
-        <a class="btn btn-dark" href="/new-project.html">${icon('plus', 'icon-sm')} New project</a>
-      </div>
-    </header>
-    <section class="metrics" id="metrics">${'<div class="skeleton" style="height:112px"></div>'.repeat(4)}</section>
-    <div class="home-grid">
-      <section class="panel" aria-labelledby="up-title">
-        <div class="panel-head">
-          <h2 class="h3" id="up-title">Up next</h2>
-          <div class="tabs" role="tablist" id="up-tabs">
-            <button class="tab active" data-scope="mine">Assigned to me</button>
-            <button class="tab" data-scope="all">Everyone</button>
-          </div>
-        </div>
-        <div class="task-list stagger" id="up-list"><div class="skeleton" style="height:220px;margin:8px 0"></div></div>
-        <a class="section-link" href="/projects.html?view=upcoming" style="margin:10px 0 4px">View all tasks ${icon('chevronRight', 'icon-sm')}</a>
-      </section>
-      <div>
-        <section class="panel" aria-labelledby="pr-title">
-          <div class="panel-head"><h2 class="h3" id="pr-title">Projects</h2><a class="section-link" href="/projects.html">All ${icon('chevronRight', 'icon-sm')}</a></div>
-          <div id="proj-list"><div class="skeleton" style="height:150px"></div></div>
-        </section>
-        <section class="panel activity" aria-labelledby="ac-title">
-          <div class="panel-head"><h2 class="h3" id="ac-title">Activity</h2></div>
-          <div id="activity"><div class="skeleton" style="height:120px"></div></div>
-        </section>
-      </div>
-    </div>
-    <section class="community">
-      <div class="community-head">
-        <div><div class="eyebrow">From the community</div><h2>Projects looking for collaborators</h2></div>
-        <div class="row gap-12">
-          <div class="tabs" id="disc-tabs" role="tablist">
-            ${[['all', 'All'], ['Film', 'Film & TV'], ['Visual Art', 'Visual art'], ['Technology', 'Technology']]
-              .map(([k, l], i) => `<button class="tab${i ? '' : ' active'}" role="tab" data-cat="${k}">${l}</button>`)
-              .join('')}
-          </div>
-          <a class="section-link" href="/discover.html">Explore ${icon('chevronRight', 'icon-sm')}</a>
-        </div>
-      </div>
-      <div class="cards-grid stagger" id="discover-grid">${'<div class="skeleton" style="aspect-ratio:4/3"></div>'.repeat(3)}</div>
+      <div id="home-projects"><div class="skeleton" style="height:80px"></div></div>
     </section>
-  </div>`;
+    <section class="panel home-tasks" aria-labelledby="ht-title">
+      <div class="section-head">
+        <a class="section-title" id="ht-title" href="/projects.html?view=upcoming">${icon('grid', 'icon-sm')} Pending Tasks ${icon('chevronRight', 'icon-sm')}</a>
+      </div>
+      <div class="rail-wrap"><div class="rail" id="home-tasks">${skeletonCards(3)}</div></div>
+    </section>
+  </div>
+  <div class="discover-head">
+    <div class="tabs" id="disc-tabs" role="tablist">
+      ${[['all', 'What’s new'], ['Film', 'Film and TV'], ['Visual Art', 'Visual Art'], ['Technology', 'Technology']]
+        .map(([k, l], i) => `<button class="tab${i ? '' : ' active'}" role="tab" data-cat="${k}">${l}</button>`)
+        .join('')}
+    </div>
+    <a class="section-link" href="/discover.html">Explore all ${icon('chevronRight', 'icon-sm')}</a>
+  </div>
+  <div class="cards-grid" id="discover-grid">${skeletonCards(3)}</div>
+`;
 
-let scope = 'mine';
+$('#home-search').addEventListener('submit', (e) => {
+  e.preventDefault();
+  openPalette($('#home-search input').value);
+});
+$('#home-search input').addEventListener('focus', (e) => {
+  if (!e.target.value) {
+    e.target.blur();
+    openPalette();
+  }
+});
+const tipClose = $('#tip-close');
+tipClose &&
+  tipClose.addEventListener('click', () => {
+    localStorage.setItem('atelier.tip.dismissed', '1');
+    $('#tip').remove();
+  });
+
+// ---- Projects + pending tasks ----
 let tasks = [];
+const membersCache = {};
 
-function weekCount(list) {
-  const end = new Date();
-  end.setHours(23, 59, 59);
-  end.setDate(end.getDate() + 7);
-  return list.filter((t) => t.due_date && parseDate(t.due_date) <= end).length;
-}
-
-async function loadOverview() {
+async function loadProjects() {
   try {
-    const [{ tasks: mine }, { tasks: all }, { projects }, notes] = await Promise.all([
-      api.get('/tasks/pending?mine=1'),
-      api.get('/tasks/pending'),
-      api.get('/projects'),
-      api.get('/notifications'),
-    ]);
-    const dueWeek = weekCount(mine);
-    const review = all.filter((t) => t.approval === 'pending').length;
-    const overdue = mine.filter((t) => t.due_date && parseDate(t.due_date) < new Date(new Date().toDateString())).length;
-    $('#summary').innerHTML =
-      mine.length === 0
-        ? `Nothing is assigned to you right now. A good moment to <a class="link" href="/storm.html">storm an idea</a>.`
-        : `You have <strong>${dueWeek} task${dueWeek === 1 ? '' : 's'}</strong> due this week across <strong>${new Set(mine.map((t) => t.project_id)).size} project${new Set(mine.map((t) => t.project_id)).size === 1 ? '' : 's'}</strong>${overdue ? `, and <strong style="color:var(--danger)">${overdue} overdue</strong>` : ''}.`;
-    const metric = (label, value, sub, href, color) =>
-      `<a class="metric" href="${href}" style="--m:${color}"><span class="eyebrow">${label}</span><strong>${value}</strong><span class="sub">${sub}</span>${icon('arrowRight', 'icon-sm go')}</a>`;
-    $('#metrics').innerHTML = [
-      metric('Due this week', dueWeek, 'assigned to you', '/projects.html?view=upcoming', 'var(--accent)'),
-      metric('Awaiting review', review, 'approvals pending', projects[0] ? `/project.html?id=${projects[0].id}&tab=approvals` : '/projects.html', 'var(--review)'),
-      metric('Open tasks', all.length, `across ${projects.length} project${projects.length === 1 ? '' : 's'}`, '/projects.html', 'var(--progress)'),
-      metric('Unread', notes.unread + notes.unread_messages, `${notes.unread_messages} message${notes.unread_messages === 1 ? '' : 's'}`, '/conversations.html', 'var(--plum)'),
-    ].join('');
-
-    $('#proj-list').innerHTML = projects.length
+    const { projects } = await api.get('/projects');
+    $('#home-projects').innerHTML = projects.length
       ? projects
           .map((p) => {
             const pct = p.stats.tasks ? Math.round((p.stats.done / p.stats.tasks) * 100) : 0;
-            return `<a class="proj-card" href="/project.html?id=${p.id}">
-              <span class="swatch ${p.cover_url ? 'cover' : 'g-' + esc(p.gradient)}" ${p.cover_url ? `style="background-image:url('${esc(p.cover_url)}')"` : ''}></span>
-              <div class="grow"><strong class="truncate">${esc(p.name)}</strong><div class="meta">${p.stats.tasks} tasks · ${p.stats.members} people</div></div>
-              <span class="meter" title="${pct}% complete"><span class="bar" style="--c:${esc(p.color)}"><span style="width:${pct}%"></span></span>${pct}%</span></a>`;
+            return `<a class="proj-row" href="/project.html?id=${p.id}"><span class="dot" style="--c:${esc(p.color)}"></span><span class="truncate">${esc(p.name)}</span>
+              <span class="meta" title="${pct}% of tasks done"><span class="progress" style="--c:${esc(p.color)}"><span style="width:${pct}%"></span></span></span></a>`;
           })
           .join('')
-      : emptyState('folder', 'No projects yet', 'Start one and invite your team.', `<a class="btn btn-dark btn-sm mt-8" href="/new-project.html">New project</a>`);
-
-    const ICON = (t) => (/approv/i.test(t) ? 'approve' : /comment/i.test(t) ? 'chat' : /assign/i.test(t) ? 'userPlus' : /network|added/i.test(t) ? 'users' : 'bell');
-    $('#activity').innerHTML = notes.notifications.length
-      ? notes.notifications
-          .slice(0, 5)
-          .map((n) => `<a class="act-item${n.is_read ? '' : ' unread'}" href="${esc(n.link || '#')}"><span class="ic">${icon(ICON(n.text), 'icon-sm')}</span><div>${esc(n.text)}<time>${timeAgo(n.created_at)}</time></div></a>`)
-          .join('')
-      : '<p class="small muted" style="padding:8px 0">Quiet so far. Updates from your team land here.</p>';
+      : `<p class="muted small" style="padding:8px 4px">No projects yet.</p><a class="btn btn-dark btn-sm mt-8" href="/new-project.html">${icon('plus', 'icon-sm')} Create your first</a>`;
   } catch (e) {
     handleError(e);
   }
@@ -126,63 +107,39 @@ async function loadOverview() {
 
 async function loadTasks() {
   try {
-    ({ tasks } = await api.get(`/tasks/pending${scope === 'mine' ? '?mine=1' : ''}`));
-    $('#up-list').innerHTML = tasks.length
-      ? tasks.slice(0, 7).map((t, i) => taskRow(t, i)).join('')
-      : emptyState('checkCircle', scope === 'mine' ? 'You’re all clear' : 'No open tasks', scope === 'mine' ? 'Nothing assigned to you. Enjoy the calm.' : 'Add tasks from a project timeline.');
+    ({ tasks } = await api.get('/tasks/pending'));
+    const el = $('#home-tasks');
+    if (!tasks.length) {
+      el.parentElement.innerHTML = emptyState('checkCircle', 'Nothing pending', 'Tasks from your projects will show up here.');
+      return;
+    }
+    el.innerHTML = tasks.slice(0, 10).map((t) => taskCard(t, { showProject: true })).join('');
+    watchRails($('.home-tasks'));
   } catch (e) {
     handleError(e);
   }
 }
 
-$('#up-tabs').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-scope]');
-  if (!b || b.dataset.scope === scope) return;
-  scope = b.dataset.scope;
-  $$('#up-tabs .tab').forEach((t) => t.classList.toggle('active', t === b));
-  loadTasks();
-});
-
-$('#up-list').addEventListener('click', async (e) => {
-  const done = e.target.closest('[data-complete]');
-  if (done) {
-    e.stopPropagation();
-    const row = done.closest('.task-row');
-    const t = tasks.find((x) => x.id === +done.dataset.complete);
-    row.classList.add('is-done');
-    haptic('success');
-    try {
-      await api.patch(`/tasks/${t.id}`, { status: 'done' });
-      toast(`“${t.title}” marked done`);
-      setTimeout(() => {
-        row.style.transition = 'opacity .3s, transform .3s';
-        row.style.opacity = '0';
-        row.style.transform = 'translateX(8px)';
-        setTimeout(() => {
-          loadTasks();
-          loadOverview();
-        }, 300);
-      }, 500);
-    } catch (err) {
-      row.classList.remove('is-done');
-      handleError(err);
+bindTaskCards($('#content'), {
+  getTask: (id) => tasks.find((t) => t.id === id),
+  getMembers: async (task) => {
+    if (!membersCache[task.project_id]) {
+      const d = await api.get(`/projects/${task.project_id}`);
+      membersCache[task.project_id] = d.project.members;
     }
-    return;
-  }
-  const row = e.target.closest('[data-task]');
-  if (row) location.href = `/dossier.html?task=${row.dataset.task}`;
-});
-$('#up-list').addEventListener('keydown', (e) => {
-  const row = e.target.closest('[data-task]');
-  if (row && e.key === 'Enter') location.href = `/dossier.html?task=${row.dataset.task}`;
+    return membersCache[task.project_id];
+  },
+  onChange: () => loadTasks(),
 });
 
+// ---- Discover ----
 async function loadDiscover(cat = 'all') {
+  const grid = $('#discover-grid');
   try {
     const { projects } = await api.get('/discover?category=' + encodeURIComponent(cat));
-    $('#discover-grid').innerHTML = projects.length
-      ? projects.slice(0, 3).map((p, i) => projectCard(p).replace('<article class="preview-card', `<article style="--i:${i}" class="preview-card`)).join('')
-      : `<div style="grid-column:1/-1">${emptyState('compass', 'Nothing here yet', 'No public projects in this category.')}</div>`;
+    grid.innerHTML = projects.length
+      ? projects.slice(0, 6).map(projectCard).join('')
+      : `<div style="grid-column:1/-1">${emptyState('compass', 'Nothing here yet', 'No public projects in this category. Check back soon.')}</div>`;
   } catch (e) {
     handleError(e);
   }
@@ -190,10 +147,10 @@ async function loadDiscover(cat = 'all') {
 $('#disc-tabs').addEventListener('click', (e) => {
   const b = e.target.closest('[data-cat]');
   if (!b) return;
-  $$('#disc-tabs .tab').forEach((t) => t.classList.toggle('active', t === b));
+  document.querySelectorAll('#disc-tabs .tab').forEach((t) => t.classList.toggle('active', t === b));
   loadDiscover(b.dataset.cat);
 });
 
-loadOverview();
+loadProjects();
 loadTasks();
 loadDiscover();

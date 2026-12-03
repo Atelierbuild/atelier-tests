@@ -40,21 +40,6 @@ Useful commands:
 
 ---
 
-## Design system
-
-The interface aims for an editorial, film-studio feel: warm paper backgrounds, deep ink, and one vermilion accent kept for the main action.
-
-- **Type:** *Instrument Serif* for display headings, *Geist* for the interface, *Geist Mono* for small labels, dates and counts. The fonts are self-hosted in `client/assets/fonts` (SIL Open Font License), so nothing loads from outside.
-- **Color:** `--ink #1a1814`, `--bg #f6f5f1`, `--accent #f0532d`, plus muted supporting hues (clay, sage, ochre, slate, plum, lagoon). Status colors are blue (in progress), amber (in review) and green (done).
-- **Cover art:** grainy, filmic gradients (`.g-*` classes) that stand in until a project has a real cover image.
-- **Motion:** spring-eased buttons and toasts, staggered entrances, page cross-fades (View Transitions), and node drop-ins on the canvas. All of it switches off when the system "reduce motion" setting is on.
-- **Haptics:** light vibration on taps, completions, drops and errors on phones that support it (`client/js/haptics.js`). It can be turned off in Settings → Preferences.
-- **Keyboard:** ⌘K search, `C` create, `[` toggle the sidebar. The canvas has its own shortcuts (see Help).
-
-All design tokens live at the top of `client/css/base.css`.
-
----
-
 ## How the app is organised
 
 ```

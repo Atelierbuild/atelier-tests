@@ -6,25 +6,34 @@ import { galleryProjectCard, creatorCard } from '../gallery-cards.js';
 
 const user = await mountShell({ active: 'gallery', publicPage: true, rail: true });
 const TABS = {
-  projects: { label: 'Projects', icon: 'plus', title: 'Work in progress', sub: 'Find inspiration and connect', ph: 'Search field or project name' },
-  creators: { label: 'Creators', icon: 'connector', title: 'The people', sub: 'Find collaborators for your next project', ph: 'Search field or creator name' },
-  mine: { label: 'Yours', icon: 'clock', title: 'Your gallery', sub: 'Your projects and everything you’ve saved', ph: 'Filter your gallery' },
+  projects: { label: 'Project Gallery', icon: 'plus', title: 'Gallery', sub: 'Find inspiration and connect', ph: 'Search field or project name' },
+  creators: { label: 'Creator Gallery', icon: 'connector', title: 'Creators Gallery', sub: 'Find collaborators for your next project', ph: 'Search field or creator name' },
+  mine: { label: 'Your Gallery', icon: 'clock', title: 'Your Gallery', sub: 'Your projects and everything you’ve saved', ph: 'Filter your gallery' },
 };
 let tab = TABS[params().tab] ? params().tab : 'projects';
 if (tab === 'mine' && !user) tab = 'projects';
 let q = '';
 
 const content = $('#content');
+content.classList.add('with-subnav');
 content.innerHTML = `
-  <section class="reveal" style="max-width:1100px;margin:0 auto;width:100%">
-    <header class="gal-head"><div class="eyebrow">Gallery</div><h1 id="gal-title" class="mt-8"></h1><p class="muted mt-8" id="gal-sub"></p></header>
-    <nav class="tabs gal-tabs" aria-label="Gallery views">${Object.entries(TABS)
+  <aside class="subnav" aria-label="Gallery views">
+    <div class="sb-label" style="padding:4px 10px 10px">Gallery</div>
+    <nav class="stack gap-4">${Object.entries(TABS)
       .filter(([k]) => k !== 'mine' || user)
-      .map(([k, t]) => `<a class="tab" href="?tab=${k}" data-tab="${k}">${t.label}</a>`)
+      .map(([k, t]) => `<a class="sb-link" href="?tab=${k}" data-tab="${k}">${icon(t.icon, 'icon-sm')}<span>${t.label}</span></a>`)
       .join('')}</nav>
+    <nav class="stack gap-4" style="margin-top:auto">
+      <a class="sb-link" href="/help.html#brand">${icon('pen', 'icon-sm')}<span>Brand kits</span></a>
+      <a class="sb-link" href="/help.html">${icon('help', 'icon-sm')}<span>Help &amp; tutorial</span></a>
+      <a class="sb-link" href="/help.html#shortcuts">${icon('keyboard', 'icon-sm')}<span>Keyboard shortcuts</span></a>
+    </nav>
+  </aside>
+  <section class="subnav-body" style="max-width:1100px;margin:0 auto;width:100%">
+    <header class="gal-head"><h1 id="gal-title"></h1><p class="muted mt-8" id="gal-sub"></p></header>
     <form class="composer gal-search" id="gal-form" role="search">
       <input id="gal-q" aria-label="Search gallery">
-      <div class="composer-actions"><span class="hint">Search by field, project or person</span><span class="row gap-8"><button type="button" class="mic-btn" id="gal-mic" aria-label="Search by voice">${icon('mic', 'icon-sm')}</button><button class="btn btn-dark btn-sm">${icon('search', 'icon-sm')} Search</button></span></div>
+      <div class="composer-actions"><span></span><span class="row gap-8"><button type="button" class="mic-btn" id="gal-mic" aria-label="Search by voice" style="background:transparent;color:var(--text-muted)">${icon('mic', 'icon-sm')}</button><button class="btn btn-light btn-sm">Search</button></span></div>
     </form>
     <div id="gal-body"></div>
   </section>`;
@@ -42,12 +51,12 @@ async function render() {
   try {
     if (tab === 'projects') {
       const { projects } = await api.get('/gallery/projects?q=' + encodeURIComponent(q));
-      body.innerHTML = `<div class="section-head"><h2 class="section-title">${projects.length} projects</h2><a class="section-link" href="/discover.html">See open roles ${icon('chevronRight', 'icon-sm')}</a></div>` +
-        (projects.length ? `<div class="gal-grid stagger">${projects.map(galleryProjectCard).join('')}</div>` : emptyState('search', 'No projects found', 'Try another field or name.'));
+      body.innerHTML = `<div class="section-head"><h2 class="h3">Projects</h2><a class="section-link" href="/discover.html">Open roles ${icon('chevronRight', 'icon-sm')}</a></div>` +
+        (projects.length ? `<div class="gal-grid">${projects.map(galleryProjectCard).join('')}</div>` : emptyState('search', 'No projects found', 'Try another field or name.'));
     } else if (tab === 'creators') {
       const { creators } = await api.get('/gallery/creators?q=' + encodeURIComponent(q));
-      body.innerHTML = `<div class="section-head"><h2 class="section-title">${creators.length} creators</h2></div>` +
-        (creators.length ? `<div class="gal-grid stagger">${creators.map(creatorCard).join('')}</div>` : emptyState('search', 'No creators found', 'Try a field like “Cinematography”.'));
+      body.innerHTML = `<div class="section-head"><h2 class="h3">Creators</h2></div>` +
+        (creators.length ? `<div class="gal-grid">${creators.map(creatorCard).join('')}</div>` : emptyState('search', 'No creators found', 'Try a field like “Cinematography”.'));
     } else {
       const { projects, saved } = await api.get('/gallery/mine');
       const f = (list) => list.filter((p) => !q || p.name.toLowerCase().includes(q.toLowerCase()));

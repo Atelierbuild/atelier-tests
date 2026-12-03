@@ -11,8 +11,7 @@
   margin-top: 22px;
 }
 .settings-grid .panel h2 {
-  margin-bottom: 16px;
-  font-size: 15px;
+  margin-bottom: 14px;
 }
 .avatar-edit {
   display: flex;
@@ -37,35 +36,19 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 24px;
+  padding: 22px;
   border-radius: var(--r-xl);
   background: var(--surface);
-  box-shadow: var(--shadow-sm), 0 0 0 1px var(--border);
+  border: 1px solid var(--border);
 }
 .plan.featured {
-  background: var(--grain), radial-gradient(100% 80% at 100% 0%, rgba(240, 83, 45, 0.22), transparent 60%), var(--ink);
-  color: #fff;
+  border-color: var(--ink);
   box-shadow: var(--shadow-lg);
-  transform: translateY(-8px);
-}
-.plan.featured .muted,
-.plan.featured ul,
-.plan.featured .price span {
-  color: rgba(255, 255, 255, 0.72);
-}
-.plan.featured .btn-dark {
-  background: var(--accent);
-  box-shadow: none;
-}
-.plan h2 {
-  font-family: var(--serif);
-  font-weight: 400;
-  font-size: 30px;
 }
 .plan .price {
-  font-size: 40px;
-  font-weight: 600;
-  letter-spacing: -0.04em;
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
 }
 .plan .price span {
   font-size: var(--fs-sm);
@@ -117,39 +100,16 @@
   margin-bottom: 10px;
 }
 .faq details {
-  padding: 0 18px;
-  border-radius: var(--r-lg);
+  padding: 14px 16px;
+  border-radius: var(--r-md);
   background: var(--surface);
-  box-shadow: var(--shadow-sm), 0 0 0 1px var(--border);
+  border: 1px solid var(--border);
   margin-bottom: 8px;
 }
 .faq summary {
   cursor: pointer;
   font-weight: 600;
   font-size: var(--fs-md);
-  list-style: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 16px 0;
-}
-.faq summary::-webkit-details-marker {
-  display: none;
-}
-.faq summary::after {
-  content: '+';
-  font-family: var(--mono);
-  font-weight: 400;
-  font-size: 18px;
-  color: var(--text-muted);
-  transition: transform 0.25s var(--ease);
-}
-.faq details[open] summary::after {
-  transform: rotate(45deg);
-}
-.faq details p {
-  margin-top: 0;
-  padding-bottom: 16px;
 }
 .faq p {
   margin-top: 8px;

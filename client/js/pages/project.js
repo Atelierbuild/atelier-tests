@@ -4,7 +4,7 @@ import { icon } from '../icons.js';
 import { mountShell, currentUser } from '../layout.js';
 import {
   $, $$, esc, params, avatar, taskCard, emptyState, toast, handleError, openMenu, openModal,
-  confirmDialog, watchRails, STATUS_LABEL, APPROVAL_LABEL, timeAgo, avatarStack,
+  confirmDialog, watchRails, STATUS_LABEL, APPROVAL_LABEL, timeAgo,
 } from '../ui.js';
 import { bindTaskCards, openTaskModal } from '../tasks-shared.js';
 
@@ -59,7 +59,11 @@ function renderTopbar() {
       { label: 'New project', icon: 'plus', onClick: () => (location.href = '/new-project.html') },
     ]);
   });
-
+  const right = $('#topbar .topbar-right');
+  if (!$('#share-btn')) {
+    right.insertAdjacentHTML('afterbegin', `<button class="btn btn-light btn-sm" id="share-btn">${icon(p().is_public ? 'globe' : 'lock', 'icon-sm')} Share</button>`);
+    $('#share-btn').addEventListener('click', openShare);
+  }
 }
 
 function openShare() {
@@ -92,6 +96,7 @@ function openShare() {
         try {
           await api.patch(`/projects/${projectId}`, { is_public: e.target.checked });
           data.project.is_public = e.target.checked;
+          $('#share-btn').innerHTML = `${icon(e.target.checked ? 'globe' : 'lock', 'icon-sm')} Share`;
           toast(e.target.checked ? 'Public preview is on' : 'Project is private');
         } catch (err) {
           handleError(err);
@@ -110,41 +115,28 @@ function render() {
   renderTopbar();
   document.title = `${p().name} · Atelier`;
   const pendingApprovals = allTasks().filter((t) => t.approval === 'pending').length;
-  const pr = p();
-  const pct = pr.stats.tasks ? Math.round((pr.stats.done / pr.stats.tasks) * 100) : 0;
   $('#content').innerHTML = `
-    <header class="tl-head reveal">
-      <div class="tl-cover ${pr.cover_url ? 'cover' : 'g-' + esc(pr.gradient)}" ${pr.cover_url ? `style="background-image:url('${esc(pr.cover_url)}')"` : ''}></div>
-      <div class="tl-title-row">
-        <div class="grow">
-          <div class="eyebrow">${esc([pr.type || pr.category, pr.team_name].filter(Boolean).join(' · '))}</div>
-          <h1 class="display">${esc(pr.name)}</h1>
-          <div class="tl-meta">
-            <span class="row gap-8">${avatarStack(pr.members, 5, 'sm')}<span>${pr.members.length} people</span></span>
-            <span class="sep"></span>
-            <span class="row gap-8"><span class="mini-bar" style="--c:${esc(pr.color)}"><span style="width:${pct}%"></span></span>${pr.stats.done}/${pr.stats.tasks} done</span>
-            <span class="sep"></span>
-            <a class="row gap-4 preview-link" href="/public.html?id=${projectId}">${icon(pr.is_public ? 'globe' : 'eye', 'icon-sm')}${pr.is_public ? 'Public preview' : 'Preview page'}${icon('arrowRight', 'icon-sm')}</a>
-          </div>
-        </div>
-        <div class="row gap-8">
-          <button class="btn btn-light" id="share-inline">${icon('share', 'icon-sm')} Share</button>
-          <button class="btn btn-dark" id="new-task-top">${icon('plus', 'icon-sm')} New task</button>
-        </div>
+    <header class="tl-head">
+      <h1 class="display">${esc(p().name)} Timeline</h1>
+      <p class="tl-sub">Build your project timeline and assign team members to tasks</p>
+      <div class="preview-pill">
+        <strong>${icon('sparkles', 'icon-sm')} See Public Preview</strong><span class="sep"></span>
+        <a class="live" href="/public.html?id=${projectId}">${p().is_public ? 'See it live' : 'Preview (private)'} ${icon('arrowRight', 'icon-sm')}</a>
       </div>
     </header>
     <div class="tl-toolbar">
       <div class="tabs" role="tablist">
-        <button class="tab${tab === 'timeline' ? ' active' : ''}" data-tab="timeline" role="tab">${icon('layers', 'icon-sm')} Timeline</button>
+        <button class="tab${tab === 'timeline' ? ' active' : ''}" data-tab="timeline" role="tab">Project Timeline</button>
         <button class="tab${tab === 'approvals' ? ' active' : ''}" data-tab="approvals" role="tab">${icon('approve', 'icon-sm')} Approvals ${pendingApprovals ? `<span class="badge">${pendingApprovals}</span>` : ''}</button>
         <button class="tab${tab === 'team' ? ' active' : ''}" data-tab="team" role="tab">${icon('users', 'icon-sm')} Team &amp; settings</button>
       </div>
       ${
         tab === 'timeline'
           ? `<div class="row gap-8">
+              <button class="btn btn-dark btn-sm" id="new-task">${icon('plus', 'icon-sm')} New Task</button>
+              <button class="btn btn-dark btn-sm" id="new-phase">${icon('plus', 'icon-sm')} New Phase</button>
+              <button class="btn btn-light btn-sm" id="filters">${icon('sliders', 'icon-sm')} Filters ${filters.status.size || filters.mine ? '<span class="filter-dot"></span>' : ''}</button>
               <label class="tl-search${filters.text ? ' open' : ''}">${icon('search', 'icon-sm')}<input id="tl-q" placeholder="Search tasks" value="${esc(filters.text)}" aria-label="Search tasks"></label>
-              <button class="btn btn-light btn-sm" id="filters">${icon('filter', 'icon-sm')} Filter${filters.status.size || filters.mine ? ` <span class="badge">${filters.status.size + (filters.mine ? 1 : 0)}</span>` : ''}</button>
-              <button class="btn btn-light btn-sm" id="new-phase">${icon('plus', 'icon-sm')} Phase</button>
             </div>`
           : ''
       }
@@ -158,9 +150,8 @@ function render() {
       render();
     })
   );
-  $('#new-task-top').addEventListener('click', () => newTask());
-  $('#share-inline').addEventListener('click', openShare);
   if (tab === 'timeline') {
+    $('#new-task').addEventListener('click', () => newTask());
     $('#new-phase').addEventListener('click', newPhase);
     $('#filters').addEventListener('click', openFilters);
     $('#tl-q').addEventListener('input', (e) => {
@@ -192,24 +183,21 @@ function renderPhases() {
       const tasks = ph.tasks.filter(matches);
       const isCollapsed = collapsed.has(ph.id);
       const isExpanded = expanded.has(ph.id);
-      const done = ph.tasks.filter((t) => t.status === 'done').length;
-      const ppct = ph.tasks.length ? Math.round((done / ph.tasks.length) * 100) : 0;
       return `<section class="phase${isCollapsed ? ' collapsed' : ''}${isExpanded ? ' expanded' : ''}" data-phase="${ph.id}">
-        <div class="phase-head">
-          <button class="phase-toggle" data-toggle="${ph.id}" aria-expanded="${!isCollapsed}">${icon('chevronDown', 'icon-sm')}<span>${esc(ph.name)}</span></button>
-          <span class="phase-count">${done}/${ph.tasks.length}</span>
-          <span class="mini-bar" style="--c:var(--ink)"><span style="width:${ppct}%"></span></span>
-          <span class="grow"></span>
-          ${ph.tasks.length > 3 ? `<button class="section-link" data-expand="${ph.id}">${isExpanded ? 'Show as row' : 'Show all'} ${icon(isExpanded ? 'chevronDown' : 'grid', 'icon-sm')}</button>` : ''}
-          <button class="icon-btn" data-add="${ph.id}" aria-label="Add task to ${esc(ph.name)}">${icon('plus', 'icon-sm')}</button>
-          <button class="icon-btn" data-phase-menu="${ph.id}" aria-label="Phase options">${icon('more', 'icon-sm')}</button>
+        <div class="section-head">
+          <div class="row gap-8">
+            <button class="phase-toggle" data-toggle="${ph.id}" aria-expanded="${!isCollapsed}">${esc(ph.name)} ${icon('chevronDown', 'icon-sm')}</button>
+            <span class="phase-count">${ph.tasks.filter((t) => t.status === 'done').length}/${ph.tasks.length}</span>
+            <button class="icon-btn" data-phase-menu="${ph.id}" aria-label="Phase options" style="width:28px;height:28px">${icon('more', 'icon-sm')}</button>
+          </div>
+          ${ph.tasks.length > 3 ? `<button class="section-link" data-expand="${ph.id}">${isExpanded ? 'Show less' : 'All Tasks'} ${icon(isExpanded ? 'chevronDown' : 'chevronRight', 'icon-sm')}</button>` : ''}
         </div>
         <div class="phase-body">
           ${
             tasks.length || !filtering
-              ? `<div class="rail-wrap"><div class="rail stagger">${tasks.map((t, i) => taskCard(t, { index: i })).join('')}
-                  ${filtering ? '' : `<button class="add-card" data-add="${ph.id}" style="--i:${tasks.length}"><span class="plus">${icon('plus')}</span>Add task</button>`}</div></div>`
-              : `<p class="muted small" style="padding:6px 0 4px">No tasks match your filters in this phase.</p>`
+              ? `<div class="rail-wrap"><div class="rail">${tasks.map((t) => taskCard(t)).join('')}
+                  ${filtering ? '' : `<button class="add-card" data-add="${ph.id}">${icon('plus')} Add task</button>`}</div></div>`
+              : `<p class="muted small">No tasks match your filters in this phase.</p>`
           }
         </div>
       </section>`;

@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { mountShell } from '../layout.js';
-import { $, esc, params, taskCard, skeletonCards, emptyState, handleError, avatarStack, parseDate, openMenu } from '../ui.js';
+import { $, esc, params, taskCard, skeletonCards, emptyState, handleError, parseDate, openMenu } from '../ui.js';
 import { bindTaskCards } from '../tasks-shared.js';
 
 await mountShell({
@@ -61,7 +61,7 @@ function sortProjects(list) {
 function projectTile(p) {
   const pct = p.stats.tasks ? Math.round((p.stats.done / p.stats.tasks) * 100) : 0;
   return `<a class="project-tile ${p.cover_url ? 'cover' : 'g-' + esc(p.gradient)}" href="/project.html?id=${p.id}" ${p.cover_url ? `style="background-image:url('${esc(p.cover_url)}')"` : ''}>
-    <div class="tile-top">${avatarStack(p.members, 3, 'xs')}<span class="tag tag-glass">${p.is_public ? 'Public' : 'Private'}</span></div>
+    <div class="tile-top"><span class="tag tag-glass">${p.is_public ? 'Public' : 'Private'}</span></div>
     <div>
       <div class="tile-name">${esc(p.name)}</div>
       <div class="tile-meta"><span>${p.stats.tasks} tasks · ${p.stats.members} people</span><span>${pct}%</span></div>
@@ -169,7 +169,7 @@ bindTaskCards(content, {
 try {
   ({ projects } = await api.get('/projects'));
   $('#proj-links').innerHTML = projects
-    .map((p) => `<a class="sb-link" href="/project.html?id=${p.id}"><span class="dot" style="--c:${esc(p.color)}"></span><span class="truncate">${esc(p.name)}</span>${avatarStack(p.members, 2, 'xs')}</a>`)
+    .map((p) => `<a class="sb-link" href="/project.html?id=${p.id}"><span class="dot" style="--c:${esc(p.color)}"></span><span class="truncate">${esc(p.name)}</span></a>`)
     .join('');
   const pending = projects.reduce((n, p) => n + (p.stats.tasks - p.stats.done), 0);
   $('[data-count="all"]').textContent = projects.length;

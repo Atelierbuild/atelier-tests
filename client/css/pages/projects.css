@@ -33,7 +33,7 @@
 .project-tile .tile-top {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
 }
 .project-tile .tile-name {
   font-size: 17px;

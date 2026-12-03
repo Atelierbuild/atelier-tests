@@ -1206,3 +1206,19 @@ html[data-theme='dark'] .pal-tile:not(.plain) {
 html[data-theme='dark'] .modal-backdrop.palette-backdrop {
   background: rgba(0, 0, 0, 0.65);
 }
+
+/* More room above content on pages with a side panel (Projects, Gallery, Spring) */
+.subnav-body {
+  padding-top: 52px;
+}
+.subnav {
+  padding-top: 50px;
+}
+@media (max-width: 900px) {
+  .subnav-body {
+    padding-top: 24px;
+  }
+  .subnav {
+    padding-top: 12px;
+  }
+}

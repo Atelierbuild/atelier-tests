@@ -1,5 +1,6 @@
 // Shared UI helpers: escaping, avatars, dates, toasts, modals, menus.
 import { icon } from './icons.js';
+import { dossierPreviewSvg } from './dossier-preview.js';
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -264,8 +265,9 @@ window.addEventListener('resize', closeMenu);
 // ---------- Task card ----------
 export function taskCard(t, { showProject = false } = {}) {
   const due = dueLabel(t.due_date, t.status);
-  const thumbStyle = t.cover_url ? `style="background-image:url('${esc(t.cover_url)}')"` : '';
-  const gradient = t.cover_url ? 'cover' : `g-${t.gradient || 'teal'}`;
+  const canvas = t.dossier_initialized && t.preview && t.preview.nodes && t.preview.nodes.length;
+  const thumbStyle = !canvas && t.cover_url ? `style="background-image:url('${esc(t.cover_url)}')"` : '';
+  const gradient = canvas ? 'canvas-thumb' : t.cover_url ? 'cover' : `g-${t.gradient || 'teal'}`;
   const approval =
     t.approval && t.approval !== 'none'
       ? `<span class="thumb-label">${icon(t.approval === 'approved' ? 'checkCircle' : 'approve', 'icon-sm')}${esc(APPROVAL_LABEL[t.approval])}</span>`
@@ -275,6 +277,7 @@ export function taskCard(t, { showProject = false } = {}) {
   return `
   <article class="task-card" data-task="${t.id}" tabindex="0" aria-label="${esc(t.title)}, ${esc(STATUS_LABEL[t.status])}">
     <div class="thumb ${gradient}" ${thumbStyle}>
+      ${canvas ? dossierPreviewSvg(t.preview) : ''}
       ${approval}
       <button class="icon-btn card-menu" data-card-menu="${t.id}" aria-label="Task options">${icon('more', 'icon-sm')}</button>
     </div>

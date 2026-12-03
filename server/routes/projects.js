@@ -9,6 +9,7 @@ const {
   getProjectOr404,
   assertMember,
   serializeTask,
+  withDossierPreview,
   projectStats,
   userBrief,
   notify,
@@ -155,7 +156,9 @@ router.get(
     const tasks = db
       .prepare('SELECT * FROM tasks WHERE project_id = ? ORDER BY position, id')
       .all(p.id)
-      .map(serializeTask);
+      .map(serializeTask)
+      // Canvas thumbnails only for people on the project; visitors see the cover.
+      .map((t) => (isMember(p.id, uid) ? withDossierPreview(t) : t));
     res.json({
       project: { ...projectSummary(p, uid), members: members(p.id) },
       phases: phases.map((ph) => ({ ...ph, tasks: tasks.filter((t) => t.phase_id === ph.id) })),

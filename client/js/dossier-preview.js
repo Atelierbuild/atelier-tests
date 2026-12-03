@@ -1,6 +1,7 @@
 // Read-only thumbnail of a dossier canvas: the real nodes, colours, text and
 // connectors, scaled to fit. Uses theme variables so it follows light/dark.
-import { esc } from './ui.js';
+const esc = (v) =>
+  String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 const STICKY = '#fde68a';
 

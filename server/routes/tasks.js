@@ -12,6 +12,7 @@ const {
   serializeTask,
   userBrief,
   notify,
+  withDossierPreview,
 } = require('../helpers');
 
 const router = express.Router();
@@ -43,54 +44,11 @@ router.get(
          LIMIT 60`
       )
       .all({ uid: req.user.id });
-    const tasks = rows.map(taskWithContext);
-    if (req.query.preview === '1') {
-      for (const t of tasks) {
-        if (!t.dossier_initialized) continue;
-        const pg = db.prepare('SELECT data, updated_at FROM dossier_pages WHERE task_id = ? ORDER BY id LIMIT 1').get(t.id);
-        const last = db.prepare('SELECT MAX(updated_at) u FROM dossier_pages WHERE task_id = ?').get(t.id).u;
-        t.preview = pg ? canvasPreview(pg.data) : null;
-        t.dossier_updated_at = last || t.updated_at;
-      }
-    }
-    res.json({ tasks });
+    res.json({ tasks: rows.map(taskWithContext).map(withDossierPreview) });
   })
 );
 
-// A compact, read-only copy of a canvas page for thumbnails: positions, sizes,
-// colours and the first few words of text. Keeps the list response small.
-function canvasPreview(raw) {
-  let d;
-  try {
-    d = JSON.parse(raw || '{}');
-  } catch {
-    return null;
-  }
-  const snip = (v, n) =>
-    String(v || '')
-      .replace(/<[^>]+>/g, ' ')
-      .replace(/&nbsp;/g, ' ')
-      .replace(/&amp;/g, '&')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, n);
-  const nodes = (d.nodes || []).slice(0, 80).map((n) => ({
-    id: n.id,
-    type: n.type,
-    x: Math.round(n.x || 0),
-    y: Math.round(n.y || 0),
-    w: Math.round(n.w || 100),
-    h: Math.round(n.h || 80),
-    color: n.color || undefined,
-    title: snip(n.title, 40) || undefined,
-    text: snip(n.body, 120) || undefined,
-    url: n.type === 'image' && n.url ? n.url : undefined,
-    items: n.type === 'checklist' ? (n.items || []).slice(0, 6).map((i) => ({ t: snip(i.text, 30), d: !!i.done })) : undefined,
-  }));
-  const ids = new Set(nodes.map((n) => n.id));
-  const edges = (d.edges || []).filter((e) => ids.has(e.from) && ids.has(e.to)).map((e) => [e.from, e.to]);
-  return { nodes, edges };
-}
+
 
 router.post(
   '/projects/:id/tasks',

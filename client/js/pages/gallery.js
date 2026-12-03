@@ -22,7 +22,8 @@ content.innerHTML = `
     <nav class="stack gap-4">${Object.entries(TABS)
       .filter(([k]) => k !== 'mine' || user)
       .map(([k, t]) => `<a class="sb-link" href="?tab=${k}" data-tab="${k}">${icon(t.icon, 'icon-sm')}<span>${t.label}</span></a>`)
-      .join('')}</nav>
+      .join('')}
+      ${user ? `<a class="sb-link" href="/profile.html?u=${encodeURIComponent(user.handle)}&view=public">${icon('globe', 'icon-sm')}<span>Public view</span></a>` : ''}</nav>
     <nav class="stack gap-4" style="margin-top:auto">
       <a class="sb-link" href="/help.html#brand">${icon('pen', 'icon-sm')}<span>Brand kits</span></a>
       <a class="sb-link" href="/help.html">${icon('help', 'icon-sm')}<span>Help &amp; tutorial</span></a>
@@ -60,7 +61,15 @@ async function render() {
     } else {
       const { projects, saved } = await api.get('/gallery/mine');
       const f = (list) => list.filter((p) => !q || p.name.toLowerCase().includes(q.toLowerCase()));
+      const pub = projects.filter((p) => p.is_public).length;
+      const publicUrl = `/profile.html?u=${encodeURIComponent(user.handle)}&view=public`;
       body.innerHTML = `
+        <a class="public-card" href="${publicUrl}">
+          <span class="pc-icon">${icon('globe')}</span>
+          <span class="grow"><strong>See your gallery as the public does</strong>
+            <span>${pub} of ${projects.length} project${projects.length === 1 ? ' is' : 's are'} visible to visitors on your profile.</span></span>
+          <span class="btn btn-dark btn-sm">${icon('eye', 'icon-sm')} Public view</span>
+        </a>
         <div class="gal-section"><div class="section-head"><h2 class="h3">Your projects</h2><a class="section-link" href="/new-project.html">${icon('plus', 'icon-sm')} New project</a></div>
           ${f(projects).length ? `<div class="gal-grid">${f(projects).map(galleryProjectCard).join('')}</div>` : emptyState('folder', 'No projects yet', 'Projects you create or join appear here.')}</div>
         <div class="gal-section"><div class="section-head"><h2 class="h3">Saved</h2></div>

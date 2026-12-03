@@ -37,21 +37,31 @@ router.get(
     if (!u) throw httpError(404, 'Creator not found.');
     const uid = req.user && req.user.id;
     const isMe = uid === u.id;
+    // ?view=public lets owners preview exactly what visitors see.
+    const preview = isMe && req.query.view === 'public';
+    const ownerView = isMe && !preview;
     const projects = db
       .prepare(
         `SELECT DISTINCT p.* FROM projects p LEFT JOIN project_members m ON m.project_id = p.id
-         WHERE (p.owner_id = ? OR m.user_id = ?) ${isMe ? '' : 'AND p.is_public = 1'}
+         WHERE (p.owner_id = ? OR m.user_id = ?) ${ownerView ? '' : 'AND p.is_public = 1'}
          ORDER BY p.created_at DESC`
       )
       .all(u.id, u.id);
     res.json({
-      user: { ...publicUser(u), email: isMe ? u.email : undefined },
+      user: { ...publicUser(u), email: ownerView ? u.email : undefined },
       is_me: isMe,
+      preview,
+      private_count: isMe
+        ? db.prepare(
+            `SELECT COUNT(DISTINCT p.id) c FROM projects p LEFT JOIN project_members m ON m.project_id = p.id
+             WHERE (p.owner_id = ? OR m.user_id = ?) AND p.is_public = 0`
+          ).get(u.id, u.id).c
+        : 0,
       following: uid
         ? !!db.prepare('SELECT 1 FROM follows WHERE follower_id = ? AND followee_id = ?').get(uid, u.id)
         : false,
       followers: db.prepare('SELECT COUNT(*) c FROM follows WHERE followee_id = ?').get(u.id).c,
-      projects: projects.map((p) => galleryCard(p, uid)),
+      projects: projects.map((p) => galleryCard(p, preview ? null : uid)),
     });
   })
 );

@@ -83,3 +83,38 @@
 .gal-section:first-child {
   margin-top: 0;
 }
+
+/* Public view entry card (Your Gallery) */
+.public-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 18px;
+  margin-bottom: 28px;
+  border-radius: 16px;
+  background: #fff;
+  border: 1px solid #ececee;
+  transition: box-shadow 0.2s, border-color 0.2s;
+}
+.public-card:hover {
+  border-color: #d4d4d8;
+  box-shadow: 0 6px 20px rgba(17, 17, 19, 0.06);
+}
+.public-card .pc-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: none;
+  border-radius: 12px;
+  background: #e4f3f4;
+  color: #227f86;
+}
+.public-card strong {
+  display: block;
+  font-size: 15px;
+}
+.public-card .grow span {
+  font-size: 13px;
+  color: var(--text-muted);
+}

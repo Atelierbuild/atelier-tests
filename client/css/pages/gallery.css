@@ -118,3 +118,14 @@
   font-size: 13px;
   color: var(--text-muted);
 }
+
+/* Gallery sits a little higher than other side-panel pages */
+.gallery-page .subnav-body {
+  padding-top: 20px;
+}
+.gallery-page .subnav {
+  padding-top: 28px;
+}
+.gallery-page .gal-head {
+  padding-top: 0;
+}

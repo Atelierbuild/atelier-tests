@@ -15,7 +15,7 @@ if (tab === 'mine' && !user) tab = 'projects';
 let q = '';
 
 const content = $('#content');
-content.classList.add('with-subnav');
+content.classList.add('with-subnav', 'gallery-page');
 content.innerHTML = `
   <aside class="subnav" aria-label="Gallery views">
     <div class="sb-label" style="padding:4px 10px 10px">Gallery</div>

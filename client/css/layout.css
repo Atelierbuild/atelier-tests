@@ -1159,3 +1159,41 @@ body {
   box-shadow: none;
   border: 0;
 }
+
+/* ---------- Top bar never squashes; more breathing room at the top ---------- */
+.main > .topbar,
+.main > .page {
+  flex-shrink: 0;
+}
+.topbar {
+  height: 72px;
+  padding-top: 8px;
+}
+.subnav {
+  top: 72px;
+}
+.page {
+  padding-top: 28px;
+}
+@media (max-width: 900px) {
+  .topbar {
+    height: 64px;
+    padding-top: 0;
+  }
+  .page {
+    padding-top: 18px;
+  }
+}
+.page.with-subnav {
+  min-height: calc(100vh - 92px);
+}
+.subnav {
+  height: calc(100vh - 92px);
+  padding-top: 24px;
+}
+@media (max-width: 900px) {
+  .subnav {
+    height: auto;
+    padding-top: 12px;
+  }
+}

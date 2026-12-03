@@ -1,9 +1,10 @@
+// Messages: Instagram-style direct messages (list · thread · optional details panel).
 import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { mountShell, currentUser, refreshCounts } from '../layout.js';
 import { $, $$, esc, params, avatar, timeAgo, clockTime, parseDate, toast, handleError, openModal, openMenu, emptyState, attachMic } from '../ui.js';
 
-await mountShell({ active: 'conversations', rail: true, crumbs: '<span class="current">Conversations</span>' });
+await mountShell({ active: 'conversations', rail: true, crumbs: '<span class="current">Messages</span>' });
 
 const content = $('#content');
 content.classList.add('chat-page');
@@ -11,41 +12,79 @@ let convs = [];
 let activeId = null;
 let messages = [];
 let filter = '';
-let pollTimer = null;
+let tab = 'primary';
+let replyTo = null;
+let infoOpen = false;
+
+const NOTE_KEY = 'atelier.note';
+const LIKES_KEY = 'atelier.likes';
+const likes = new Set(JSON.parse(localStorage.getItem(LIKES_KEY) || '[]'));
+const saveLikes = () => localStorage.setItem(LIKES_KEY, JSON.stringify([...likes]));
 
 content.innerHTML = `
-  <aside class="chat-list">
-    <div class="chat-list-head">
-      <div class="row between"><h1>Conversations</h1><button class="icon-btn bordered" id="new-chat" aria-label="New conversation">${icon('edit', 'icon-sm')}</button></div>
-      <label class="chat-search">${icon('search', 'icon-sm')}<input id="chat-q" placeholder="Search chats" aria-label="Search chats"></label>
-    </div>
-    <div class="chat-items" id="chat-items"></div>
-  </aside>
-  <section class="chat-main" id="chat-main"></section>
-  <aside class="chat-side" id="chat-side"></aside>`;
+  <div class="dm">
+    <aside class="dm-list">
+      <div class="dm-list-head">
+        <a class="dm-handle" href="/profile.html?u=${esc(currentUser.handle)}">${esc(currentUser.handle)} ${icon('chevronDown', 'icon-sm')}</a>
+        <button class="dm-icon" id="new-chat" aria-label="New message" title="New message">${icon('edit')}</button>
+      </div>
+      <div class="dm-tabs" role="tablist">
+        <button class="dm-tab active" data-tab="primary" role="tab">Primary</button>
+        <button class="dm-tab" data-tab="teams" role="tab">Teams</button>
+        <button class="dm-tab" data-tab="unread" role="tab">Unread</button>
+      </div>
+      <label class="dm-search">${icon('search', 'icon-sm')}<input id="chat-q" placeholder="Search" aria-label="Search messages"></label>
+      <div class="dm-note">
+        <button class="dm-note-btn" id="note-btn" aria-label="Edit your note">
+          <span class="dm-note-bubble" id="note-bubble"></span>
+          ${avatar(currentUser, 'note')}
+        </button>
+        <span class="dm-note-label">Your note</span>
+      </div>
+      <div class="dm-items" id="chat-items"></div>
+    </aside>
+    <section class="dm-main" id="chat-main"></section>
+    <aside class="dm-info" id="chat-side" hidden></aside>
+  </div>`;
 
-const convAvatar = (c, size = '') => {
+const COLORS = ['#6366f1', '#ec4899', '#10b981', '#f59e0b'];
+const convAvatar = (c, size = 'lg') => {
   if (c.is_group) {
-    const colors = ['#6366f1', '#ec4899', '#10b981', '#f59e0b'];
-    const col = colors[c.id % colors.length];
-    return `<span class="group-avatar" style="background:${col}${size === 'sm' ? ';width:34px;height:34px;border-radius:11px;font-size:13px' : ''}">${esc(c.title.replace(/^Team\s+/i, '').slice(0, 1).toUpperCase())}</span>`;
+    return `<span class="avatar avatar-${size}" style="--av:${COLORS[c.id % COLORS.length]}">${esc(c.title.replace(/^Team\s+/i, '').slice(0, 1).toUpperCase())}</span>`;
   }
-  return avatar(c.other, size || 'lg');
+  return avatar(c.other, size);
 };
 
+function renderNote() {
+  const note = localStorage.getItem(NOTE_KEY);
+  const b = $('#note-bubble');
+  b.textContent = note || 'Share a thought…';
+  b.classList.toggle('empty', !note);
+}
+
+function shortAgo(s) {
+  return timeAgo(s).replace(/ ago$/, '').replace(/ minutes?/, 'm').replace(/ hours?/, 'h').replace(/ days?/, 'd').replace(/ weeks?/, 'w').replace('just now', 'now');
+}
+
 function renderList() {
-  const list = convs.filter((c) => !filter || c.title.toLowerCase().includes(filter) || (c.last && c.last.body.toLowerCase().includes(filter)));
+  let list = convs;
+  if (tab === 'teams') list = list.filter((c) => c.is_group);
+  if (tab === 'unread') list = list.filter((c) => c.unread);
+  if (filter) list = list.filter((c) => c.title.toLowerCase().includes(filter) || (c.last && c.last.body.toLowerCase().includes(filter)));
   $('#chat-items').innerHTML = list.length
     ? list
-        .map(
-          (c) => `<button class="chat-item${c.id === activeId ? ' active' : ''}${c.unread ? ' unread' : ''}" data-conv="${c.id}">
+        .map((c) => {
+          const who = c.last ? (c.last.user_id === currentUser.id ? 'You: ' : c.is_group ? c.last.author.split(' ')[0] + ': ' : '') : '';
+          const preview = c.last ? `${esc(who + c.last.body)}` : 'Say hello 👋';
+          return `<button class="dm-item${c.id === activeId ? ' active' : ''}${c.unread ? ' unread' : ''}" data-conv="${c.id}">
             ${convAvatar(c)}
-            <div class="grow"><div class="row between gap-8"><strong class="truncate">${esc(c.title)}</strong><span class="tiny faint">${c.last ? timeAgo(c.last.created_at) : ''}</span></div>
-              <div class="row between gap-8"><span class="preview truncate">${c.last ? esc((c.is_group && c.last.user_id !== currentUser.id ? c.last.author.split(' ')[0] + ': ' : c.last.user_id === currentUser.id ? 'You: ' : '') + c.last.body) : 'Say hello 👋'}</span>${c.unread ? `<span class="badge">${c.unread}</span>` : ''}</div></div>
-          </button>`
-        )
+            <span class="dm-item-text"><strong class="truncate">${esc(c.title)}</strong>
+              <span class="dm-item-sub"><span class="truncate">${preview}</span>${c.last ? `<span class="dot-sep">·</span><span class="nowrap">${shortAgo(c.last.created_at)}</span>` : ''}</span></span>
+            ${c.unread ? '<span class="dm-unread" aria-label="Unread"></span>' : ''}
+          </button>`;
+        })
         .join('')
-    : `<p class="muted small" style="padding:16px">${filter ? 'No chats match.' : 'No conversations yet.'}</p>`;
+    : `<p class="dm-none">${filter ? 'No chats match.' : tab === 'unread' ? 'You’re all caught up.' : tab === 'teams' ? 'No team chats yet.' : 'No messages yet.'}</p>`;
 }
 
 async function loadList() {
@@ -53,141 +92,265 @@ async function loadList() {
   renderList();
 }
 
-function dayLabel(d) {
-  const today = new Date();
-  const y = new Date(today);
-  y.setDate(today.getDate() - 1);
-  if (d.toDateString() === today.toDateString()) return 'Today';
-  if (d.toDateString() === y.toDateString()) return 'Yesterday';
-  return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+// Time stamp shown between bubbles: new day, or a gap of 20+ minutes.
+function stampLabel(d) {
+  const now = new Date();
+  const y = new Date(now);
+  y.setDate(now.getDate() - 1);
+  const t = clockTime(d.toISOString());
+  if (d.toDateString() === now.toDateString()) return t;
+  if (d.toDateString() === y.toDateString()) return `Yesterday ${t}`;
+  if (now - d < 6 * 864e5) return `${d.toLocaleDateString(undefined, { weekday: 'short' })} ${t}`;
+  return `${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}, ${t}`;
+}
+
+function threadIntro(c) {
+  if (c.is_group) {
+    return `<div class="dm-intro">${convAvatar(c, 'xl')}<strong>${esc(c.title)}</strong><span>${c.people.length} members · Atelier team chat</span>
+      ${c.project_id ? `<a class="dm-pill" href="/project.html?id=${c.project_id}">Open project</a>` : ''}</div>`;
+  }
+  if (!c.other) return '';
+  return `<div class="dm-intro">${avatar(c.other, 'xl')}<strong>${esc(c.other.name)}</strong><span>@${esc(c.other.handle)} · Atelier</span>
+    ${c.other.title ? `<span>${esc(c.other.title)}</span>` : ''}
+    <a class="dm-pill" href="/profile.html?u=${esc(c.other.handle)}">View profile</a></div>`;
 }
 
 function renderMessages(scroll = true) {
   const c = convs.find((x) => x.id === activeId);
   const box = $('#chat-msgs');
-  if (!box) return;
-  let html = '';
-  let lastDay = '';
+  if (!box || !c) return;
+  let html = threadIntro(c);
+  let prevTime = 0;
   messages.forEach((m, i) => {
     const d = parseDate(m.created_at);
-    const day = dayLabel(d);
-    if (day !== lastDay) {
-      html += `<div class="day-sep">${day} · ${clockTime(m.created_at)}</div>`;
-      lastDay = day;
-    }
-    const mine = m.user_id === currentUser.id;
-    const next = messages[i + 1];
-    const showAv = !mine && (!next || next.user_id !== m.user_id);
     const prev = messages[i - 1];
-    const showName = c.is_group && !mine && (!prev || prev.user_id !== m.user_id);
-    html += `<div class="msg${mine ? ' me' : ''}">${mine ? '' : showAv ? avatar(m, 'sm') : '<span class="spacer"></span>'}
-      <div>${showName ? `<div class="who">${esc(m.name)}</div>` : ''}<div class="bubble">${esc(m.body)}</div></div><span class="time">${clockTime(m.created_at)}</span></div>`;
+    const next = messages[i + 1];
+    const stamp = !prev || d - prevTime > 20 * 60e3 || d.toDateString() !== new Date(prevTime).toDateString();
+    if (stamp) html += `<div class="dm-stamp">${stampLabel(d)}</div>`;
+    prevTime = +d;
+    const nextD = next && parseDate(next.created_at);
+    const nextBreak = !next || nextD - d > 20 * 60e3;
+    const mine = m.user_id === currentUser.id;
+    const first = stamp || !prev || prev.user_id !== m.user_id;
+    const last = nextBreak || next.user_id !== m.user_id;
+    const liked = likes.has(m.id);
+    const showName = c.is_group && !mine && first;
+    html += `<div class="dm-row${mine ? ' me' : ''}${first ? ' first' : ''}${last ? ' last' : ''}${liked ? ' liked' : ''}" data-msg="${m.id}">
+      ${mine ? '' : `<span class="dm-av">${last ? avatar(m, 'sm') : ''}</span>`}
+      <div class="dm-col">${showName ? `<span class="dm-name">${esc(m.name.split(' ')[0])}</span>` : ''}
+        <div class="dm-bubble" title="${clockTime(m.created_at)}">${esc(m.body)}</div>
+        ${liked ? '<span class="dm-heart" aria-label="Liked">❤️</span>' : ''}
+      </div>
+      <div class="dm-actions">
+        <button data-act="more" aria-label="More">${icon('moreV', 'icon-sm')}</button>
+        <button data-act="reply" aria-label="Reply">${icon('reply', 'icon-sm')}</button>
+        <button data-act="react" aria-label="Like">${icon('smile', 'icon-sm')}</button>
+      </div>
+    </div>`;
   });
-  box.innerHTML = html || `<div class="chat-empty">${emptyState('chat', 'No messages yet', 'Start the conversation below.')}</div>`;
+  if (!messages.length) html += `<p class="dm-none">No messages yet. Say hello 👋</p>`;
+  box.innerHTML = html;
   if (scroll) box.scrollTop = box.scrollHeight;
+}
+
+function toggleLike(id) {
+  if (likes.has(id)) likes.delete(id);
+  else likes.add(id);
+  saveLikes();
+  renderMessages(false);
 }
 
 async function openConv(id) {
   activeId = id;
+  replyTo = null;
   content.classList.add('has-active');
   history.replaceState(null, '', `?c=${id}`);
   const main = $('#chat-main');
-  main.innerHTML = '<div class="chat-empty"><div class="skeleton" style="width:60%;height:120px"></div></div>';
+  main.innerHTML = '<div class="dm-empty"><div class="skeleton" style="width:60%;height:120px"></div></div>';
   try {
     const r = await api.get(`/conversations/${id}/messages`);
     messages = r.messages;
     const c = r.conversation;
     const idx = convs.findIndex((x) => x.id === id);
     if (idx >= 0) convs[idx] = { ...convs[idx], ...c, unread: 0 };
+    const cc = convs[idx] || c;
     renderList();
     refreshCounts();
+    const sub = c.is_group ? `${c.people.length} members` : c.other ? esc(c.other.handle) : '';
+    const link = c.is_group ? (c.project_id ? `/project.html?id=${c.project_id}` : '#') : c.other ? `/profile.html?u=${esc(c.other.handle)}` : '#';
     main.innerHTML = `
-      <header class="chat-head">
-        <button class="icon-btn mobile-back" id="back-list" aria-label="Back to chats" style="${innerWidth <= 760 ? '' : 'display:none'}">${icon('chevronLeft')}</button>
-        ${convAvatar(c, 'sm')}
-        <div class="grow"><strong>${esc(c.title)}</strong><div class="tiny">${c.is_group ? `${c.people.length} members` : c.other ? '@' + esc(c.other.handle) : ''}</div></div>
-        <button class="icon-btn" data-soon="Voice calls" aria-label="Voice call">${icon('phone', 'icon-sm')}</button>
-        <button class="icon-btn" data-soon="Video calls" aria-label="Video call">${icon('video', 'icon-sm')}</button>
+      <header class="dm-head">
+        <button class="dm-icon mobile-back" id="back-list" aria-label="Back to messages">${icon('chevronLeft')}</button>
+        <a class="dm-head-who" href="${link}">${convAvatar(cc, 'md')}<span><strong>${esc(c.title)}</strong><span class="dm-head-sub">${sub}</span></span></a>
+        <div class="dm-head-actions">
+          <button class="dm-icon" data-soon="Voice calls" aria-label="Voice call">${icon('phone')}</button>
+          <button class="dm-icon" data-soon="Video calls" aria-label="Video call">${icon('video')}</button>
+          <button class="dm-icon${infoOpen ? ' on' : ''}" id="info-btn" aria-label="Conversation details" aria-pressed="${infoOpen}">${icon('info')}</button>
+        </div>
       </header>
-      <div class="chat-msgs" id="chat-msgs" aria-live="polite"></div>
-      <div class="chat-compose"><form id="send-form">
-        <textarea rows="1" name="body" placeholder="Enter your message" aria-label="Message"></textarea>
-        <button type="button" class="icon-btn" id="mic" aria-label="Dictate">${icon('mic', 'icon-sm')}</button>
-        <button type="button" class="icon-btn" id="emoji" aria-label="Emoji">${icon('smile', 'icon-sm')}</button>
-        <button class="btn btn-dark btn-sm" style="height:34px" aria-label="Send">${icon('send', 'icon-sm')}</button>
-      </form></div>`;
+      <div class="dm-msgs" id="chat-msgs" aria-live="polite"></div>
+      <div class="dm-compose">
+        <div class="dm-reply" id="reply-bar" hidden></div>
+        <form id="send-form" class="dm-form">
+          <button type="button" class="dm-icon" id="emoji" aria-label="Emoji">${icon('smile')}</button>
+          <textarea rows="1" name="body" placeholder="Message..." aria-label="Message"></textarea>
+          <span class="dm-tools">
+            <button type="button" class="dm-icon" id="mic" aria-label="Voice message">${icon('mic')}</button>
+            <button type="button" class="dm-icon" id="photo" aria-label="Send photo">${icon('image')}</button>
+            <button type="button" class="dm-icon" id="sticker" aria-label="Stickers">${icon('sticker')}</button>
+          </span>
+          <button class="dm-send" id="send" hidden>Send</button>
+        </form>
+      </div>`;
     renderMessages();
     renderSide(c);
     bindComposer();
     $$('[data-soon]').forEach((b) => b.addEventListener('click', () => toast(`${b.dataset.soon} are coming soon`)));
+    $('#photo').addEventListener('click', () => toast('Photo sharing is coming soon'));
+    $('#info-btn').addEventListener('click', () => setInfo(!infoOpen));
     $('#back-list').addEventListener('click', () => {
       content.classList.remove('has-active');
       activeId = null;
+      renderList();
     });
   } catch (e) {
     handleError(e);
   }
 }
 
+function setInfo(open) {
+  infoOpen = open;
+  $('#chat-side').hidden = !infoOpen;
+  content.classList.toggle('info-open', infoOpen);
+  $('#info-btn').classList.toggle('on', infoOpen);
+  $('#info-btn').setAttribute('aria-pressed', infoOpen);
+}
+
 function renderSide(c) {
   const side = $('#chat-side');
-  if (c.is_group) {
-    side.innerHTML = `${convAvatar(c)}<strong class="mt-8">${esc(c.title)}</strong><span class="tiny muted">${c.people.length} members</span>
-      ${c.project_id ? `<a class="btn btn-dark btn-sm mt-16 btn-block" href="/project.html?id=${c.project_id}">Open project</a>` : ''}
-      <div class="stack mt-16" style="width:100%;text-align:left">${c.people.map((p) => `<a class="menu-item" href="/profile.html?u=${esc(p.handle)}">${avatar(p, 'xs')}${esc(p.name)}</a>`).join('')}</div>`;
-  } else if (c.other) {
-    side.innerHTML = `${avatar(c.other, 'xl')}<strong class="mt-16" style="font-size:16px">${esc(c.other.name)}</strong><span class="tiny muted">${esc(c.other.title || '')}</span>
-      <a class="btn btn-dark btn-sm mt-16 btn-block" href="/profile.html?u=${esc(c.other.handle)}">View profile</a>
-      <div class="stack mt-16" style="width:100%">
-        <button class="menu-item" id="search-chat">${icon('search', 'icon-sm')} Search chat</button>
-        <a class="menu-item" href="/gallery.html?tab=creators">${icon('image', 'icon-sm')} Shared projects</a>
-      </div>`;
-    $('#search-chat').addEventListener('click', () =>
-      openModal({
-        title: 'Search this chat',
-        body: '<input class="input" name="q" placeholder="Word or phrase">',
-        confirm: 'Search',
-        onConfirm: (_el, form) => {
-          const q = form.q.value.trim().toLowerCase();
-          const hits = messages.filter((m) => m.body.toLowerCase().includes(q));
-          toast(hits.length ? `${hits.length} message${hits.length === 1 ? '' : 's'} found` : 'No matches');
-          $$('.bubble').forEach((b) => (b.style.outline = q && b.textContent.toLowerCase().includes(q) ? '2px solid var(--pink)' : ''));
-        },
-      })
-    );
+  side.hidden = !infoOpen;
+  content.classList.toggle('info-open', infoOpen);
+  const people = c.is_group ? c.people : c.other ? [c.other] : [];
+  side.innerHTML = `
+    <h2>Details<button class="dm-icon" id="info-close" aria-label="Close details">${icon('x', 'icon-sm')}</button></h2>
+    <div class="dm-info-sec">
+      <label class="dm-switch"><span>Mute messages</span><input type="checkbox" id="mute"><span class="dm-switch-ui"></span></label>
+    </div>
+    <div class="dm-info-sec">
+      <h3>${c.is_group ? 'Members' : 'Member'}</h3>
+      ${people.map((p) => `<a class="dm-person" href="/profile.html?u=${esc(p.handle)}">${avatar(p, 'md')}<span><strong>${esc(p.name)}</strong><span class="dm-head-sub">${esc(p.handle)}${p.title ? ' · ' + esc(p.title) : ''}</span></span></a>`).join('')}
+    </div>
+    <div class="dm-info-sec dm-info-links">
+      <button id="search-chat">${icon('search', 'icon-sm')} Search in conversation</button>
+      ${c.project_id ? `<a href="/project.html?id=${c.project_id}">${icon('folder', 'icon-sm')} Open project</a>` : `<a href="/gallery.html?tab=creators">${icon('image', 'icon-sm')} Shared projects</a>`}
+    </div>`;
+  $('#info-close').addEventListener('click', () => setInfo(false));
+  const mk = `atelier.mute.${c.id}`;
+  $('#mute').checked = localStorage.getItem(mk) === '1';
+  $('#mute').addEventListener('change', (e) => {
+    localStorage.setItem(mk, e.target.checked ? '1' : '0');
+    toast(e.target.checked ? 'Conversation muted' : 'Conversation unmuted');
+  });
+  $('#search-chat').addEventListener('click', () =>
+    openModal({
+      title: 'Search this chat',
+      body: '<input class="input" name="q" placeholder="Word or phrase">',
+      confirm: 'Search',
+      onConfirm: (_el, form) => {
+        const q = form.q.value.trim().toLowerCase();
+        let firstHit = null;
+        $$('.dm-bubble').forEach((b) => {
+          const hit = q && b.textContent.toLowerCase().includes(q);
+          b.classList.toggle('hit', !!hit);
+          if (hit && !firstHit) firstHit = b;
+        });
+        if (firstHit) firstHit.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        toast(firstHit ? `${$$('.dm-bubble.hit').length} found` : 'No matches');
+      },
+    })
+  );
+}
+
+function setReply(m) {
+  replyTo = m;
+  const bar = $('#reply-bar');
+  if (!m) {
+    bar.hidden = true;
+    return;
   }
+  bar.hidden = false;
+  bar.innerHTML = `<span><strong>Replying to ${m.user_id === currentUser.id ? 'yourself' : esc(m.name.split(' ')[0])}</strong><span class="truncate">${esc(m.body)}</span></span>
+    <button class="dm-icon" id="reply-x" aria-label="Cancel reply">${icon('x', 'icon-sm')}</button>`;
+  $('#reply-x').addEventListener('click', () => setReply(null));
+  $('#send-form').body.focus();
 }
 
 function bindComposer() {
   const form = $('#send-form');
   const ta = form.body;
-  const grow = () => {
+  const sync = () => {
     ta.style.height = 'auto';
-    ta.style.height = Math.min(ta.scrollHeight, 140) + 'px';
+    ta.style.height = Math.min(ta.scrollHeight, 120) + 'px';
+    const has = !!ta.value.trim();
+    $('#send').hidden = !has;
+    form.querySelector('.dm-tools').hidden = has;
   };
-  ta.addEventListener('input', grow);
+  ta.addEventListener('input', sync);
   ta.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       form.requestSubmit();
     }
+    if (e.key === 'Escape' && replyTo) setReply(null);
   });
   attachMic($('#mic'), ta);
-  $('#emoji').addEventListener('click', (e) => {
-    const menu = openMenu(e.currentTarget, `<div class="emoji-panel">${'😀 😂 😍 🥹 😎 🤔 🙌 👏 🔥 ✨ 🎬 🎨 🎧 📸 ✅ 👀 💡 🚀 ❤️ 🙏 👍 👋 🎉 💯'.split(' ').map((em) => `<button type="button">${em}</button>`).join('')}</div>`, { align: 'right' });
+  const emojiMenu = (btn, set) => {
+    const menu = openMenu(btn, `<div class="emoji-panel">${set.split(' ').map((em) => `<button type="button">${em}</button>`).join('')}</div>`, { align: btn.id === 'emoji' ? 'left' : 'right' });
     menu.addEventListener('click', (ev) => {
       const b = ev.target.closest('button');
       if (!b) return;
       ta.value += b.textContent;
+      sync();
       ta.focus();
     });
+  };
+  $('#emoji').addEventListener('click', (e) => emojiMenu(e.currentTarget, '😀 😂 😍 🥹 😎 🤔 🙌 👏 🔥 ✨ 💯 👀 ❤️ 🙏 👍 👋 🎉 😭 🥲 😅 🤝 💪 😴 🫡'));
+  $('#sticker').addEventListener('click', (e) => emojiMenu(e.currentTarget, '🎬 🎨 🎧 📸 🎞️ 🎭 🖌️ 🎹 🎤 🎥 📝 💡 🚀 ✅ 📌 🗂️ 🧠 ⏰ 🌙 ☕ 🍿 🏆 🌟 🫶'));
+
+  $('#chat-msgs').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-act]');
+    const row = e.target.closest('[data-msg]');
+    if (!b || !row) return;
+    const m = messages.find((x) => x.id === +row.dataset.msg);
+    if (!m) return;
+    if (b.dataset.act === 'react') toggleLike(m.id);
+    if (b.dataset.act === 'reply') setReply(m);
+    if (b.dataset.act === 'more') {
+      const menu = openMenu(b, `<button class="menu-item" data-m="copy">${icon('copy', 'icon-sm')} Copy</button><button class="menu-item" data-m="reply">${icon('reply', 'icon-sm')} Reply</button>`, { align: row.classList.contains('me') ? 'right' : 'left' });
+      menu.addEventListener('click', async (ev) => {
+        const it = ev.target.closest('[data-m]');
+        if (!it) return;
+        if (it.dataset.m === 'copy') {
+          await navigator.clipboard?.writeText(m.body).catch(() => {});
+          toast('Copied');
+        } else setReply(m);
+      });
+    }
   });
+  // Double-click a bubble to like it, like a double-tap.
+  $('#chat-msgs').addEventListener('dblclick', (e) => {
+    const row = e.target.closest('[data-msg]');
+    if (row && e.target.closest('.dm-bubble')) toggleLike(+row.dataset.msg);
+  });
+
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const body = ta.value.trim();
+    let body = ta.value.trim();
     if (!body) return;
+    if (replyTo) body = `↪ ${replyTo.name.split(' ')[0]}: “${replyTo.body.slice(0, 60)}${replyTo.body.length > 60 ? '…' : ''}”\n${body}`;
     ta.value = '';
-    grow();
+    setReply(null);
+    sync();
     const temp = { id: -Date.now(), user_id: currentUser.id, name: currentUser.name, body, created_at: new Date().toISOString(), avatar_color: currentUser.avatar_color, avatar_url: currentUser.avatar_url };
     messages.push(temp);
     renderMessages();
@@ -198,13 +361,16 @@ function bindComposer() {
       if (c) c.last = { ...message, author: currentUser.name };
       convs.sort((a, b) => (b.id === activeId) - (a.id === activeId));
       renderList();
+      renderMessages();
     } catch (err) {
       messages = messages.filter((m) => m !== temp);
       renderMessages();
       ta.value = body;
+      sync();
       handleError(err);
     }
   });
+  sync();
   ta.focus();
 }
 
@@ -232,9 +398,9 @@ async function poll() {
 
 function newChat(prefill = '') {
   openModal({
-    title: 'New conversation',
+    title: 'New message',
     subtitle: 'Message any creator by their @handle or email.',
-    confirm: 'Start chat',
+    confirm: 'Chat',
     body: `<input class="input" name="handle" placeholder="@helena or helena@atelier.app" value="${esc(prefill)}">`,
     onConfirm: async (_el, form) => {
       const { id } = await api.post('/conversations', { handle: form.handle.value.trim() });
@@ -242,6 +408,14 @@ function newChat(prefill = '') {
       openConv(id);
     },
   });
+}
+
+function emptyMain() {
+  $('#chat-main').innerHTML = `<div class="dm-empty">
+    <span class="dm-empty-ring">${icon('chat')}</span>
+    <strong>Your messages</strong><span>Send a message to a collaborator or your team.</span>
+    <button class="dm-blue" id="empty-new">Send message</button></div>`;
+  $('#empty-new').addEventListener('click', () => newChat());
 }
 
 $('#chat-items').addEventListener('click', (e) => {
@@ -252,7 +426,29 @@ $('#chat-q').addEventListener('input', (e) => {
   filter = e.target.value.trim().toLowerCase();
   renderList();
 });
+$$('.dm-tab').forEach((t) =>
+  t.addEventListener('click', () => {
+    tab = t.dataset.tab;
+    $$('.dm-tab').forEach((x) => x.classList.toggle('active', x === t));
+    renderList();
+  })
+);
 $('#new-chat').addEventListener('click', () => newChat());
+$('#note-btn').addEventListener('click', () =>
+  openModal({
+    title: 'Your note',
+    subtitle: 'A short thought your collaborators see above your messages.',
+    confirm: 'Share',
+    body: `<input class="input" name="note" maxlength="60" placeholder="What’s on your mind?" value="${esc(localStorage.getItem(NOTE_KEY) || '')}">`,
+    onConfirm: (_el, form) => {
+      const v = form.note.value.trim();
+      if (v) localStorage.setItem(NOTE_KEY, v);
+      else localStorage.removeItem(NOTE_KEY);
+      renderNote();
+    },
+  })
+);
+renderNote();
 
 try {
   await loadList();
@@ -263,9 +459,9 @@ try {
     await openConv(id);
   } else if (q.c && convs.some((c) => c.id === +q.c)) await openConv(+q.c);
   else if (convs.length && innerWidth > 760) await openConv(convs[0].id);
-  else $('#chat-main').innerHTML = `<div class="chat-empty">${emptyState('chat', 'Pick a conversation', 'Or start a new one with the pencil button.')}</div>`;
+  else emptyMain();
   if (q.new) newChat();
 } catch (e) {
   handleError(e);
 }
-pollTimer = setInterval(poll, 4000);
+setInterval(poll, 4000);

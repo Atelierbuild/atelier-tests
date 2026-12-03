@@ -154,10 +154,10 @@
   gap: 10px;
 }
 .app.rail .brand span,
-.app.rail .sb-link span,
-.app.rail .sb-label,
-.app.rail .sb-create span,
-.app.rail .sb-link .badge {
+.app.rail .sidebar .sb-link span,
+.app.rail .sidebar .sb-label,
+.app.rail .sb-create span:not(.plus),
+.app.rail .sidebar .sb-link .badge {
   display: none;
 }
 .app.rail .sb-create {
@@ -169,7 +169,7 @@
 .app.rail .sb-create .plus {
   background: none;
 }
-.app.rail .sb-link {
+.app.rail .sidebar .sb-link {
   width: 40px;
   justify-content: center;
   padding: 0;
@@ -177,7 +177,7 @@
 .app.rail .sb-bottom {
   flex-direction: column;
 }
-.app.rail .sb-sep {
+.app.rail .sidebar .sb-sep {
   width: 32px;
 }
 
@@ -185,7 +185,7 @@
 [data-tip] {
   position: relative;
 }
-.app.rail .sb-link[data-tip]:hover::after,
+.app.rail .sidebar .sb-link[data-tip]:hover::after,
 .tip-always[data-tip]:hover::after {
   content: attr(data-tip);
   position: fixed;
@@ -426,6 +426,43 @@
   color: var(--text-faint);
 }
 
+/* ---------- Secondary navigation panel (Projects, Gallery, Spring) ---------- */
+.page.with-subnav {
+  max-width: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 236px 1fr;
+  min-height: calc(100vh - 60px);
+}
+.subnav {
+  border-right: 1px solid var(--border);
+  padding: 18px 12px;
+  background: var(--bg-soft);
+  position: sticky;
+  top: 60px;
+  height: calc(100vh - 60px);
+  overflow: auto;
+}
+.subnav .sb-link .count {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+.subnav-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 10px 6px;
+}
+.subnav-head .sb-label {
+  padding: 0;
+}
+.subnav-body {
+  padding: 26px 40px 64px;
+  min-width: 0;
+  max-width: 1240px;
+}
+
 /* ---------- Mobile ---------- */
 .mobile-menu-btn {
   display: none;
@@ -451,12 +488,12 @@
     align-items: stretch;
   }
   .app.rail .brand span,
-  .app.rail .sb-link span,
-  .app.rail .sb-label,
+  .app.rail .sidebar .sb-link span,
+  .app.rail .sidebar .sb-label,
   .app.rail .sb-create span {
     display: inline;
   }
-  .app.rail .sb-link,
+  .app.rail .sidebar .sb-link,
   .app.rail .sb-create {
     width: auto;
     justify-content: flex-start;
@@ -474,5 +511,28 @@
   .topbar-search,
   .pricing-link {
     display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .page.with-subnav {
+    grid-template-columns: 1fr;
+  }
+  .subnav {
+    position: static;
+    height: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+    padding: 10px;
+  }
+  .subnav .subnav-head,
+  .subnav .proj-links {
+    display: none;
+  }
+  .subnav-body {
+    padding: 20px 18px 56px;
   }
 }

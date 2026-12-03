@@ -31,13 +31,14 @@ router.get(
   requireAuth,
   route((req, res) => {
     const mine = req.query.mine === '1';
+    const done = req.query.done === '1';
     const rows = db
       .prepare(
         `SELECT DISTINCT t.* FROM tasks t
          JOIN projects p ON p.id = t.project_id
          LEFT JOIN project_members m ON m.project_id = p.id
          ${mine ? 'JOIN task_assignees a ON a.task_id = t.id AND a.user_id = @uid' : ''}
-         WHERE (p.owner_id = @uid OR m.user_id = @uid) AND t.status != 'done'
+         WHERE (p.owner_id = @uid OR m.user_id = @uid) AND ${done ? "t.status = 'done'" : "t.status != 'done'"}
          ORDER BY CASE WHEN t.due_date IS NULL THEN 1 ELSE 0 END, t.due_date, t.updated_at DESC
          LIMIT 60`
       )

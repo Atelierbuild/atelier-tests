@@ -1,0 +1,80 @@
+/* Storm: idea generator */
+.storm {
+  max-width: 760px;
+  margin: 0 auto;
+  padding-top: 24px;
+}
+.storm-hero {
+  text-align: center;
+}
+.storm-hero .badge-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #7c3aed, #ec4899);
+  color: #fff;
+  box-shadow: 0 10px 30px rgba(124, 58, 237, 0.3);
+}
+.storm-hero h1 {
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  margin-top: 14px;
+}
+.storm-form {
+  margin-top: 26px;
+}
+.storm-form select {
+  height: 30px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  padding: 0 10px;
+  font-size: var(--fs-xs);
+}
+.ideas {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  margin-top: 22px;
+}
+.idea-card {
+  padding: 16px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  animation: pop 0.3s var(--ease) both;
+}
+.idea-card .eyebrow {
+  color: var(--violet);
+}
+.idea-card p {
+  margin-top: 6px;
+  font-size: var(--fs-md);
+  color: var(--text-2);
+}
+.idea-card .row {
+  margin-top: 10px;
+}
+.history {
+  margin-top: 40px;
+}
+.history-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  font-size: var(--fs-sm);
+}
+.history-item:hover {
+  background: var(--surface-2);
+}
+@media (max-width: 700px) {
+  .ideas {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,248 @@
+// "Create Your Project" wizard: name → type → description → team → mood board → invite & create.
+import { api } from '../api.js';
+import { icon, LOGO_SVG } from '../icons.js';
+import { $, esc, params, toast, handleError, attachMic } from '../ui.js';
+
+const me = await api.get('/auth/me').then((r) => r.user).catch(() => null);
+if (!me) location.replace('/login.html?next=/new-project.html');
+
+const CATEGORIES = ['Film', 'Visual Art', 'Technology', 'Music', 'Writing', 'Other'];
+const draftKey = 'atelier.wizard.draft';
+const state = Object.assign(
+  { name: '', type: '', category: 'Film', description: '', team_name: '', moodboard: [], invites: [], is_public: false },
+  JSON.parse(sessionStorage.getItem(draftKey) || '{}')
+);
+let step = 0;
+
+const STEPS = [
+  { key: 'name', title: 'Create your project', sub: 'Name your project', placeholder: 'Enter project name', required: true, send: true },
+  { key: 'type', title: 'Create your project', sub: 'What kind of project is it?', placeholder: 'Enter project type or category, e.g. Limited TV series', mic: true, chips: true },
+  { key: 'description', title: 'Create your project', sub: 'Write your project description', placeholder: 'Enter project description', mic: true, multiline: true },
+  { key: 'team_name', title: 'Create your project', sub: 'Name your team', placeholder: 'Enter team name', mic: true },
+  { key: 'moodboard', title: 'Create your project', sub: 'Add inspirations to your mood board · max 5', custom: true },
+  { key: 'finish', title: 'Invite your team', sub: 'Add collaborators by email. You can always invite more later.', custom: true },
+];
+
+const save = () => sessionStorage.setItem(draftKey, JSON.stringify(state));
+
+function dots() {
+  return `<div class="dots" aria-label="Step ${step + 1} of ${STEPS.length}">${STEPS.map((_, i) => `<span class="${i === step ? 'on' : i < step ? 'done' : ''}"></span>`).join('')}</div>`;
+}
+
+function stepBody(s) {
+  if (s.key === 'moodboard') {
+    const slots = Array.from({ length: 5 }, (_, i) => {
+      const m = state.moodboard[i];
+      return m
+        ? `<div class="mood-slot filled" style="background-image:url('${esc(m.url)}')"><button class="icon-btn remove" data-remove="${i}" aria-label="Remove image">${icon('x', 'icon-sm')}</button></div>`
+        : `<div class="mood-slot">${icon('image', 'icon-sm')}</div>`;
+    }).join('');
+    return `<label class="mood-drop" id="mood-drop">${icon('plus', 'icon-lg')}<span>Drop images or click to upload</span>
+        <input type="file" accept="image/*" multiple class="sr-only" id="mood-file"></label>
+      <div class="mood-grid">${slots}</div>`;
+  }
+  if (s.key === 'finish') {
+    return `<div class="composer"><input type="email" id="invite-input" placeholder="teammate@studio.com, press Enter" aria-label="Invite by email">
+        <div class="composer-actions"><span class="hint">Only people with an Atelier account can be added for now.</span><button class="send-btn" id="invite-add" aria-label="Add">${icon('plus', 'icon-sm')}</button></div></div>
+      <div class="invite-list" id="invite-list">${state.invites.map((e, i) => `<span class="chip">${esc(e)}<button data-uninvite="${i}" aria-label="Remove ${esc(e)}">${icon('x', 'icon-sm')}</button></span>`).join('')}</div>
+      <div class="vis-toggle" role="radiogroup" aria-label="Visibility">
+        <label><input type="radio" name="vis" value="private" ${state.is_public ? '' : 'checked'}><span><strong>Private</strong><br><span class="muted tiny">Only your team</span></span></label>
+        <label><input type="radio" name="vis" value="public" ${state.is_public ? 'checked' : ''}><span><strong>Public preview</strong><br><span class="muted tiny">Listed in Discovery</span></span></label>
+      </div>
+      <dl class="summary">
+        <div><dt>Project</dt><dd>${esc(state.name)}</dd></div>
+        <div><dt>Type</dt><dd>${esc(state.type || state.category)}</dd></div>
+        <div><dt>Team</dt><dd>${esc(state.team_name || 'Team ' + state.name.replace(/^project\s+/i, ''))}</dd></div>
+        <div><dt>Mood board</dt><dd>${state.moodboard.length} image${state.moodboard.length === 1 ? '' : 's'}</dd></div>
+      </dl>`;
+  }
+  const val = esc(state[s.key] || '');
+  const field = s.multiline
+    ? `<textarea id="wiz-input" rows="3" placeholder="${esc(s.placeholder)}" aria-label="${esc(s.sub)}">${val}</textarea>`
+    : `<textarea id="wiz-input" rows="1" placeholder="${esc(s.placeholder)}" aria-label="${esc(s.sub)}">${val}</textarea>`;
+  return `<div class="composer wiz-box">${field}
+      <div class="composer-actions">
+        ${s.mic ? `<button class="mic-btn" id="mic" type="button" aria-label="Dictate">${icon('mic', 'icon-sm')}</button>` : '<span></span>'}
+        ${s.send ? `<button class="send-btn" id="send" type="button" aria-label="Next">${icon('send')}</button>` : ''}
+      </div>
+    </div>
+    ${s.chips ? `<div class="cat-chips" role="radiogroup" aria-label="Category">${CATEGORIES.map((c) => `<button type="button" class="chip${state.category === c ? ' active' : ''}" data-cat="${c}">${c}</button>`).join('')}</div>` : ''}`;
+}
+
+function render() {
+  const s = STEPS[step];
+  const last = step === STEPS.length - 1;
+  $('#root').innerHTML = `
+  <div class="ambient">
+    <div class="float-card wiz-card" role="dialog" aria-labelledby="wiz-title">
+      <div class="float-head"><span class="brand">${LOGO_SVG}Atelier</span>
+        <button class="icon-btn" id="wiz-close" aria-label="Close and discard">${icon('x', 'icon-sm')}</button></div>
+      <div class="wiz-step">
+        ${stepBody(s)}
+        <h1 class="wiz-title" id="wiz-title">${esc(s.title)}</h1>
+        <p class="wiz-sub">${esc(s.sub)}</p>
+      </div>
+      <div class="wiz-foot">${dots()}
+        <div class="row gap-8">
+          <button class="btn btn-light" id="back" ${step === 0 ? 'disabled' : ''}>Back</button>
+          <button class="btn btn-dark" id="next">${last ? `${icon('check', 'icon-sm')} Create project` : 'Next'}</button>
+        </div>
+      </div>
+    </div>
+  </div>`;
+  bind(s);
+}
+
+function grow(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 200) + 'px';
+}
+
+function bind(s) {
+  $('#wiz-close').addEventListener('click', () => {
+    sessionStorage.removeItem(draftKey);
+    history.length > 1 ? history.back() : (location.href = '/');
+  });
+  $('#back').addEventListener('click', () => {
+    step = Math.max(0, step - 1);
+    render();
+  });
+  $('#next').addEventListener('click', next);
+  const input = $('#wiz-input');
+  if (input) {
+    grow(input);
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+    input.addEventListener('input', () => {
+      state[s.key] = input.value;
+      save();
+      grow(input);
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        next();
+      }
+    });
+  }
+  const mic = $('#mic');
+  mic && input && attachMic(mic, input);
+  const send = $('#send');
+  send && send.addEventListener('click', next);
+  document.querySelectorAll('[data-cat]').forEach((b) =>
+    b.addEventListener('click', () => {
+      state.category = b.dataset.cat;
+      save();
+      document.querySelectorAll('[data-cat]').forEach((x) => x.classList.toggle('active', x === b));
+    })
+  );
+
+  if (s.key === 'moodboard') bindMood();
+  if (s.key === 'finish') bindInvites();
+}
+
+function bindMood() {
+  const drop = $('#mood-drop');
+  const file = $('#mood-file');
+  const handle = async (files) => {
+    const room = 5 - state.moodboard.length;
+    if (room <= 0) return toast('Mood board is full (max 5).', 'error');
+    const list = [...files].filter((f) => f.type.startsWith('image/')).slice(0, room);
+    drop.querySelector('span').textContent = 'Uploading…';
+    for (const f of list) {
+      try {
+        const { url } = await api.upload(f);
+        state.moodboard.push({ url, label: f.name.replace(/\.[^.]+$/, '').slice(0, 40) });
+      } catch (e) {
+        handleError(e);
+      }
+    }
+    save();
+    render();
+  };
+  file.addEventListener('change', () => handle(file.files));
+  ['dragenter', 'dragover'].forEach((ev) =>
+    drop.addEventListener(ev, (e) => {
+      e.preventDefault();
+      drop.classList.add('drag');
+    })
+  );
+  ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, () => drop.classList.remove('drag')));
+  drop.addEventListener('drop', (e) => {
+    e.preventDefault();
+    handle(e.dataTransfer.files);
+  });
+  document.querySelectorAll('[data-remove]').forEach((b) =>
+    b.addEventListener('click', () => {
+      state.moodboard.splice(+b.dataset.remove, 1);
+      save();
+      render();
+    })
+  );
+}
+
+function bindInvites() {
+  const input = $('#invite-input');
+  const add = () => {
+    const emails = input.value.split(/[\s,;]+/).filter((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e));
+    if (!emails.length && input.value.trim()) return toast('That doesn’t look like an email.', 'error');
+    for (const e of emails) if (!state.invites.includes(e.toLowerCase())) state.invites.push(e.toLowerCase());
+    save();
+    render();
+    $('#invite-input').focus();
+  };
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      add();
+    }
+  });
+  $('#invite-add').addEventListener('click', add);
+  document.querySelectorAll('[data-uninvite]').forEach((b) =>
+    b.addEventListener('click', () => {
+      state.invites.splice(+b.dataset.uninvite, 1);
+      save();
+      render();
+    })
+  );
+  document.querySelectorAll('[name=vis]').forEach((r) =>
+    r.addEventListener('change', () => {
+      state.is_public = r.value === 'public' && r.checked;
+      save();
+    })
+  );
+}
+
+async function next() {
+  const s = STEPS[step];
+  if (s.required && !String(state[s.key] || '').trim()) {
+    toast('Give your project a name to continue.', 'error');
+    $('#wiz-input') && $('#wiz-input').focus();
+    return;
+  }
+  if (step < STEPS.length - 1) {
+    step++;
+    render();
+    return;
+  }
+  const btn = $('#next');
+  btn.disabled = true;
+  btn.textContent = 'Creating…';
+  try {
+    const { project, invites_not_found } = await api.post('/projects', state);
+    sessionStorage.removeItem(draftKey);
+    if (invites_not_found && invites_not_found.length) {
+      sessionStorage.setItem('atelier.flash', `Project created. ${invites_not_found.length} invite(s) don’t have Atelier accounts yet.`);
+    } else {
+      sessionStorage.setItem('atelier.flash', 'Project created. Add your first task!');
+    }
+    location.href = `/project.html?id=${project.id}`;
+  } catch (e) {
+    handleError(e);
+    btn.disabled = false;
+    btn.textContent = 'Create project';
+  }
+}
+
+if (params().first) toast(`Welcome to Atelier, ${me.name.split(' ')[0]}!`);
+render();

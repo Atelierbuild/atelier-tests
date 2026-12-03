@@ -1,0 +1,107 @@
+/* Projects: secondary panel + project tiles */
+.page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+
+.project-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 14px;
+  margin-bottom: 36px;
+}
+.project-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 168px;
+  padding: 14px;
+  border-radius: var(--r-lg);
+  color: #fff;
+  overflow: hidden;
+  transition: transform 0.2s var(--ease), box-shadow 0.2s var(--ease);
+}
+.project-tile:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-lg);
+}
+.project-tile .tile-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.project-tile .tile-name {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+.project-tile .tile-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  opacity: 0.9;
+  margin-top: 8px;
+}
+.project-tile .tile-progress {
+  height: 3px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.28);
+  margin-top: 8px;
+  overflow: hidden;
+}
+.project-tile .tile-progress span {
+  display: block;
+  height: 100%;
+  background: #fff;
+}
+.project-tile .icon-btn {
+  color: #fff;
+  width: 28px;
+  height: 28px;
+}
+.project-tile .icon-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+.project-tile.new {
+  background: var(--surface);
+  border: 1.5px dashed var(--border-strong);
+  color: var(--text);
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 6px;
+}
+.project-tile.new:hover {
+  border-color: var(--pink);
+}
+.project-tile.new .plus {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: #fff;
+}
+.tasks-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 16px;
+}
+.group-title {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-muted);
+  margin: 22px 0 10px;
+}
+.group-title:first-child {
+  margin-top: 0;
+}
+

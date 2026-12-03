@@ -8,7 +8,7 @@
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
     "seed": "node server/seed.js --reset",
-    "test": "node --test server/tests/"
+    "test": "node --test server/tests/*.test.js"
   },
   "engines": {
     "node": ">=20"

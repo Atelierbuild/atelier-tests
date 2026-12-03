@@ -1,0 +1,146 @@
+/* Settings, Pricing and Help share these simple page styles */
+.narrow {
+  max-width: 760px;
+  margin: 0 auto;
+  padding-top: 16px;
+}
+.settings-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin-top: 22px;
+}
+.settings-grid .panel h2 {
+  margin-bottom: 14px;
+}
+.avatar-edit {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.form-grid .full {
+  grid-column: 1 / -1;
+}
+.plans {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-top: 30px;
+}
+.plan {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 22px;
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.plan.featured {
+  border-color: var(--ink);
+  box-shadow: var(--shadow-lg);
+}
+.plan .price {
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.plan .price span {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.plan ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  margin-bottom: 6px;
+}
+.plan li {
+  display: flex;
+  gap: 8px;
+}
+.plan li .icon {
+  color: var(--done);
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+}
+.billing-toggle {
+  display: inline-flex;
+  padding: 4px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  margin-top: 18px;
+}
+.billing-toggle button {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.billing-toggle button.active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+}
+.help-section {
+  margin-top: 28px;
+}
+.help-section h2 {
+  margin-bottom: 10px;
+}
+.faq details {
+  padding: 14px 16px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  margin-bottom: 8px;
+}
+.faq summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: var(--fs-md);
+}
+.faq p {
+  margin-top: 8px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+.kbd-table {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px 16px;
+  font-size: var(--fs-sm);
+}
+.brand-row {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.brand-swatch {
+  width: 64px;
+  height: 64px;
+  border-radius: var(--r-md);
+  display: flex;
+  align-items: flex-end;
+  padding: 6px;
+  font-size: 10px;
+  font-weight: 600;
+}
+@media (max-width: 800px) {
+  .plans,
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+}

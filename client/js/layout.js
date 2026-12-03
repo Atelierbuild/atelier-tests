@@ -1,0 +1,361 @@
+// App shell: sidebar, topbar, notifications, create menu and ⌘K command palette.
+import { api } from './api.js';
+import { icon, LOGO_SVG } from './icons.js';
+import { $, esc, avatar, openMenu, closeMenu, timeAgo, openModal, handleError } from './ui.js';
+
+const NAV = [
+  { key: 'home', label: 'Home', icon: 'home', href: '/' },
+  { key: 'search', label: 'Search', icon: 'search', action: 'palette' },
+  { key: 'gallery', label: 'Gallery', icon: 'grid', href: '/gallery.html' },
+  { key: 'discover', label: 'Project Discovery', icon: 'compass', href: '/discover.html' },
+  { key: 'projects', label: 'Projects', icon: 'folder', href: '/projects.html' },
+  { key: 'conversations', label: 'Conversations', icon: 'chat', href: '/conversations.html', badge: 'messages' },
+];
+const NAV2 = [
+  { key: 'spring', label: 'Spring', icon: 'cap', href: '/spring.html' },
+  { key: 'storm', label: 'Storm', icon: 'zap', href: '/storm.html' },
+];
+
+export let currentUser = null;
+
+/**
+ * Renders the app shell around the page.
+ * @param {object} opts
+ *  active     – nav key to highlight
+ *  rail       – start with the collapsed icon sidebar
+ *  crumbs     – HTML for the left of the topbar
+ *  search     – show the centered search pill
+ *  actions    – extra HTML for the right of the topbar (before Pricing)
+ *  publicPage – page works signed out
+ */
+export async function mountShell(opts = {}) {
+  const { active = '', crumbs = '', search = false, actions = '', publicPage = false } = opts;
+  const app = $('#app');
+
+  try {
+    const { user } = await api.get('/auth/me');
+    currentUser = user;
+  } catch {
+    currentUser = null;
+  }
+  if (!currentUser && !publicPage) {
+    location.replace('/login.html?next=' + encodeURIComponent(location.pathname + location.search));
+    return new Promise(() => {});
+  }
+
+  const stored = localStorage.getItem('atelier.rail');
+  const rail = stored === null ? !!opts.rail : stored === '1';
+  app.classList.toggle('rail', rail);
+
+  renderSidebar(active);
+  renderTopbar({ crumbs, search, actions });
+  if (currentUser) refreshCounts();
+
+  const content = $('#content');
+  const topbar = $('#topbar');
+  const onScroll = () => topbar.classList.toggle('scrolled', window.scrollY > 4);
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+
+  document.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      openPalette();
+    }
+  });
+  content && content.setAttribute('tabindex', '-1');
+  return currentUser;
+}
+
+function navLink(item, active) {
+  const tag = item.href ? 'a' : 'button';
+  const attrs = item.href ? `href="${item.href}"` : `type="button" data-action="${item.action}"`;
+  const badge = item.badge ? `<span class="badge" data-badge="${item.badge}" hidden></span>` : '';
+  return `<${tag} class="sb-link${item.key === active ? ' active' : ''}" ${attrs} data-tip="${esc(item.label)}" ${item.key === active ? 'aria-current="page"' : ''}>${icon(item.icon)}<span>${esc(item.label)}</span>${badge}</${tag}>`;
+}
+
+function renderSidebar(active) {
+  const sb = $('#sidebar');
+  if (!sb) return;
+  sb.setAttribute('aria-label', 'Main navigation');
+  sb.innerHTML = `
+    <div class="sb-top">
+      <a class="brand" href="/" aria-label="Atelier home">${LOGO_SVG}<span>Atelier</span></a>
+      <button class="icon-btn" id="rail-toggle" aria-label="Collapse sidebar" data-tip="Toggle sidebar">${icon('sidebar', 'icon-sm')}</button>
+    </div>
+    ${currentUser ? `<button class="btn btn-pink sb-create" id="create-btn" aria-haspopup="menu"><span class="plus">${icon('plus', 'icon-sm')}</span><span>Create</span></button>` : `<a class="btn btn-pink sb-create" href="/login.html?mode=signup"><span class="plus">${icon('plus', 'icon-sm')}</span><span>Join Atelier</span></a>`}
+    <nav class="sb-nav">${NAV.map((n) => navLink(n, active)).join('')}</nav>
+    <div class="sb-sep"></div>
+    <nav class="sb-nav">${NAV2.map((n) => navLink(n, active)).join('')}</nav>
+    <div class="sb-bottom">
+      ${
+        currentUser
+          ? `<button class="icon-btn tip-always" id="notif-btn" aria-label="Notifications" data-tip="Notifications">${icon('bell', 'icon-sm')}<span class="badge" data-badge="notifs" hidden></span></button>
+             <a class="icon-btn" href="/settings.html" aria-label="Settings" data-tip="Settings">${icon('settings', 'icon-sm')}</a>`
+          : ''
+      }
+      <a class="icon-btn" href="/help.html" aria-label="Help and shortcuts" data-tip="Help">${icon('help', 'icon-sm')}</a>
+      <button class="icon-btn" id="more-btn" aria-label="More" data-tip="More">${icon('more', 'icon-sm')}</button>
+    </div>`;
+
+  $('#rail-toggle').addEventListener('click', () => {
+    const app = $('#app');
+    if (innerWidth <= 900) {
+      app.classList.remove('nav-open');
+      return;
+    }
+    app.classList.toggle('rail');
+    localStorage.setItem('atelier.rail', app.classList.contains('rail') ? '1' : '0');
+  });
+  sb.querySelector('[data-action="palette"]').addEventListener('click', openPalette);
+  const create = $('#create-btn');
+  create && create.addEventListener('click', () => openCreateMenu(create));
+  const nb = $('#notif-btn');
+  nb && nb.addEventListener('click', () => openNotifications(nb));
+  $('#more-btn').addEventListener('click', (e) =>
+    openMenu(e.currentTarget, [
+      { label: 'Pricing', icon: 'flag', onClick: () => (location.href = '/pricing.html') },
+      { label: 'Keyboard shortcuts', icon: 'keyboard', onClick: () => (location.href = '/help.html#shortcuts') },
+      { label: 'Brand kit', icon: 'brand', onClick: () => (location.href = '/help.html#brand') },
+      ...(currentUser ? ['sep', { label: 'Sign out', icon: 'logout', onClick: signOut }] : []),
+    ])
+  );
+}
+
+function renderTopbar({ crumbs, search, actions }) {
+  const tb = $('#topbar');
+  if (!tb) return;
+  tb.innerHTML = `
+    <button class="icon-btn mobile-menu-btn" id="mobile-menu" aria-label="Open menu">${icon('menu')}</button>
+    <div class="crumbs">${crumbs}</div>
+    ${search ? `<button class="topbar-search" id="topbar-search">${icon('search', 'icon-sm')}<span>Search, navigate, or create anything</span><span class="kbd">⌘K</span></button>` : ''}
+    <div class="topbar-right">
+      ${actions}
+      <a class="pricing-link" href="/pricing.html">Pricing</a>
+      ${
+        currentUser
+          ? `<a class="icon-btn" href="/conversations.html" aria-label="Conversations">${icon('chat', 'icon-sm')}<span class="badge" data-badge="messages" hidden></span></a>
+             <button class="avatar-btn" id="avatar-btn" aria-label="Account menu">${avatar(currentUser, 'sm')}</button>`
+          : `<a class="btn btn-light btn-sm" href="/login.html">Sign in</a><a class="btn btn-dark btn-sm" href="/login.html?mode=signup">Join Atelier</a>`
+      }
+    </div>`;
+  $('#mobile-menu').addEventListener('click', () => $('#app').classList.add('nav-open'));
+  document.addEventListener('mousedown', (e) => {
+    const app = $('#app');
+    if (app.classList.contains('nav-open') && !e.target.closest('#sidebar') && !e.target.closest('#mobile-menu')) app.classList.remove('nav-open');
+  });
+  const s = $('#topbar-search');
+  s && s.addEventListener('click', openPalette);
+  const ab = $('#avatar-btn');
+  ab &&
+    ab.addEventListener('click', () =>
+      openMenu(
+        ab,
+        [
+          { heading: currentUser.name },
+          { label: 'Your profile', icon: 'user', onClick: () => (location.href = `/profile.html?u=${currentUser.handle}`) },
+          { label: 'Your gallery', icon: 'grid', onClick: () => (location.href = '/gallery.html?tab=mine') },
+          { label: 'Settings', icon: 'settings', onClick: () => (location.href = '/settings.html') },
+          'sep',
+          { label: 'Sign out', icon: 'logout', onClick: signOut },
+        ],
+        { align: 'right' }
+      )
+    );
+}
+
+async function signOut() {
+  await api.post('/auth/logout');
+  location.href = '/login.html';
+}
+
+export async function refreshCounts() {
+  try {
+    const { unread, unread_messages } = await api.get('/notifications');
+    document.querySelectorAll('[data-badge="notifs"]').forEach((b) => {
+      b.hidden = !unread;
+      b.textContent = unread > 9 ? '9+' : unread;
+    });
+    document.querySelectorAll('[data-badge="messages"]').forEach((b) => {
+      b.hidden = !unread_messages;
+      b.textContent = unread_messages > 9 ? '9+' : unread_messages;
+    });
+  } catch {
+    /* counts are best effort */
+  }
+}
+
+function openCreateMenu(anchor) {
+  openMenu(anchor, [
+    { label: 'New project', icon: 'folder', onClick: () => (location.href = '/new-project.html') },
+    { label: 'New task', icon: 'plus', onClick: pickProjectForTask },
+    { label: 'Storm an idea', icon: 'zap', onClick: () => (location.href = '/storm.html') },
+    { label: 'Start a conversation', icon: 'chat', onClick: () => (location.href = '/conversations.html?new=1') },
+  ]);
+}
+
+async function pickProjectForTask() {
+  try {
+    const { projects } = await api.get('/projects');
+    if (!projects.length) {
+      location.href = '/new-project.html';
+      return;
+    }
+    if (projects.length === 1) {
+      location.href = `/project.html?id=${projects[0].id}&new=task`;
+      return;
+    }
+    openModal({
+      title: 'Which project?',
+      subtitle: 'Pick the project this task belongs to.',
+      body: `<div class="stack gap-8">${projects
+        .map(
+          (p) => `<a class="menu-item" href="/project.html?id=${p.id}&new=task"><span class="dot" style="--c:${esc(p.color)}"></span>${esc(p.name)}</a>`
+        )
+        .join('')}</div>`,
+      hideFooter: true,
+    });
+  } catch (e) {
+    handleError(e);
+  }
+}
+
+async function openNotifications(anchor) {
+  const menu = openMenu(anchor, `<div class="notif-panel"><div class="skeleton" style="height:120px"></div></div>`, { className: 'notif-menu' });
+  try {
+    const { notifications } = await api.get('/notifications');
+    menu.innerHTML = `<div class="notif-panel">
+      <div class="notif-head"><strong>Notifications</strong>${notifications.some((n) => !n.is_read) ? '<button class="btn btn-ghost btn-sm" id="mark-read">Mark all read</button>' : ''}</div>
+      ${
+        notifications.length
+          ? notifications
+              .map(
+                (n) => `<a class="notif-item${n.is_read ? '' : ' unread'}" href="${esc(n.link || '#')}"><div>${esc(n.text)}<time>${timeAgo(n.created_at)}</time></div></a>`
+              )
+              .join('')
+          : '<p class="muted small" style="padding:16px 10px">You’re all caught up.</p>'
+      }</div>`;
+    const mr = menu.querySelector('#mark-read');
+    mr &&
+      mr.addEventListener('click', async () => {
+        await api.post('/notifications/read');
+        closeMenu();
+        refreshCounts();
+      });
+    // Position may change once content loads
+    const r = anchor.getBoundingClientRect();
+    menu.style.top = Math.max(8, Math.min(r.top, innerHeight - menu.offsetHeight - 8)) + 'px';
+    menu.style.left = r.right + 10 + 'px';
+  } catch (e) {
+    handleError(e);
+  }
+}
+
+// ---------- Command palette ----------
+const COMMANDS = [
+  { label: 'Go to Home', icon: 'home', href: '/' },
+  { label: 'Go to Projects', icon: 'folder', href: '/projects.html' },
+  { label: 'Upcoming tasks', icon: 'clock', href: '/projects.html?view=upcoming' },
+  { label: 'Create a project', icon: 'plus', href: '/new-project.html' },
+  { label: 'Storm an idea', icon: 'zap', href: '/storm.html' },
+  { label: 'Discover projects', icon: 'compass', href: '/discover.html' },
+  { label: 'Open Gallery', icon: 'grid', href: '/gallery.html' },
+  { label: 'Conversations', icon: 'chat', href: '/conversations.html' },
+  { label: 'Learn with Spring', icon: 'cap', href: '/spring.html' },
+  { label: 'Settings', icon: 'settings', href: '/settings.html' },
+];
+
+export function openPalette(initial = '') {
+  if (!currentUser) {
+    location.href = '/login.html';
+    return;
+  }
+  if (document.querySelector('.palette')) return;
+  const back = document.createElement('div');
+  back.className = 'modal-backdrop palette-backdrop';
+  back.innerHTML = `<div class="modal palette" role="dialog" aria-label="Search">
+    <div class="palette-input">${icon('search')}<input type="text" placeholder="Search projects, tasks, people or commands…" aria-label="Search" value="${esc(typeof initial === 'string' ? initial : '')}"><span class="kbd">Esc</span></div>
+    <div class="palette-results" role="listbox"></div></div>`;
+  document.body.appendChild(back);
+  const input = back.querySelector('input');
+  const results = back.querySelector('.palette-results');
+  let items = [];
+  let sel = 0;
+  let timer;
+
+  const close = () => {
+    back.remove();
+    document.removeEventListener('keydown', onKey, true);
+  };
+  const render = (groups) => {
+    items = [];
+    results.innerHTML =
+      groups
+        .filter((g) => g.items.length)
+        .map(
+          (g) =>
+            `<div class="palette-group">${esc(g.title)}</div>` +
+            g.items
+              .map((it) => {
+                items.push(it);
+                const i = items.length - 1;
+                return `<button class="palette-item${i === sel ? ' selected' : ''}" data-i="${i}" role="option">${it.lead || icon(it.icon || 'arrowRight', 'icon-sm')}<span class="truncate">${esc(it.label)}</span>${it.meta ? `<span class="meta">${esc(it.meta)}</span>` : ''}</button>`;
+              })
+              .join('')
+        )
+        .join('') || '<p class="muted small" style="padding:18px 10px">No matches. Try another word.</p>';
+  };
+  const go = (it) => {
+    if (it) location.href = it.href;
+  };
+  const search = async () => {
+    const q = input.value.trim();
+    const cmds = COMMANDS.filter((c) => c.label.toLowerCase().includes(q.toLowerCase()));
+    if (!q) {
+      sel = 0;
+      render([{ title: 'Quick actions', items: cmds }]);
+      return;
+    }
+    try {
+      const r = await api.get('/search?q=' + encodeURIComponent(q));
+      sel = 0;
+      render([
+        { title: 'Projects', items: r.projects.map((p) => ({ label: p.name, lead: `<span class="dot" style="--c:${esc(p.color)}"></span>`, href: `/project.html?id=${p.id}` })) },
+        { title: 'Tasks', items: r.tasks.map((t) => ({ label: t.title, meta: t.project, icon: 'layers', href: `/dossier.html?task=${t.id}` })) },
+        { title: 'People', items: r.people.map((u) => ({ label: u.name, meta: '@' + u.handle, lead: avatar(u, 'xs'), href: `/profile.html?u=${u.handle}` })) },
+        { title: 'Commands', items: cmds },
+      ]);
+    } catch (e) {
+      handleError(e);
+    }
+  };
+  const onKey = (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      close();
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!items.length) return;
+      sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+      results.querySelectorAll('.palette-item').forEach((b) => b.classList.toggle('selected', +b.dataset.i === sel));
+      results.querySelector('.selected')?.scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      go(items[sel]);
+    }
+  };
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(search, 140);
+  });
+  results.addEventListener('click', (e) => {
+    const b = e.target.closest('.palette-item');
+    if (b) go(items[+b.dataset.i]);
+  });
+  back.addEventListener('mousedown', (e) => {
+    if (e.target === back) close();
+  });
+  document.addEventListener('keydown', onKey, true);
+  input.focus();
+  search();
+}

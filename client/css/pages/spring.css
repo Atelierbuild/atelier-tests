@@ -1,0 +1,224 @@
+/* Spring academy */
+.spring-hero {
+  position: relative;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  min-height: 210px;
+  padding: 28px;
+  border-radius: var(--r-xl);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.spring-hero .tiles {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.spring-hero .tiles span {
+  position: absolute;
+  width: 110px;
+  height: 80px;
+  border-radius: 12px;
+  box-shadow: var(--shadow-md);
+}
+.spring-hero h1 {
+  font-size: clamp(28px, 3.4vw, 40px);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+}
+.spring-hero .crumb {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+.spring-hero .crumb strong {
+  color: var(--text);
+}
+.spring-hero p {
+  margin-top: 12px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+.field-search {
+  margin: 20px 0;
+}
+.field-search input {
+  font-size: 16px;
+}
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+.field-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  transition: transform 0.2s var(--ease), box-shadow 0.2s var(--ease), border-color 0.2s;
+}
+.field-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+.field-card.selected {
+  border-color: var(--pink);
+  box-shadow: 0 0 0 2px var(--pink-soft);
+}
+.field-card .thumb {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: var(--r-md);
+  color: #fff;
+  flex: none;
+}
+.field-card strong {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.field-card.hidden {
+  display: none;
+}
+
+/* Field + lesson pages */
+.academy {
+  display: grid;
+  grid-template-columns: 236px 1fr;
+  gap: 18px;
+  align-items: start;
+}
+.academy-nav {
+  position: sticky;
+  top: 72px;
+  padding: 12px;
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.academy-nav .sb-link .icon:last-child {
+  margin-left: auto;
+  width: 14px;
+  height: 14px;
+  color: var(--text-faint);
+}
+.academy-nav .sb-link.done {
+  color: var(--text-muted);
+}
+.academy-nav .sb-link.done .done-dot {
+  color: var(--done);
+}
+.academy-main {
+  padding: 18px;
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  min-width: 0;
+}
+.learn-hero {
+  position: relative;
+  padding: 34px 30px;
+  border-radius: var(--r-xl);
+  background: linear-gradient(120deg, #fff 0%, #fff0f6 60%, #ffe2ee 100%);
+  overflow: hidden;
+}
+.learn-hero::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(115deg, transparent 0 46px, rgba(244, 49, 127, 0.06) 46px 47px);
+  pointer-events: none;
+}
+.learn-hero h1 {
+  font-size: clamp(26px, 3vw, 34px);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  margin-top: 10px;
+}
+.learn-hero .chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 22px;
+  position: relative;
+  z-index: 1;
+}
+.lesson-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px;
+}
+.lesson-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  background: var(--surface);
+  transition: transform 0.2s var(--ease), box-shadow 0.2s var(--ease);
+}
+.lesson-card:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-md);
+}
+.lesson-art {
+  position: relative;
+  height: 128px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.lesson-art span {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+.lesson-art span.main {
+  width: 48px;
+  height: 48px;
+  background: var(--ink);
+}
+.lesson-art .done-badge {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: auto;
+  height: auto;
+  padding: 3px 9px;
+  border-radius: var(--r-pill);
+  background: #fff;
+  color: var(--done);
+  font-size: 11px;
+  font-weight: 700;
+}
+.lesson-body {
+  padding: 12px 14px 14px;
+}
+.lesson-body strong {
+  font-size: var(--fs-md);
+}
+.lesson-body p {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+@media (max-width: 900px) {
+  .academy {
+    grid-template-columns: 1fr;
+  }
+  .academy-nav {
+    position: static;
+  }
+}

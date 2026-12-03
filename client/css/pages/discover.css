@@ -1,0 +1,65 @@
+/* Project Discovery */
+.disc-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-top: 18px;
+}
+.disc-sub {
+  margin-top: 12px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+.disc-sub a {
+  color: var(--pink);
+  font-weight: 600;
+}
+.disc-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  width: 280px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.disc-search input {
+  border: 0;
+  outline: none;
+  background: transparent;
+  width: 100%;
+}
+.disc-search:focus-within {
+  border-color: var(--pink-2);
+  box-shadow: var(--focus);
+}
+.open-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 34px 0 16px;
+}
+.open-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.open-card .roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.open-card .roles .tag {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+}
+.role-match {
+  background: var(--pink-soft) !important;
+  border-color: transparent !important;
+  color: var(--pink) !important;
+}

@@ -59,7 +59,7 @@
 .project-tile .tile-progress span {
   display: block;
   height: 100%;
-  background: #fff;
+  background: var(--surface);
 }
 .project-tile .icon-btn {
   color: #fff;
@@ -88,7 +88,7 @@
   height: 36px;
   border-radius: 50%;
   background: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
 }
 .tasks-grid {
   display: grid;

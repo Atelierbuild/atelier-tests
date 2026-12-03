@@ -92,12 +92,12 @@
   padding: 16px 18px;
   margin-bottom: 28px;
   border-radius: 16px;
-  background: #fff;
-  border: 1px solid #ececee;
+  background: var(--surface);
+  border: 1px solid var(--border);
   transition: box-shadow 0.2s, border-color 0.2s;
 }
 .public-card:hover {
-  border-color: #d4d4d8;
+  border-color: var(--border-strong);
   box-shadow: 0 6px 20px rgba(17, 17, 19, 0.06);
 }
 .public-card .pc-icon {

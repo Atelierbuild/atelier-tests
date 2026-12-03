@@ -55,6 +55,14 @@
 
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --focus: 0 0 0 3px rgba(244, 49, 127, 0.22);
+
+  /* Theme helpers */
+  --surface-4: #e4e4e7;
+  --surface-5: #d4d4d8;
+  --glass: rgba(247, 247, 248, 0.86);
+  --glass-2: rgba(255, 255, 255, 0.86);
+  --on-ink: #ffffff;
+  --overlay: rgba(17, 17, 19, 0.4);
 }
 
 /* ---------- Reset ---------- */
@@ -220,7 +228,7 @@ ul {
 }
 .btn-dark {
   background: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
 }
 .btn-dark:hover {
   background: #2a2a2e;
@@ -287,7 +295,7 @@ ul {
 }
 .icon-btn.active {
   background: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
 }
 
 /* ---------- Inputs ---------- */
@@ -383,7 +391,7 @@ ul {
   height: 30px;
   border-radius: 50%;
   background: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
 }
 .mic-btn.listening {
   background: var(--pink);
@@ -419,7 +427,7 @@ button.chip:hover {
 }
 .chip.active {
   background: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
   border-color: var(--ink);
 }
 .tag {
@@ -900,7 +908,7 @@ button.chip:hover {
   padding: 10px 16px;
   border-radius: var(--r-pill);
   background: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
   font-size: var(--fs-sm);
   font-weight: 500;
   box-shadow: var(--shadow-lg);
@@ -1076,7 +1084,7 @@ button.chip:hover {
 }
 .preview-btn {
   background: rgba(255, 255, 255, 0.92);
-  color: var(--ink);
+  color: #111113;
 }
 .preview-btn:hover {
   background: #fff;
@@ -1114,4 +1122,53 @@ button.chip:hover {
 /* No edge fade on scrolling card rows; the cut-off card already signals more */
 .rail-wrap.has-more::after {
   display: none;
+}
+
+
+/* =====================================================================
+   Dark theme (set by /js/theme.js on <html data-theme="dark">)
+   ===================================================================== */
+html[data-theme='dark'] {
+  color-scheme: dark;
+  --app-bg: #0a0a0c;
+  --bg: #121214;
+  --bg-soft: #151518;
+  --surface: #1b1b1f;
+  --surface-2: #232328;
+  --surface-3: #2a2a30;
+  --surface-4: #33333a;
+  --surface-5: #3f3f46;
+  --border: #2a2a30;
+  --border-strong: #3a3a42;
+
+  --text: #f4f4f5;
+  --text-2: #d4d4d8;
+  --text-muted: #a1a1aa;
+  --text-faint: #71717a;
+
+  --pink-soft: rgba(244, 49, 127, 0.18);
+  --ink: #f4f4f5;
+  --on-ink: #111113;
+  --glass: rgba(18, 18, 20, 0.86);
+  --glass-2: rgba(27, 27, 31, 0.88);
+  --overlay: rgba(0, 0, 0, 0.6);
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 18px 50px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0, 0, 0, 0.4);
+  --focus: 0 0 0 3px rgba(244, 49, 127, 0.35);
+}
+/* No staggered transitions while the theme flips */
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
+}
+html[data-theme='dark'] ::selection {
+  background: rgba(244, 49, 127, 0.4);
+}
+html[data-theme='dark'] {
+  --canvas-bg: #0f0f11;
+  --canvas-dot: #2c2c33;
+  --ambient-bg: #0b0b0d;
 }

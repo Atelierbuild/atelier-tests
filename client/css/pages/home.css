@@ -24,8 +24,8 @@
   margin: 34px auto 0;
   padding: 0 22px;
   border-radius: 16px;
-  background: #fff;
-  border: 1px solid #e4e4e7;
+  background: var(--surface);
+  border: 1px solid var(--border);
   color: var(--text-faint);
   font-size: 17px;
   text-align: left;
@@ -33,7 +33,7 @@
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 .home-search:hover {
-  border-color: #d4d4d8;
+  border-color: var(--border-strong);
   box-shadow: 0 2px 10px rgba(17, 17, 19, 0.05);
 }
 .home-search .icon {
@@ -119,8 +119,8 @@
   margin-top: 56px;
   padding: 14px 18px 14px 26px;
   border-radius: 18px;
-  background: #fff;
-  border: 1px solid #efeff1;
+  background: var(--surface);
+  border: 1px solid var(--border);
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -135,7 +135,7 @@
   align-items: center;
   gap: 10px;
   padding-left: 22px;
-  border-left: 1px solid #ececee;
+  border-left: 1px solid var(--border);
   font-size: 15px;
   font-weight: 500;
   white-space: nowrap;
@@ -150,7 +150,7 @@
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: #f4f4f5;
+  background: var(--surface-2);
 }
 .strip a .icon.go {
   width: 16px;
@@ -172,8 +172,8 @@
   min-width: 0;
   padding: 24px 26px 26px;
   border-radius: 24px;
-  background: #fff;
-  border: 1px solid #efeff1;
+  background: var(--surface);
+  border: 1px solid var(--border);
 }
 .box-head {
   display: flex;
@@ -200,7 +200,7 @@
   width: 32px;
   height: 32px;
   border-radius: 9px;
-  background: #f4f4f5;
+  background: var(--surface-2);
   color: var(--text);
 }
 .add-btn:hover {
@@ -270,7 +270,7 @@
   place-items: center;
   aspect-ratio: 1;
   border-radius: 16px;
-  border: 1.5px dashed #d4d4d8;
+  border: 1.5px dashed var(--border-strong);
   color: var(--text-muted);
   font-size: 14px;
   font-weight: 500;
@@ -296,8 +296,8 @@
   position: relative;
   aspect-ratio: 1.15;
   border-radius: 16px;
-  background-color: #f6f6f7;
-  background-image: radial-gradient(circle, #d4d4d8 1px, transparent 1.2px);
+  background-color: var(--surface-2);
+  background-image: radial-gradient(circle, var(--surface-5) 1px, transparent 1.2px);
   background-size: 14px 14px;
   overflow: hidden;
   transition: box-shadow 0.25s, transform 0.25s;
@@ -382,7 +382,7 @@
   color: var(--text);
 }
 .feed-tabs button.active {
-  background: #ededef;
+  background: var(--surface-3);
   color: var(--text);
   font-weight: 600;
 }
@@ -449,13 +449,13 @@
   height: 42px;
   padding: 0 18px;
   border-radius: 12px;
-  background: #fff;
+  background: var(--surface);
   color: var(--ink);
   font-size: 15px;
   align-self: flex-start;
 }
 .feature .btn:hover {
-  background: #f4f4f5;
+  background: var(--surface-2);
 }
 
 @media (max-width: 1100px) {
@@ -712,7 +712,7 @@
   width: 7px;
   height: 7px;
   border-radius: 4px;
-  background: #d4d4d8;
+  background: var(--surface-5);
   transition: width 0.3s ease, background 0.3s;
 }
 .dots .dot.on {
@@ -725,13 +725,13 @@
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: #fff;
-  border: 1px solid #ececee;
+  background: var(--surface);
+  border: 1px solid var(--border);
   color: var(--text);
   transition: background 0.15s, opacity 0.15s;
 }
 .arrow:hover {
-  background: #f4f4f5;
+  background: var(--surface-2);
 }
 .arrow[disabled] {
   opacity: 0.35;
@@ -741,4 +741,10 @@
   .feed {
     grid-auto-columns: 88%;
   }
+}
+
+/* Dark: pastel tool tiles become tinted glass */
+html[data-theme='dark'] .tool .tile {
+  background: color-mix(in srgb, var(--ink-tile) 24%, var(--surface));
+  color: color-mix(in srgb, var(--ink-tile) 55%, #fff);
 }

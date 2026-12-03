@@ -30,6 +30,20 @@ function render() {
         </form>
       </section>
       <section class="panel">
+        <h2 class="h3">Appearance</h2>
+        <p class="tiny muted" style="margin:-6px 0 14px">Choose how Atelier looks on this device.</p>
+        <div class="theme-picker" role="radiogroup" aria-label="Theme">
+          ${[
+            ['light', 'Light'],
+            ['dark', 'Dark'],
+            ['system', 'Match system'],
+          ]
+            .map(([v, l]) => `<label class="theme-opt"><input type="radio" name="theme" value="${v}" ${window.AtelierTheme?.get() === v ? 'checked' : ''}>
+              <span class="theme-swatch ${v}" aria-hidden="true"><i></i><i></i><i></i></span><span class="theme-label">${l}</span></label>`)
+            .join('')}
+        </div>
+      </section>
+      <section class="panel">
         <h2 class="h3">Password</h2>
         <form id="pw-form" class="form-grid">
           <label class="field"><span class="label">Current password</span><input class="input" type="password" name="current" autocomplete="current-password" required></label>
@@ -47,6 +61,10 @@ function render() {
 }
 
 function bind() {
+  document.querySelectorAll('input[name="theme"]').forEach((r) => r.addEventListener('change', () => window.AtelierTheme?.set(r.value)));
+  window.addEventListener('themechange', () =>
+    document.querySelectorAll('input[name="theme"]').forEach((r) => (r.checked = r.value === window.AtelierTheme?.get()))
+  );
   $('#profile-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = e.currentTarget;

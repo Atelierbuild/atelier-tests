@@ -21,7 +21,7 @@
   gap: 10px;
   height: 56px;
   padding: 0 16px;
-  background: rgba(255, 255, 255, 0.86);
+  background: var(--glass-2);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border);
 }
@@ -72,7 +72,7 @@
   outline: none;
   border-color: var(--pink-2);
   box-shadow: var(--focus);
-  background: #fff;
+  background: var(--surface);
 }
 .dz-right {
   margin-left: auto;
@@ -99,7 +99,7 @@
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  border: 2px solid #fff;
+  border: 2px solid var(--surface);
 }
 .agent-btn .orbs span + span {
   margin-left: -6px;
@@ -130,8 +130,8 @@
   position: absolute;
   inset: 0;
   overflow: hidden;
-  background-color: #f7f8fa;
-  background-image: radial-gradient(circle, #cfd2da 1.1px, transparent 1.3px);
+  background-color: var(--canvas-bg, #f7f8fa);
+  background-image: radial-gradient(circle, var(--canvas-dot, #cfd2da) 1.1px, transparent 1.3px);
   background-size: var(--grid, 22px) var(--grid, 22px);
   background-position: var(--gx, 0) var(--gy, 0);
   cursor: default;
@@ -268,7 +268,7 @@
   font-size: 9px;
   font-weight: 700;
   color: var(--text-muted);
-  background: #fff;
+  background: var(--surface);
   flex: none;
 }
 .node-title {
@@ -280,13 +280,13 @@
   text-overflow: ellipsis;
 }
 .node-title:focus {
-  background: #fff;
+  background: var(--surface);
   box-shadow: var(--focus);
 }
 .node-card .node-box {
   position: absolute;
   inset: 0;
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--r-md);
   padding: 12px;
@@ -305,7 +305,7 @@
   height: 12px;
   margin-top: -6px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--surface);
   border: 1.5px solid #d7a1f3;
   opacity: 0;
   transition: opacity 0.15s, transform 0.15s;
@@ -337,7 +337,7 @@
   width: 12px;
   height: 12px;
   border-radius: 3px;
-  background: #fff;
+  background: var(--surface);
   border: 1.5px solid #8b7cf6;
   cursor: nwse-resize;
   display: none;
@@ -349,7 +349,7 @@
 
 /* Note */
 .node-note {
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-md);
   display: flex;
@@ -426,7 +426,7 @@
   gap: 2px;
   padding: 4px;
   border-radius: var(--r-pill);
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-md);
 }
@@ -493,7 +493,7 @@
   position: absolute;
   inset: 0;
   border-radius: var(--r-md);
-  background: #fff center / cover no-repeat;
+  background: var(--surface) center / cover no-repeat;
   border: 1.5px dashed var(--border-strong);
   display: grid;
   place-items: center;
@@ -520,7 +520,7 @@
 
 /* Checklist */
 .node-checklist {
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-md);
   padding: 12px 14px;
@@ -596,7 +596,7 @@
 /* Frame */
 .node-frame {
   background: rgba(255, 255, 255, 0.45);
-  border: 1.5px solid #e2e3ea;
+  border: 1.5px solid var(--border);
   border-radius: var(--r-lg);
 }
 .frame-title {
@@ -630,7 +630,7 @@
   gap: 2px;
   padding: 3px;
   border-radius: 14px 14px 14px 2px;
-  background: #fff;
+  background: var(--surface);
   box-shadow: var(--shadow-md);
   cursor: pointer;
   z-index: 8;
@@ -658,7 +658,7 @@
   gap: 4px;
   padding: 6px;
   border-radius: var(--r-pill);
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-md);
 }
@@ -681,7 +681,7 @@
   padding: 5px 9px;
   border-radius: var(--r-xs);
   background: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
   font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
@@ -709,7 +709,7 @@
   height: 34px;
   padding: 0 12px;
   border-radius: var(--r-pill);
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-sm);
   font-size: var(--fs-sm);
@@ -724,7 +724,7 @@
   height: 34px;
   padding: 0 4px;
   border-radius: var(--r-pill);
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-sm);
 }
@@ -759,7 +759,7 @@
   z-index: 26;
   display: flex;
   flex-direction: column;
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--r-xl);
   box-shadow: var(--shadow-lg);
@@ -911,7 +911,7 @@
 }
 .init-chips .chip:hover,
 .init-chips .chip.active {
-  background: #fff;
+  background: var(--surface);
   border-color: var(--border);
   box-shadow: var(--shadow-sm);
 }
@@ -1025,7 +1025,7 @@
   box-shadow: none;
 }
 .node .node-title[contenteditable]:focus {
-  background: #fff;
+  background: var(--surface);
   box-shadow: var(--focus);
 }
 .side ~ .bottom-right,

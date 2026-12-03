@@ -62,7 +62,7 @@
 }
 .pub-actions .btn-white {
   background: #fff;
-  color: var(--ink);
+  color: #111113;
 }
 .pub-actions .btn-glass {
   background: rgba(255, 255, 255, 0.16);
@@ -223,7 +223,7 @@
 .cta .btn {
   margin-top: 20px;
   background: #fff;
-  color: var(--ink);
+  color: #111113;
 }
 .edit-block {
   padding: 12px;

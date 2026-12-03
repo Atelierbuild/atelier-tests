@@ -92,7 +92,7 @@ function miniCanvas(seed) {
     const a = boxes[i];
     return `<path d="M${a.x + a.w},${a.y + a.h / 2} C${a.x + a.w + 6},${a.y + a.h / 2} ${b.x - 6},${b.y + b.h / 2} ${b.x},${b.y + b.h / 2}" fill="none" stroke="#a5a1f0" stroke-width=".5"/>`;
   });
-  const rects = boxes.map((b) => `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="1.2" fill="#fff" stroke="#e4e4e7" stroke-width=".4"/><rect x="${b.x + 2}" y="${b.y + 2}" width="${b.w * 0.5}" height="1" rx=".5" fill="#d4d4d8"/>`);
+  const rects = boxes.map((b) => `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="1.2" style="fill:var(--surface);stroke:var(--border-strong)" stroke-width=".4"/><rect x="${b.x + 2}" y="${b.y + 2}" width="${b.w * 0.5}" height="1" rx=".5" style="fill:var(--surface-5)"/>`);
   return `<svg viewBox="0 0 100 87" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${links.join('')}${rects.join('')}</svg>`;
 }
 

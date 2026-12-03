@@ -105,8 +105,11 @@ function renderSidebar(active) {
              <a class="icon-btn" href="/settings.html" aria-label="Settings" data-tip="Settings">${icon('settings')}</a>`
           : ''
       }
+      <button class="icon-btn" id="theme-btn" aria-label="Switch to dark mode" data-tip="Dark mode">${icon('moon')}</button>
       <button class="icon-btn" id="more-btn" aria-label="More" data-tip="More">${icon('more')}</button>
     </div>`;
+  syncThemeButton();
+  $('#theme-btn').addEventListener('click', () => window.AtelierTheme?.toggle());
 
   $('#rail-toggle').addEventListener('click', () => {
     const app = $('#app');
@@ -127,10 +130,29 @@ function renderSidebar(active) {
       { label: 'Pricing', icon: 'flag', onClick: () => (location.href = '/pricing.html') },
       { label: 'Keyboard shortcuts', icon: 'keyboard', onClick: () => (location.href = '/help.html#shortcuts') },
       { label: 'Brand kit', icon: 'brand', onClick: () => (location.href = '/help.html#brand') },
+      'sep',
+      { heading: 'Appearance' },
+      ...['light', 'dark', 'system'].map((t) => ({
+        label: t === 'system' ? 'Match system' : t[0].toUpperCase() + t.slice(1),
+        checked: window.AtelierTheme?.get() === t,
+        icon: t === 'light' ? 'sun' : t === 'dark' ? 'moon' : 'sliders',
+        onClick: () => window.AtelierTheme?.set(t),
+      })),
       ...(currentUser ? ['sep', { label: 'Sign out', icon: 'logout', onClick: signOut }] : []),
     ])
   );
 }
+
+function syncThemeButton() {
+  const b = document.getElementById('theme-btn');
+  if (!b) return;
+  const dark = window.AtelierTheme?.current() === 'dark';
+  b.innerHTML = icon(dark ? 'sun' : 'moon');
+  b.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+  b.dataset.tip = dark ? 'Light mode' : 'Dark mode';
+}
+window.addEventListener('themechange', syncThemeButton);
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => setTimeout(syncThemeButton));
 
 function renderTopbar({ crumbs, search, actions, offer }) {
   const tb = $('#topbar');
@@ -314,12 +336,17 @@ const COMMANDS = [
   { label: 'Gallery', icon: 'image', href: '/gallery.html', tile: '#fbeaea', ink: '#c2554f' },
   { label: 'Spring Academy', icon: 'cap', href: '/spring.html', tile: '#f5efe8', ink: '#9a6b3f' },
   { label: 'Settings', icon: 'settings', href: '/settings.html', tile: '#f0f0f1', ink: '#3f3f46' },
+  { label: 'Toggle dark mode', icon: 'moon', action: 'theme', tile: '#ececf3', ink: '#4b4b63' },
 ];
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 const kbdFor = (key) => (isMac ? `⌘ ⇧ ${key}` : `Ctrl ⇧ ${key}`);
 
 function runCommand(c, newTab = false) {
   if (c.action === 'task') return pickProjectForTask();
+  if (c.action === 'theme') {
+    document.querySelector('.palette-backdrop')?.remove();
+    return window.AtelierTheme?.toggle();
+  }
   if (newTab) window.open(c.href, '_blank', 'noopener');
   else location.href = c.href;
 }

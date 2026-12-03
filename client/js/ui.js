@@ -265,7 +265,12 @@ window.addEventListener('resize', closeMenu);
 // ---------- Task card ----------
 export function taskCard(t, { showProject = false } = {}) {
   const due = dueLabel(t.due_date, t.status);
-  const canvas = t.dossier_initialized && t.preview && t.preview.nodes && t.preview.nodes.length;
+  // Dossier thumbnail: live canvas, an empty canvas, or "Not started" on the dotted
+  // canvas background. A custom cover image wins over the "Not started" state.
+  const hasNodes = t.dossier_initialized && t.preview && t.preview.nodes && t.preview.nodes.length;
+  const hidden = t.dossier_initialized && t.preview === undefined; // visitors don't get canvas data
+  const blank = !hasNodes && !hidden && (t.dossier_initialized ? 'Empty canvas' : t.cover_url ? '' : 'Not started');
+  const canvas = hasNodes || !!blank;
   const thumbStyle = !canvas && t.cover_url ? `style="background-image:url('${esc(t.cover_url)}')"` : '';
   const gradient = canvas ? 'canvas-thumb' : t.cover_url ? 'cover' : `g-${t.gradient || 'teal'}`;
   const approval =
@@ -277,7 +282,7 @@ export function taskCard(t, { showProject = false } = {}) {
   return `
   <article class="task-card" data-task="${t.id}" tabindex="0" aria-label="${esc(t.title)}, ${esc(STATUS_LABEL[t.status])}">
     <div class="thumb ${gradient}" ${thumbStyle}>
-      ${canvas ? dossierPreviewSvg(t.preview) : ''}
+      ${hasNodes ? dossierPreviewSvg(t.preview) : blank ? `<span class="thumb-blank">${icon(t.dossier_initialized ? 'layers' : 'circleDashed', 'icon-sm')}${blank}</span>` : ''}
       ${approval}
       <button class="icon-btn card-menu" data-card-menu="${t.id}" aria-label="Task options">${icon('more', 'icon-sm')}</button>
     </div>

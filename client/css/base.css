@@ -1211,3 +1211,18 @@ html[data-theme='dark'] .task-card .thumb.canvas-thumb {
 .task-card .thumb.canvas-thumb .pv-empty {
   display: none;
 }
+.task-card .thumb .thumb-blank {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-faint);
+}
+.task-card .thumb .thumb-blank .icon {
+  width: 15px;
+  height: 15px;
+}

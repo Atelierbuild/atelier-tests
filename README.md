@@ -3,14 +3,14 @@
 Atelier is a project collaboration tool for creative teams. You plan a project as **phases** of **task cards** on a timeline. Each task opens into a **dossier**, a freeform canvas where the work happens. Around that are a gallery, project discovery with open roles, team chat, a learning academy (**Spring**) and an idea generator (**Storm**).
 
 - **Front end:** plain HTML, CSS and JavaScript (ES modules, no framework, no build step). Every page has its own `.html`, `.css` and `.js` file.
-- **Back end:** Node.js and Express, with a SQLite database (`better-sqlite3`).
+- **Back end:** Node.js and Express, with the SQLite database built into Node.js (`node:sqlite`), so there is nothing native to compile.
 - **Auth:** email and password. Sessions are stored in an httpOnly cookie.
 
 ---
 
 ## Run it locally
 
-You need **Node.js 20 or newer** ([nodejs.org](https://nodejs.org)).
+You need **Node.js 22.13 or newer** (Node 24 LTS or later recommended) ([nodejs.org](https://nodejs.org)).
 
 ```bash
 git clone https://github.com/Atelierbuild/atelier-tests.git

@@ -1,14 +1,35 @@
-// Database connection and schema (SQLite via better-sqlite3).
+// Database connection and schema, using the SQLite engine built into Node.js (node:sqlite).
+// No native packages to compile, so `npm install` works on any machine with Node 22.13+.
 const path = require('path');
 const fs = require('fs');
-const Database = require('better-sqlite3');
+
+// Hide Node's one-line "SQLite is experimental" notice; everything else still prints.
+const emitWarning = process.emitWarning;
+process.emitWarning = (warning, ...args) => {
+  if (String(warning).includes('SQLite is an experimental feature')) return;
+  return emitWarning.call(process, warning, ...args);
+};
+const { DatabaseSync } = require('node:sqlite');
 
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
-const db = new Database(path.join(DATA_DIR, 'atelier.db'));
-db.pragma('journal_mode = WAL');
-db.pragma('foreign_keys = ON');
+const db = new DatabaseSync(path.join(DATA_DIR, 'atelier.db'));
+db.exec('PRAGMA journal_mode = WAL');
+db.exec('PRAGMA foreign_keys = ON');
+
+// Run a function inside a transaction: db.transaction(fn)(...args)
+db.transaction = (fn) => (...args) => {
+  db.exec('BEGIN');
+  try {
+    const result = fn(...args);
+    db.exec('COMMIT');
+    return result;
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+};
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS users (

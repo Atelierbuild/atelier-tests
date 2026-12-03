@@ -247,10 +247,10 @@ function seedIfEmpty() {
 
 function reset() {
   const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all();
-  db.pragma('foreign_keys = OFF');
+  db.exec('PRAGMA foreign_keys = OFF');
   for (const t of tables) db.prepare(`DELETE FROM ${t.name}`).run();
   db.prepare('DELETE FROM sqlite_sequence').run();
-  db.pragma('foreign_keys = ON');
+  db.exec('PRAGMA foreign_keys = ON');
 }
 
 if (require.main === module) {

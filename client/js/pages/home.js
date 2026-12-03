@@ -3,6 +3,7 @@ import { icon } from '../icons.js';
 import { mountShell, openPalette } from '../layout.js';
 import { $, $$, esc, emptyState, watchRails, handleError, timeAgo } from '../ui.js';
 import { posterSvg } from '../poster-art.js';
+import { dossierPreviewSvg } from '../dossier-preview.js';
 
 const user = await mountShell({ active: 'home', offer: true });
 
@@ -81,24 +82,9 @@ $('#strip-close')?.addEventListener('click', () => {
   $('#strip').remove();
 });
 
-// A tiny abstract sketch of a canvas, varied per task so dossiers don't all look the same.
-function miniCanvas(seed) {
-  const r = (n) => {
-    seed = (seed * 9301 + 49297) % 233280;
-    return (seed / 233280) * n;
-  };
-  const boxes = Array.from({ length: 3 + Math.floor(r(3)) }, (_, i) => ({ x: 8 + i * 20 + r(8), y: 18 + r(46), w: 14 + r(8), h: 9 + r(6) }));
-  const links = boxes.slice(1).map((b, i) => {
-    const a = boxes[i];
-    return `<path d="M${a.x + a.w},${a.y + a.h / 2} C${a.x + a.w + 6},${a.y + a.h / 2} ${b.x - 6},${b.y + b.h / 2} ${b.x},${b.y + b.h / 2}" fill="none" stroke="#a5a1f0" stroke-width=".5"/>`;
-  });
-  const rects = boxes.map((b) => `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="1.2" style="fill:var(--surface);stroke:var(--border-strong)" stroke-width=".4"/><rect x="${b.x + 2}" y="${b.y + 2}" width="${b.w * 0.5}" height="1" rx=".5" style="fill:var(--surface-5)"/>`);
-  return `<svg viewBox="0 0 100 87" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${links.join('')}${rects.join('')}</svg>`;
-}
-
 async function loadPanels() {
   try {
-    const [{ projects }, { tasks }] = await Promise.all([api.get('/projects'), api.get('/tasks/pending')]);
+    const [{ projects }, { tasks }] = await Promise.all([api.get('/projects'), api.get('/tasks/pending?preview=1')]);
     $('#home-projects').innerHTML =
       projects
         .map(
@@ -109,15 +95,15 @@ async function loadPanels() {
         .join('') + `<a class="sq-new" href="/new-project.html"><span>${icon('plus')}New project</span></a>`;
 
     // Dossiers: tasks with a canvas first, most recently touched first
-    const withCanvas = tasks.filter((t) => t.dossier_initialized).sort((a, b) => (b.updated_at > a.updated_at ? 1 : -1));
+    const withCanvas = tasks.filter((t) => t.dossier_initialized).sort((a, b) => (b.dossier_updated_at > a.dossier_updated_at ? 1 : -1));
     const rest = tasks.filter((t) => !t.dossier_initialized);
     const list = [...withCanvas, ...rest].slice(0, 8);
     $('#home-dossiers').innerHTML = list.length
       ? list
           .map(
             (t) => `<a class="dossier-card" href="/dossier.html?task=${t.id}">
-              <div class="preview">${t.dossier_initialized ? miniCanvas(t.id * 7919) : `<div style="position:absolute;inset:0;display:grid;place-items:center;color:var(--text-faint);font-size:12px">Not started</div>`}</div>
-              <div class="meta"><span>${esc(t.title)}</span><span>${t.dossier_initialized ? timeAgo(t.updated_at) : 'New'}</span></div></a>`
+              <div class="preview">${t.dossier_initialized ? dossierPreviewSvg(t.preview) : `<div style="position:absolute;inset:0;display:grid;place-items:center;color:var(--text-faint);font-size:12px">Not started</div>`}</div>
+              <div class="meta"><span>${esc(t.title)}</span><span>${t.dossier_initialized ? timeAgo(t.dossier_updated_at) : 'New'}</span></div></a>`
           )
           .join('')
       : `<div style="grid-column:1/-1;width:100%">${emptyState('layers', 'No dossiers yet', 'Open a task on a timeline to start its canvas.')}</div>`;
@@ -198,4 +184,12 @@ $('#feed-tabs').addEventListener('click', (e) => {
 });
 
 loadPanels();
+// Keep dossier thumbnails in step with the canvases: refresh when you come back
+// from a dossier (back button) or return to this tab.
+window.addEventListener('pageshow', (e) => e.persisted && loadPanels());
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) hiddenAt = Date.now();
+  else if (Date.now() - hiddenAt > 3000) loadPanels();
+});
 loadFeed();

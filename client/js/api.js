@@ -1,0 +1,45 @@
+// Thin wrapper around fetch for the Atelier JSON API.
+export class ApiError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function request(method, url, body) {
+  const opts = { method, headers: {}, credentials: 'same-origin' };
+  if (body instanceof FormData) {
+    opts.body = body;
+  } else if (body !== undefined) {
+    opts.headers['Content-Type'] = 'application/json';
+    opts.body = JSON.stringify(body);
+  }
+  let res;
+  try {
+    res = await fetch('/api' + url, opts);
+  } catch {
+    throw new ApiError('You appear to be offline. Check your connection and try again.', 0);
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (res.status === 401 && !url.startsWith('/auth/')) {
+      const next = encodeURIComponent(location.pathname + location.search);
+      location.href = `/login.html?next=${next}`;
+    }
+    throw new ApiError(data.error || 'Something went wrong.', res.status);
+  }
+  return data;
+}
+
+export const api = {
+  get: (url) => request('GET', url),
+  post: (url, body = {}) => request('POST', url, body),
+  patch: (url, body = {}) => request('PATCH', url, body),
+  put: (url, body = {}) => request('PUT', url, body),
+  del: (url) => request('DELETE', url),
+  upload: (file) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return request('POST', '/uploads', fd);
+  },
+};

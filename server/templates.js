@@ -39,7 +39,7 @@ const TEMPLATES = {
     label: 'Storm concepts',
     build: () => {
       const center = { id: nid(), type: 'card', x: 380, y: 220, w: 220, h: 120, title: 'Core idea', body: '', placeholder: 'What is this task really about?' };
-      const colors = ['#fde68a', '#fbcfe8', '#bfdbfe', '#bbf7d0', '#ddd6fe'];
+      const colors = ['#fbe7a6', '#f6d3c4', '#d2e3d8', '#d9dfec', '#e6d8ec'];
       const spots = [
         [120, 60], [640, 60], [80, 380], [680, 380], [380, 460],
       ];

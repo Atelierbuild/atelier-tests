@@ -97,8 +97,8 @@ function render() {
     </section>
 
     <section class="cta">
-      <p class="eyebrow" style="color:#ff8cc0">Atelier</p>
-      <h2 class="mt-8">Create without borders<br><span>by collaborating</span></h2>
+      <p class="eyebrow" style="color:#ffb79c">Atelier</p>
+      <h2 class="mt-8">Create without borders,<br><span>together.</span></h2>
       <p class="mt-8" style="opacity:.85">Would you like to start a project of your own?</p>
       <a class="btn btn-lg" href="${currentUser ? '/new-project.html' : '/login.html?mode=signup'}">Start creating</a>
     </section>

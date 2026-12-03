@@ -13,15 +13,17 @@
   width: 56px;
   height: 56px;
   border-radius: 18px;
-  background: linear-gradient(135deg, #7c3aed, #ec4899);
+  background: var(--grain), radial-gradient(circle at 30% 25%, #ff8a62, var(--accent) 60%, #a8331a);
   color: #fff;
-  box-shadow: 0 10px 30px rgba(124, 58, 237, 0.3);
+  box-shadow: 0 10px 30px rgba(240, 83, 45, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.3);
 }
 .storm-hero h1 {
-  font-size: 34px;
-  font-weight: 700;
-  letter-spacing: -0.03em;
-  margin-top: 14px;
+  font-family: var(--serif);
+  font-size: clamp(44px, 5vw, 64px);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  margin-top: 18px;
 }
 .storm-form {
   margin-top: 26px;
@@ -44,11 +46,11 @@
   padding: 16px;
   border-radius: var(--r-lg);
   background: var(--surface);
-  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm), 0 0 0 1px var(--border);
   animation: pop 0.3s var(--ease) both;
 }
 .idea-card .eyebrow {
-  color: var(--violet);
+  color: var(--accent-ink);
 }
 .idea-card p {
   margin-top: 6px;

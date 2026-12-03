@@ -14,9 +14,11 @@
   padding: 18px 0 8px;
 }
 .gal-head h1 {
-  font-size: 34px;
-  font-weight: 700;
-  letter-spacing: -0.03em;
+  font-family: var(--serif);
+  font-size: clamp(44px, 5vw, 64px);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1;
 }
 .gal-search {
   width: min(620px, 100%);
@@ -38,7 +40,7 @@
 .gal-cover {
   position: relative;
   aspect-ratio: 4 / 3;
-  border-radius: var(--r-lg);
+  border-radius: var(--r-xl);
   background-color: var(--surface-3);
   background-size: cover;
   background-position: center;
@@ -61,7 +63,11 @@
   gap: 10px;
 }
 .gal-meta strong {
-  font-size: var(--fs-md);
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 24px;
+  letter-spacing: -0.01em;
+  line-height: 1.1;
 }
 .gal-meta .tag {
   margin-top: 6px;
@@ -69,17 +75,18 @@
 .people-pill {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  padding: 3px;
-  border-radius: var(--r-pill);
-  background: var(--ink);
-}
-.people-pill .avatar {
-  box-shadow: 0 0 0 2px var(--ink);
 }
 .gal-section {
   margin-top: 38px;
 }
 .gal-section:first-child {
   margin-top: 0;
+}
+.gal-tabs {
+  display: flex;
+  width: max-content;
+  margin: 22px auto 0;
+}
+.gal-search {
+  margin: 18px auto 40px;
 }

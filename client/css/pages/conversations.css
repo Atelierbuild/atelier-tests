@@ -18,9 +18,11 @@
   padding: 16px 16px 10px;
 }
 .chat-list-head h1 {
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  font-family: var(--serif);
+  font-size: 32px;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+  line-height: 1.1;
 }
 .chat-search {
   display: flex;
@@ -173,13 +175,14 @@
   align-items: flex-end;
   gap: 8px;
   padding: 6px 6px 6px 14px;
-  border-radius: 22px;
-  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+  border: 1px solid var(--border);
   background: var(--surface);
+  box-shadow: var(--shadow-sm);
 }
 .chat-compose form:focus-within {
-  border-color: var(--pink-2);
-  box-shadow: var(--focus);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px rgba(240, 83, 45, 0.1);
 }
 .chat-compose textarea {
   flex: 1;
@@ -242,4 +245,40 @@
   .page.chat-page:not(.has-active) .chat-main {
     display: none;
   }
+}
+
+.chat-compose textarea:focus-visible {
+  box-shadow: none;
+}
+.chat-main {
+  box-shadow: -1px 0 0 var(--border);
+}
+.chat-list {
+  background: var(--bg);
+}
+.chat-side {
+  background: var(--bg);
+}
+.chat-item.active {
+  background: var(--surface);
+  box-shadow: var(--shadow-sm), 0 0 0 1px var(--border);
+}
+.msg .bubble {
+  border-radius: 14px;
+}
+.msg.me .bubble {
+  border-bottom-right-radius: 4px;
+}
+.msg:not(.me) .bubble {
+  border-bottom-left-radius: 4px;
+  background: var(--surface-2);
+}
+.day-sep {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.group-avatar {
+  border-radius: 12px;
 }

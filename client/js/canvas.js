@@ -2,11 +2,12 @@
 import { icon } from './icons.js';
 import { esc, avatar, openMenu, openModal, toast, handleError } from './ui.js';
 import { api } from './api.js';
+import { haptic } from './haptics.js';
 
 const GRID = 22;
 const MIN_ZOOM = 0.2;
 const MAX_ZOOM = 2.5;
-const STICKY_COLORS = ['#fde68a', '#fbcfe8', '#bfdbfe', '#bbf7d0', '#ddd6fe', '#fed7aa'];
+const STICKY_COLORS = ['#fbe7a6', '#f6d3c4', '#d2e3d8', '#d9dfec', '#e6d8ec', '#f3dcc0'];
 const DEFAULTS = {
   card: { w: 200, h: 140, title: 'Process', body: '', placeholder: 'Describe this step…' },
   note: { w: 300, h: 180, body: '', size: 's' },
@@ -346,6 +347,7 @@ export function initCanvas(stage, opts) {
     }
     if (!selected.size) return;
     checkpoint();
+    haptic('warning');
     data.nodes = data.nodes.filter((n) => !selected.has(n.id));
     data.edges = data.edges.filter((e) => !selected.has(e.from) && !selected.has(e.to));
     selected.clear();
@@ -391,6 +393,7 @@ export function initCanvas(stage, opts) {
     selected = new Set([n.id]);
     render();
     markDirty();
+    haptic('impact');
     focusNode(n.id);
     return n;
   }
@@ -546,6 +549,7 @@ export function initCanvas(stage, opts) {
     if ((g.kind === 'drag' || g.kind === 'resize') && g.moved) {
       checkpoint(g.before);
       markDirty();
+      haptic('select');
     }
     if (g.kind === 'connect') {
       const target = document.elementFromPoint(e.clientX, e.clientY);
@@ -555,6 +559,7 @@ export function initCanvas(stage, opts) {
         checkpoint();
         data.edges.push({ id: newId(), from: g.from, to });
         markDirty();
+        haptic('impact');
       }
       renderEdges();
     }

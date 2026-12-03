@@ -19,9 +19,9 @@ $('#content').innerHTML = `
   <section class="spring-hero">
     <div class="tiles" aria-hidden="true">${tiles.map(([g, s]) => `<span class="${g}" style="${s};opacity:.85"></span>`).join('')}</div>
     <div style="position:relative">
-      <div class="crumb">Spring / <strong>Atelier</strong></div>
-      <h1>Spring<br>by<br>Atelier</h1>
-      <p>Pick a path and use the Atelier ecosystem to build your career in your field</p>
+      <div class="eyebrow" style="margin-bottom:14px">Learn by making</div>
+      <h1>Spring <em>Academy</em></h1>
+      <p>Pick your field. Learn from short lessons, then practise on real projects with real teams.</p>
     </div>
   </section>
   <form class="composer field-search" id="field-form">

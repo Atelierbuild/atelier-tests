@@ -1,5 +1,6 @@
 // Shared UI helpers: escaping, avatars, dates, toasts, modals, menus.
 import { icon } from './icons.js';
+import { haptic } from './haptics.js';
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -53,20 +54,18 @@ export function parseDate(s) {
 }
 
 export function dueLabel(due, status) {
-  if (!due) return { text: 'No due date', cls: 'faint' };
+  if (!due) return { text: 'No date', cls: 'faint' };
   if (status === 'done') return { text: 'Done', cls: 'muted' };
   const d = parseDate(due);
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const days = Math.round((d - today) / 864e5);
-  if (days < 0) return { text: days === -1 ? 'Overdue · 1 day' : `Overdue · ${-days} days`, cls: 'due-late' };
-  if (days === 0) return { text: 'Due today', cls: 'due-soon' };
-  if (days === 1) return { text: 'Due tomorrow', cls: 'due-soon' };
-  if (days < 7) return { text: `Due in ${days} days`, cls: 'due-soon' };
-  if (days < 14) return { text: 'Due in 1 week', cls: '' };
-  if (days < 31) return { text: `Due in ${Math.round(days / 7)} weeks`, cls: '' };
+  if (days < 0) return { text: `${-days}d overdue`, cls: 'due-late' };
+  if (days === 0) return { text: 'Today', cls: 'due-soon' };
+  if (days === 1) return { text: 'Tomorrow', cls: 'due-soon' };
+  if (days < 7) return { text: `In ${days} days`, cls: 'due-soon' };
   const sameYear = d.getFullYear() === today.getFullYear();
-  return { text: `Due ${MONTHS[d.getMonth()].slice(0, 3)} ${d.getDate()}${sameYear ? '' : ', ' + d.getFullYear()}`, cls: '' };
+  return { text: `${MONTHS[d.getMonth()].slice(0, 3)} ${d.getDate()}${sameYear ? '' : ' ’' + String(d.getFullYear()).slice(2)}`, cls: '' };
 }
 
 export function timeAgo(s) {
@@ -105,11 +104,11 @@ export function toast(message, type = 'ok') {
   el.className = 'toast' + (type === 'error' ? ' error' : '');
   el.innerHTML = `${icon(type === 'error' ? 'x' : 'check')}<span>${esc(message)}</span>`;
   host.appendChild(el);
+  haptic(type === 'error' ? 'error' : 'success');
+  while (host.children.length > 3) host.firstChild.remove();
   setTimeout(() => {
-    el.style.transition = 'opacity .3s, transform .3s';
-    el.style.opacity = '0';
-    el.style.transform = 'translateY(6px)';
-    setTimeout(() => el.remove(), 300);
+    el.classList.add('leaving');
+    setTimeout(() => el.remove(), 260);
   }, type === 'error' ? 4200 : 2600);
 }
 
@@ -262,42 +261,36 @@ document.addEventListener('keydown', (e) => {
 window.addEventListener('resize', closeMenu);
 
 // ---------- Task card ----------
-export function taskCard(t, { showProject = false } = {}) {
+export function taskCard(t, { showProject = false, index = 0 } = {}) {
   const due = dueLabel(t.due_date, t.status);
   const thumbStyle = t.cover_url ? `style="background-image:url('${esc(t.cover_url)}')"` : '';
   const gradient = t.cover_url ? 'cover' : `g-${t.gradient || 'teal'}`;
-  const approval =
+  const label =
     t.approval && t.approval !== 'none'
-      ? `<span class="thumb-label">${icon(t.approval === 'approved' ? 'checkCircle' : 'approve', 'icon-sm')}${esc(APPROVAL_LABEL[t.approval])}</span>`
+      ? `<span class="tag tag-glass thumb-label">${icon(t.approval === 'approved' ? 'checkCircle' : 'approve', 'icon-sm')}${esc(APPROVAL_LABEL[t.approval])}</span>`
       : t.dossier_initialized
-      ? `<span class="thumb-label">${icon('layers', 'icon-sm')}Dossier</span>`
+      ? `<span class="tag tag-glass thumb-label">${icon('layers', 'icon-sm')}Dossier</span>`
       : '';
   return `
-  <article class="task-card" data-task="${t.id}" tabindex="0" aria-label="${esc(t.title)}, ${esc(STATUS_LABEL[t.status])}">
+  <article class="task-card" data-task="${t.id}" tabindex="0" style="--i:${index}" aria-label="${esc(t.title)}, ${esc(STATUS_LABEL[t.status])}">
     <div class="thumb ${gradient}" ${thumbStyle}>
-      ${approval}
+      ${label}
       <button class="icon-btn card-menu" data-card-menu="${t.id}" aria-label="Task options">${icon('more', 'icon-sm')}</button>
     </div>
     <div class="body">
-      ${showProject && t.project ? `<div class="project-name"><span class="dot" style="--c:${esc(t.project.color)}"></span>${esc(t.project.name)}</div>` : ''}
-      <div class="row">
-        <span class="title">${esc(t.title)}</span>
-        <span class="due ${due.cls}">${esc(due.text)}</span>
-      </div>
-      <div class="divider"></div>
-      <div class="row">
-        <span class="status status-${t.status}">${esc(STATUS_LABEL[t.status])}</span>
-        <span class="row gap-4">
-          ${avatarStack(t.assignees || [], 3, 'sm')}
-          <button class="avatar-add" data-assign="${t.id}" aria-label="Assign people">${icon('plus', 'icon-sm')}</button>
-        </span>
+      ${showProject && t.project ? `<div class="project-name"><span class="dot" style="--c:${esc(t.project.color)}"></span><span class="truncate">${esc(t.project.name)}</span></div>` : ''}
+      <h3 class="title">${esc(t.title)}</h3>
+      <div class="row"><span class="status status-${t.status}">${esc(STATUS_LABEL[t.status])}</span><span class="due ${due.cls}">${esc(due.text)}</span></div>
+      <div class="row foot">
+        ${avatarStack(t.assignees || [], 3, 'sm')}
+        <button class="avatar-add" data-assign="${t.id}" aria-label="Assign people">${icon('plus', 'icon-sm')}</button>
       </div>
     </div>
   </article>`;
 }
 
 export function skeletonCards(n = 4) {
-  return Array.from({ length: n }, () => '<div class="skeleton" style="height:226px"></div>').join('');
+  return Array.from({ length: n }, () => '<div class="skeleton" style="height:212px"></div>').join('');
 }
 
 export function emptyState(iconName, title, text, actionHtml = '') {
@@ -345,4 +338,16 @@ export function attachMic(button, input) {
     button.classList.add('listening');
     rec.start();
   });
+}
+
+// Compact task row for lists (Home "Up next", Upcoming tasks).
+export function taskRow(t, index = 0) {
+  const due = dueLabel(t.due_date, t.status);
+  return `<div class="task-row${t.status === 'done' ? ' is-done' : ''}" data-task="${t.id}" tabindex="0" style="--i:${index}">
+    <button class="check-btn" data-complete="${t.id}" aria-label="${t.status === 'done' ? 'Mark not done' : 'Mark done'}">${icon('check')}</button>
+    <div class="grow"><div class="t-title truncate">${esc(t.title)}</div>
+      <div class="t-meta">${t.project ? `<span class="dot" style="--c:${esc(t.project.color)}"></span><span class="truncate">${esc(t.project.name)}</span><span>·</span>` : ''}<span class="status status-${t.status}" style="height:18px;font-size:11px">${esc(STATUS_LABEL[t.status])}</span></div></div>
+    ${avatarStack(t.assignees || [], 3, 'xs')}
+    <span class="due ${due.cls}" style="min-width:64px;text-align:right">${esc(due.text)}</span>
+  </div>`;
 }

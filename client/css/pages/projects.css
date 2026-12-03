@@ -1,107 +1,154 @@
-/* Projects: secondary panel + project tiles */
-.page-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 20px;
-  flex-wrap: wrap;
-}
-
+/* Projects */
 .project-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 14px;
-  margin-bottom: 36px;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 16px;
+  margin-bottom: 44px;
 }
 .project-tile {
-  position: relative;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  height: 168px;
-  padding: 14px;
-  border-radius: var(--r-lg);
-  color: #fff;
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm), 0 0 0 1px var(--border);
   overflow: hidden;
-  transition: transform 0.2s var(--ease), box-shadow 0.2s var(--ease);
+  transition: transform 0.35s var(--ease), box-shadow 0.35s var(--ease);
 }
 .project-tile:hover {
   transform: translateY(-3px);
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--shadow-lg), 0 0 0 1px var(--border-strong);
 }
-.project-tile .tile-top {
+.project-tile .cover-art {
+  position: relative;
+  height: 120px;
+  padding: 12px;
   display: flex;
-  align-items: center;
   justify-content: space-between;
+  align-items: flex-start;
+  background-size: cover;
+  background-position: center;
+}
+.project-tile .tile-body {
+  padding: 14px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
 }
 .project-tile .tile-name {
-  font-size: 17px;
-  font-weight: 600;
-  line-height: 1.2;
+  font-family: var(--serif);
+  font-size: 26px;
+  line-height: 1;
   letter-spacing: -0.01em;
 }
-.project-tile .tile-meta {
+.project-tile .tile-type {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-top: 6px;
+}
+.project-tile .tile-foot {
+  margin-top: auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 11px;
-  opacity: 0.9;
-  margin-top: 8px;
+  gap: 10px;
 }
-.project-tile .tile-progress {
-  height: 3px;
-  border-radius: 3px;
-  background: rgba(255, 255, 255, 0.28);
-  margin-top: 8px;
+.progress-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.progress-line .bar {
+  flex: 1;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--surface-3);
   overflow: hidden;
 }
-.project-tile .tile-progress span {
+.progress-line .bar span {
   display: block;
   height: 100%;
-  background: #fff;
+  border-radius: 4px;
+  background: var(--c, var(--ink));
+  transform-origin: left;
+  animation: grow 0.9s var(--ease) both 0.2s;
 }
-.project-tile .icon-btn {
-  color: #fff;
-  width: 28px;
-  height: 28px;
-}
-.project-tile .icon-btn:hover {
-  background: rgba(255, 255, 255, 0.18);
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
 }
 .project-tile.new {
-  background: var(--surface);
-  border: 1.5px dashed var(--border-strong);
-  color: var(--text);
   align-items: center;
   justify-content: center;
+  gap: 10px;
+  min-height: 250px;
   text-align: center;
-  gap: 6px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--border-strong);
+  border: 0;
+  color: var(--text-muted);
+  background-image: repeating-linear-gradient(135deg, transparent 0 10px, rgba(26, 24, 20, 0.025) 10px 11px);
 }
 .project-tile.new:hover {
-  border-color: var(--pink);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+  color: var(--text);
+  transform: none;
 }
 .project-tile.new .plus {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
   background: var(--ink);
   color: #fff;
+  transition: transform 0.3s var(--spring);
+}
+.project-tile.new:hover .plus {
+  transform: rotate(90deg) scale(1.05);
+}
+.project-tile.new strong {
+  color: var(--text);
+  font-size: 15px;
 }
 .tasks-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(232px, 1fr));
+  gap: 14px;
 }
 .group-title {
-  font-size: var(--fs-sm);
-  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--text-muted);
-  margin: 22px 0 10px;
+  margin: 26px 0 6px;
 }
 .group-title:first-child {
   margin-top: 0;
 }
-
+.group-title.late {
+  color: var(--danger);
+}
+.list-panel {
+  padding: 18px 22px;
+}
+.view-tabs {
+  margin: -8px 0 24px;
+}
+.view-tabs .count:empty {
+  display: none;
+}
+.project-tile.new {
+  min-height: 0;
+}

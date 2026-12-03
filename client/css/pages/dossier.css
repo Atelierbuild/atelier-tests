@@ -3,7 +3,7 @@
    ========================================================= */
 .dossier-page {
   overflow: hidden;
-  background: #f7f8fa;
+  background: var(--bg);
 }
 .dz {
   position: fixed;
@@ -20,9 +20,9 @@
   align-items: center;
   gap: 10px;
   height: 56px;
-  padding: 0 16px;
-  background: rgba(255, 255, 255, 0.86);
-  backdrop-filter: blur(10px);
+  padding: 0 14px;
+  background: rgba(246, 245, 241, 0.9);
+  backdrop-filter: blur(14px) saturate(1.5);
   border-bottom: 1px solid var(--border);
 }
 .dz-crumbs {
@@ -130,8 +130,8 @@
   position: absolute;
   inset: 0;
   overflow: hidden;
-  background-color: #f7f8fa;
-  background-image: radial-gradient(circle, #cfd2da 1.1px, transparent 1.3px);
+  background-color: var(--bg);
+  background-image: radial-gradient(circle, #cbc5ba 1.1px, transparent 1.3px);
   background-size: var(--grid, 22px) var(--grid, 22px);
   background-position: var(--gx, 0) var(--gy, 0);
   cursor: default;
@@ -172,8 +172,8 @@
 }
 .edges path.edge {
   fill: none;
-  stroke: #d7a1f3;
-  stroke-width: 1.6;
+  stroke: #b8b0a3;
+  stroke-width: 1.5;
 }
 .edges path.hit {
   fill: none;
@@ -188,7 +188,7 @@
 }
 .edges circle {
   fill: #fff;
-  stroke: #d7a1f3;
+  stroke: #b8b0a3;
   stroke-width: 1.4;
 }
 .edges path.draft {
@@ -210,8 +210,9 @@
   content: '';
   position: absolute;
   inset: -4px;
-  border: 1.5px solid #8b7cf6;
+  border: 1.5px solid var(--accent);
   border-radius: 14px;
+  box-shadow: 0 0 0 4px rgba(240, 83, 45, 0.1);
   pointer-events: none;
 }
 .grip {
@@ -306,7 +307,7 @@
   margin-top: -6px;
   border-radius: 50%;
   background: #fff;
-  border: 1.5px solid #d7a1f3;
+  border: 1.5px solid var(--text-muted);
   opacity: 0;
   transition: opacity 0.15s, transform 0.15s;
   cursor: crosshair;
@@ -338,7 +339,7 @@
   height: 12px;
   border-radius: 3px;
   background: #fff;
-  border: 1.5px solid #8b7cf6;
+  border: 1.5px solid var(--accent);
   cursor: nwse-resize;
   display: none;
   z-index: 3;
@@ -356,8 +357,8 @@
   flex-direction: column;
 }
 .node-note.editing {
-  border-color: #8fb5ff;
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12), var(--shadow-md);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-lg);
 }
 .note-grip {
   height: 14px;
@@ -595,8 +596,8 @@
 
 /* Frame */
 .node-frame {
-  background: rgba(255, 255, 255, 0.45);
-  border: 1.5px solid #e2e3ea;
+  background: rgba(255, 255, 255, 0.5);
+  border: 1.5px dashed var(--border-strong);
   border-radius: var(--r-lg);
 }
 .frame-title {
@@ -648,7 +649,7 @@
 /* ---------- Floating chrome ---------- */
 .toolbar {
   position: absolute;
-  left: 16px;
+  left: 14px;
   top: 50%;
   transform: translateY(-50%);
   z-index: 20;
@@ -657,10 +658,10 @@
   align-items: center;
   gap: 4px;
   padding: 6px;
-  border-radius: var(--r-pill);
+  border-radius: 14px;
   background: #fff;
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-md);
+  border: 0;
+  box-shadow: var(--shadow-pop);
 }
 .toolbar .icon-btn {
   width: 34px;
@@ -890,9 +891,11 @@
   animation: pop 0.4s var(--ease);
 }
 .init h1 {
-  font-size: clamp(26px, 3vw, 34px);
-  font-weight: 800;
-  letter-spacing: -0.025em;
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: clamp(44px, 5vw, 64px);
+  line-height: 1;
+  letter-spacing: -0.02em;
 }
 .init .sub {
   margin-top: 8px;
@@ -1031,4 +1034,148 @@
 .side ~ .bottom-right,
 .dz-stage:has(.side) .bottom-right {
   right: 356px;
+}
+
+/* --- Atelier redesign overrides --- */
+.tpl {
+  height: 150px;
+  border-radius: 18px;
+  box-shadow: var(--shadow-md);
+}
+.tpl::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--grain);
+  pointer-events: none;
+}
+.tpl .tpl-label {
+  font-family: var(--serif);
+  font-size: 19px;
+  font-weight: 400;
+  line-height: 1.05;
+  letter-spacing: -0.005em;
+}
+.tpl.highlight {
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent), var(--shadow-lg);
+}
+.init .sub {
+  font-size: 16px;
+}
+.init-chips .chip.active {
+  background: var(--surface);
+  box-shadow: var(--shadow-sm), 0 0 0 1px var(--border);
+}
+.side {
+  border: 0;
+  box-shadow: var(--shadow-pop);
+  border-radius: 18px;
+}
+.side-head .h3 {
+  font-size: 15px;
+}
+.big-count {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 30px;
+  color: var(--text);
+}
+.zoom-group,
+.pill-btn {
+  border: 0;
+  box-shadow: var(--shadow-sm), 0 0 0 1px var(--border);
+}
+.zoom-group .zoom-val {
+  font-family: var(--mono);
+  font-weight: 500;
+}
+.hint-chip {
+  font-family: var(--mono);
+  font-size: 10.5px;
+}
+.node-card .node-box {
+  border: 0;
+  box-shadow: var(--shadow-sm), 0 0 0 1px var(--border);
+  border-radius: 12px;
+}
+.node-card:hover .node-box {
+  box-shadow: var(--shadow-md), 0 0 0 1px var(--border-strong);
+}
+.node-card .node-label {
+  font-size: 12.5px;
+}
+.t-icon {
+  border: 0;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  font-family: var(--mono);
+}
+.node-note,
+.node-checklist {
+  border: 0;
+  box-shadow: var(--shadow-md), 0 0 0 1px var(--border);
+}
+.note-author {
+  font-family: var(--mono);
+  font-style: normal;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.node-text .node-title {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 34px;
+}
+.node {
+  animation: nodeIn 0.35s var(--spring) both;
+}
+@keyframes nodeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+.dragging {
+  z-index: 10;
+}
+.dragging .node-box,
+.node-sticky.dragging,
+.node-note.dragging {
+  box-shadow: var(--shadow-lg) !important;
+}
+.dz-title input {
+  font-size: 14px;
+}
+.agent-btn {
+  border: 0;
+  box-shadow: var(--shadow-sm), 0 0 0 1px var(--border);
+  border-radius: 10px;
+  font-size: 12px;
+}
+.fmt-bar {
+  border: 0;
+  box-shadow: var(--shadow-pop);
+  border-radius: 12px;
+}
+.fmt-bar button,
+.fmt-bar select {
+  border-radius: 7px;
+}
+.save-state {
+  font-family: var(--mono);
+  font-size: 11px;
+}
+.pin {
+  border-radius: 14px 14px 14px 3px;
+  box-shadow: var(--shadow-md), 0 0 0 1px var(--border);
+}
+.pin.active,
+.pin:hover {
+  box-shadow: 0 0 0 2px var(--accent), var(--shadow-md);
+}
+.canvas-empty strong {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 30px;
+  margin-bottom: 6px;
 }

@@ -1,112 +1,180 @@
-/* Sign in / sign up and the shared ambient background used by the project wizard. */
-.ambient {
-  min-height: 100vh;
+/* Sign in / sign up: split layout, brand panel + form */
+.auth {
   display: grid;
-  place-items: center;
-  padding: 24px;
-  background: #f1f2f6;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  min-height: 100vh;
+}
+.auth-art {
   position: relative;
-  overflow: hidden;
-}
-.ambient::before {
-  content: '';
-  position: absolute;
-  width: 820px;
-  height: 640px;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  background: radial-gradient(40% 40% at 35% 30%, rgba(255, 168, 200, 0.45), transparent 70%),
-    radial-gradient(40% 40% at 70% 45%, rgba(190, 200, 255, 0.5), transparent 70%),
-    radial-gradient(35% 35% at 30% 65%, rgba(225, 190, 255, 0.45), transparent 70%),
-    radial-gradient(35% 35% at 55% 80%, rgba(255, 230, 170, 0.45), transparent 70%);
-  filter: blur(40px);
-  animation: drift 18s ease-in-out infinite alternate;
-  pointer-events: none;
-}
-@keyframes drift {
-  to {
-    transform: translate(-48%, -52%) rotate(8deg) scale(1.05);
-  }
-}
-.float-card {
-  position: relative;
-  width: min(420px, 100%);
-  background: var(--surface);
-  border-radius: var(--r-xl);
-  box-shadow: var(--shadow-lg);
-  padding: 22px;
-}
-.float-head {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   justify-content: space-between;
-  margin-bottom: 18px;
+  padding: 36px 44px;
+  color: #fff;
+  overflow: hidden;
+  background: var(--grain), radial-gradient(70% 60% at 85% 15%, rgba(255, 170, 130, 0.55), transparent 60%),
+    radial-gradient(60% 60% at 15% 85%, rgba(40, 90, 95, 0.9), transparent 60%), linear-gradient(150deg, #2a1d17 0%, #4a2a1d 45%, #a2482a 100%);
 }
-.float-head .brand {
+.auth-art .brand {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-weight: 700;
-  font-size: 16px;
-  letter-spacing: -0.02em;
+  gap: 10px;
 }
-.float-head .logo-mark {
-  width: 20px;
-  height: 20px;
+.auth-art .brand .logo-mark {
+  width: 24px;
+  height: 24px;
+}
+.auth-art .brand strong {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 26px;
+}
+.auth-art blockquote {
+  margin: 0;
+  max-width: 520px;
+}
+.auth-art blockquote p {
+  font-family: var(--serif);
+  font-size: clamp(36px, 4vw, 54px);
+  line-height: 1.02;
+  letter-spacing: -0.015em;
+}
+.auth-art blockquote p em {
+  color: #ffb79c;
+}
+.auth-art .credits {
+  display: flex;
+  gap: 28px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.72;
+}
+.auth-art .frames {
+  position: absolute;
+  right: -40px;
+  top: 50%;
+  transform: translateY(-50%) rotate(-8deg);
+  display: grid;
+  gap: 14px;
+  opacity: 0.22;
+  pointer-events: none;
+}
+.auth-art .frames span {
+  display: block;
+  width: 220px;
+  height: 130px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(255, 255, 255, 0.7);
+}
+.auth-form-side {
+  display: grid;
+  place-items: center;
+  padding: 40px 24px;
+}
+.auth-box {
+  width: min(380px, 100%);
+}
+.auth-box h1 {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 40px;
+  line-height: 1.05;
+  letter-spacing: -0.015em;
 }
 .auth-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 4px;
-  padding: 4px;
-  border-radius: var(--r-pill);
-  background: var(--surface-2);
-  margin-bottom: 18px;
+  margin: 26px 0 22px;
 }
 .auth-tabs button {
-  height: 34px;
-  border-radius: var(--r-pill);
-  font-weight: 600;
-  font-size: var(--fs-sm);
-  color: var(--text-muted);
-}
-.auth-tabs button.active {
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: var(--shadow-sm);
+  justify-content: center;
 }
 .auth-form {
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
-.auth-title {
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-.demo-hint {
-  margin-top: 16px;
-  padding: 12px 14px;
-  border-radius: var(--r-md);
-  background: var(--bg-soft);
-  border: 1px dashed var(--border-strong);
-  font-size: var(--fs-sm);
-  color: var(--text-2);
-}
-.demo-hint code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
-  background: var(--surface-2);
-  padding: 1px 5px;
-  border-radius: 4px;
-}
 .pw-wrap {
   position: relative;
+  display: block;
 }
 .pw-wrap .icon-btn {
   position: absolute;
-  right: 4px;
+  right: 3px;
   top: 3px;
+}
+.demo-hint {
+  margin-top: 22px;
+  padding: 14px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm), 0 0 0 1px var(--border);
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.demo-hint code {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.auth-legal {
+  margin-top: 22px;
+  font-size: 12px;
+  color: var(--text-faint);
+  text-align: center;
+}
+
+/* Ambient background used by the wizard */
+.ambient {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--bg);
+  position: relative;
+  overflow: hidden;
+}
+.ambient::before {
+  content: '';
+  position: absolute;
+  width: 900px;
+  height: 700px;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(40% 40% at 32% 30%, rgba(240, 120, 80, 0.28), transparent 70%), radial-gradient(40% 40% at 70% 45%, rgba(120, 160, 170, 0.28), transparent 70%),
+    radial-gradient(35% 35% at 40% 75%, rgba(211, 155, 60, 0.22), transparent 70%);
+  filter: blur(50px);
+  animation: drift 18s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+.ambient::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--grain);
+  opacity: 0.6;
+  pointer-events: none;
+}
+@keyframes drift {
+  to {
+    transform: translate(-47%, -53%) rotate(10deg) scale(1.06);
+  }
+}
+
+@media (max-width: 860px) {
+  .auth {
+    grid-template-columns: 1fr;
+  }
+  .auth-art {
+    min-height: 260px;
+    padding: 24px;
+  }
+  .auth-art blockquote p {
+    font-size: 34px;
+  }
 }

@@ -15,18 +15,19 @@ const state = Object.assign(
 let step = 0;
 
 const STEPS = [
-  { key: 'name', title: 'Create your project', sub: 'Name your project', placeholder: 'Enter project name', required: true, send: true },
-  { key: 'type', title: 'Create your project', sub: 'What kind of project is it?', placeholder: 'Enter project type or category, e.g. Limited TV series', mic: true, chips: true },
-  { key: 'description', title: 'Create your project', sub: 'Write your project description', placeholder: 'Enter project description', mic: true, multiline: true },
-  { key: 'team_name', title: 'Create your project', sub: 'Name your team', placeholder: 'Enter team name', mic: true },
-  { key: 'moodboard', title: 'Create your project', sub: 'Add inspirations to your mood board · max 5', custom: true },
-  { key: 'finish', title: 'Invite your team', sub: 'Add collaborators by email. You can always invite more later.', custom: true },
+  { key: 'name', label: 'Name', title: 'What are you making?', sub: 'Give your project a working title. You can change it later.', placeholder: 'e.g. Project Ivy', required: true, send: true },
+  { key: 'type', label: 'Type', title: 'What kind of project is it?', sub: 'Pick a category, then describe the format.', placeholder: 'e.g. Six-episode limited series', mic: true, chips: true },
+  { key: 'description', label: 'Story', title: 'Tell us the idea.', sub: 'A short logline or description. This appears on your public preview.', placeholder: 'A family pulled apart by an experiment none of them agreed to…', mic: true, multiline: true },
+  { key: 'team_name', label: 'Team', title: 'Who’s making it?', sub: 'Name the team behind the project.', placeholder: 'e.g. Team Ivy', mic: true },
+  { key: 'moodboard', label: 'Mood', title: 'Set the mood.', sub: 'Add up to five reference images. Optional, but it helps everyone see it.', custom: true },
+  { key: 'finish', label: 'Invite', title: 'Bring in your team.', sub: 'Invite collaborators by email and choose who can see the project.', custom: true },
 ];
 
 const save = () => sessionStorage.setItem(draftKey, JSON.stringify(state));
 
+let direction = 1;
 function dots() {
-  return `<div class="dots" aria-label="Step ${step + 1} of ${STEPS.length}">${STEPS.map((_, i) => `<span class="${i === step ? 'on' : i < step ? 'done' : ''}"></span>`).join('')}</div>`;
+  return `<div class="progress-track" aria-label="Step ${step + 1} of ${STEPS.length}">${STEPS.map((_, i) => `<span class="${i === step ? 'on' : i < step ? 'done' : ''}"></span>`).join('')}</div>`;
 }
 
 function stepBody(s) {
@@ -37,13 +38,13 @@ function stepBody(s) {
         ? `<div class="mood-slot filled" style="background-image:url('${esc(m.url)}')"><button class="icon-btn remove" data-remove="${i}" aria-label="Remove image">${icon('x', 'icon-sm')}</button></div>`
         : `<div class="mood-slot">${icon('image', 'icon-sm')}</div>`;
     }).join('');
-    return `<label class="mood-drop" id="mood-drop">${icon('plus', 'icon-lg')}<span>Drop images or click to upload</span>
+    return `<label class="mood-drop" id="mood-drop">${icon('upload', 'icon-lg')}<span><strong>Drop images here</strong> or click to browse</span>
         <input type="file" accept="image/*" multiple class="sr-only" id="mood-file"></label>
       <div class="mood-grid">${slots}</div>`;
   }
   if (s.key === 'finish') {
     return `<div class="composer"><input type="email" id="invite-input" placeholder="teammate@studio.com, press Enter" aria-label="Invite by email">
-        <div class="composer-actions"><span class="hint">Only people with an Atelier account can be added for now.</span><button class="send-btn" id="invite-add" aria-label="Add">${icon('plus', 'icon-sm')}</button></div></div>
+        <div class="composer-actions"><span class="hint">People need an Atelier account to be added.</span><button class="send-btn" id="invite-add" aria-label="Add">${icon('plus', 'icon-sm')}</button></div></div>
       <div class="invite-list" id="invite-list">${state.invites.map((e, i) => `<span class="chip">${esc(e)}<button data-uninvite="${i}" aria-label="Remove ${esc(e)}">${icon('x', 'icon-sm')}</button></span>`).join('')}</div>
       <div class="vis-toggle" role="radiogroup" aria-label="Visibility">
         <label><input type="radio" name="vis" value="private" ${state.is_public ? '' : 'checked'}><span><strong>Private</strong><br><span class="muted tiny">Only your team</span></span></label>
@@ -63,7 +64,7 @@ function stepBody(s) {
   return `<div class="composer wiz-box">${field}
       <div class="composer-actions">
         ${s.mic ? `<button class="mic-btn" id="mic" type="button" aria-label="Dictate">${icon('mic', 'icon-sm')}</button>` : '<span></span>'}
-        ${s.send ? `<button class="send-btn" id="send" type="button" aria-label="Next">${icon('send')}</button>` : ''}
+
       </div>
     </div>
     ${s.chips ? `<div class="cat-chips" role="radiogroup" aria-label="Category">${CATEGORIES.map((c) => `<button type="button" class="chip${state.category === c ? ' active' : ''}" data-cat="${c}">${c}</button>`).join('')}</div>` : ''}`;
@@ -74,18 +75,21 @@ function render() {
   const last = step === STEPS.length - 1;
   $('#root').innerHTML = `
   <div class="ambient">
-    <div class="float-card wiz-card" role="dialog" aria-labelledby="wiz-title">
-      <div class="float-head"><span class="brand">${LOGO_SVG}Atelier</span>
-        <button class="icon-btn" id="wiz-close" aria-label="Close and discard">${icon('x', 'icon-sm')}</button></div>
-      <div class="wiz-step">
-        ${stepBody(s)}
+    <div class="wiz" role="dialog" aria-labelledby="wiz-title">
+      <div class="wiz-top"><span class="brand">${LOGO_SVG}Atelier</span>
+        <button class="btn btn-ghost btn-sm" id="wiz-close">${icon('x', 'icon-sm')} Discard</button></div>
+      ${dots()}
+      <div class="wiz-step${direction < 0 ? ' back' : ''}">
+        <div class="eyebrow">Step ${step + 1} of ${STEPS.length} · ${esc(s.label)}</div>
         <h1 class="wiz-title" id="wiz-title">${esc(s.title)}</h1>
         <p class="wiz-sub">${esc(s.sub)}</p>
+        ${stepBody(s)}
       </div>
-      <div class="wiz-foot">${dots()}
-        <div class="row gap-8">
-          <button class="btn btn-light" id="back" ${step === 0 ? 'disabled' : ''}>Back</button>
-          <button class="btn btn-dark" id="next">${last ? `${icon('check', 'icon-sm')} Create project` : 'Next'}</button>
+      <div class="wiz-foot">
+        <button class="btn btn-ghost" id="back" ${step === 0 ? 'disabled' : ''}>${icon('arrowLeft', 'icon-sm')} Back</button>
+        <div class="row gap-12">
+          ${last ? '' : `<span class="hint">Press <span class="kbd">↵ Enter</span></span>`}
+          <button class="btn ${last ? 'btn-accent' : 'btn-dark'} btn-lg" id="next">${last ? `${icon('check', 'icon-sm')} Create project` : `Continue ${icon('arrowRight', 'icon-sm')}`}</button>
         </div>
       </div>
     </div>
@@ -104,6 +108,7 @@ function bind(s) {
     history.length > 1 ? history.back() : (location.href = '/');
   });
   $('#back').addEventListener('click', () => {
+    direction = -1;
     step = Math.max(0, step - 1);
     render();
   });
@@ -221,6 +226,7 @@ async function next() {
     return;
   }
   if (step < STEPS.length - 1) {
+    direction = 1;
     step++;
     render();
     return;

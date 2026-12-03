@@ -536,3 +536,342 @@
     padding: 20px 18px 56px;
   }
 }
+
+/* =====================================================================
+   Floating-panel shell (sidebar + main as two white cards on grey)
+   ===================================================================== */
+:root {
+  --app-bg: #ececee;
+  --bg: #f8f8f9;
+  --panel-r: 22px;
+}
+body {
+  background: var(--app-bg);
+}
+.app {
+  --sidebar-w: 264px;
+  height: 100vh;
+  padding: 12px;
+  gap: 12px;
+  background: var(--app-bg);
+}
+.app.rail {
+  --sidebar-w: 76px;
+}
+.sidebar {
+  position: relative;
+  top: auto;
+  height: 100%;
+  padding: 22px 14px 14px;
+  gap: 2px;
+  background: #fff;
+  border: 0;
+  border-radius: var(--panel-r);
+  box-shadow: 0 1px 2px rgba(17, 17, 19, 0.04);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.main {
+  height: 100%;
+  overflow-y: auto;
+  background: var(--bg);
+  border-radius: var(--panel-r);
+  box-shadow: 0 1px 2px rgba(17, 17, 19, 0.04);
+  scrollbar-width: thin;
+  scrollbar-color: #d4d4d8 transparent;
+}
+.page {
+  padding-top: 8px;
+}
+
+/* Brand */
+.sb-top {
+  padding: 0 4px 22px 10px;
+}
+.brand {
+  gap: 10px;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+}
+.brand .logo-mark {
+  width: 30px;
+  height: 30px;
+}
+.sb-top .icon-btn {
+  color: var(--text-muted);
+}
+
+/* Nav rows */
+.sb-link {
+  height: 40px;
+  gap: 14px;
+  padding: 0 12px;
+  border-radius: 11px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--text);
+}
+.sb-link .icon {
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.6;
+}
+.sb-link:hover {
+  background: #f4f4f5;
+}
+.sb-link.active {
+  background: #f0f0f1;
+  font-weight: 600;
+}
+.sb-nav {
+  gap: 4px;
+}
+.sb-nav-2 .sb-link {
+  color: var(--text-2);
+}
+.sb-sep {
+  margin: 18px 14px;
+  background: #ececee;
+}
+
+/* Create: pink tile + label */
+.sb-create {
+  height: 48px;
+  margin: 0 0 14px;
+  padding: 0 8px;
+  gap: 14px;
+  font-size: 15px;
+  font-weight: 600;
+  background: none;
+  box-shadow: none;
+  color: var(--text);
+}
+.sb-create:hover {
+  background: #f4f4f5;
+}
+.create-tile {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 11px;
+  background: linear-gradient(180deg, #ff5c9b 0%, #f4317f 100%);
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(244, 49, 127, 0.3);
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.create-tile .icon {
+  width: 20px;
+  height: 20px;
+  stroke-width: 2.2;
+}
+.sb-create:hover .create-tile {
+  transform: scale(1.06);
+}
+
+/* Bottom icon row */
+.sb-bottom {
+  justify-content: space-between;
+  padding: 14px 4px 2px;
+  gap: 0;
+}
+.sb-bottom .icon-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  color: var(--text);
+}
+.sb-bottom .icon-btn .icon {
+  width: 20px;
+  height: 20px;
+}
+.icon-btn .badge {
+  border-color: #fff;
+}
+
+/* Rail */
+.app.rail .sidebar {
+  padding: 22px 10px 14px;
+}
+.app.rail .brand span,
+.app.rail .sidebar .sb-link > span:not(.create-tile) {
+  display: none;
+}
+.app.rail .sidebar .sb-link {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  justify-content: center;
+}
+.app.rail .sb-create {
+  height: 48px;
+}
+.app.rail .sb-bottom {
+  flex-direction: column;
+  gap: 4px;
+}
+.app.rail .sidebar .sb-sep {
+  width: 36px;
+  margin: 14px auto;
+}
+
+/* Top bar inside the main panel */
+.topbar {
+  top: 0;
+  height: 76px;
+  padding: 0 28px 0 32px;
+  background: rgba(248, 248, 249, 0.9);
+  border-bottom: 0;
+}
+.topbar.scrolled {
+  border-bottom: 1px solid #ececee;
+}
+.topbar-right {
+  gap: 10px;
+}
+.pricing-link {
+  font-size: 15px;
+  font-weight: 600;
+  padding: 0 10px;
+}
+.btn-soft {
+  height: 40px;
+  padding: 0 16px;
+  gap: 8px;
+  border-radius: 11px;
+  background: #ededef;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
+.btn-soft:hover {
+  background: #e4e4e7;
+}
+.icon-btn.boxed {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: #ededef;
+  color: var(--text);
+}
+.icon-btn.boxed:hover {
+  background: #e4e4e7;
+}
+.icon-btn.boxed.outlined {
+  background: #fff;
+  box-shadow: inset 0 0 0 1.5px #d4d4d8;
+}
+.icon-btn.boxed .icon {
+  width: 19px;
+  height: 19px;
+}
+.avatar-btn {
+  margin-left: 4px;
+}
+.avatar-btn .avatar {
+  --size: 38px;
+}
+
+/* Annual offer in the top bar */
+.offer-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  margin: 0 auto;
+  padding-left: 12px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.offer-bar .offer-tag {
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--pink-soft);
+  color: var(--pink);
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+.offer-bar strong {
+  font-weight: 600;
+}
+.offer-bar .offer-more {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.offer-bar .btn {
+  height: 30px;
+  border-radius: 8px;
+}
+
+/* Secondary nav + other sticky bits now live inside the scrolling panel */
+.page.with-subnav {
+  min-height: calc(100vh - 100px);
+}
+.subnav {
+  top: 76px;
+  height: calc(100vh - 100px);
+  background: transparent;
+}
+
+@media (max-width: 1180px) {
+  .offer-bar .offer-more {
+    display: none;
+  }
+}
+@media (max-width: 1000px) {
+  .offer-bar {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  body {
+    background: var(--bg);
+  }
+  .app,
+  .app.rail {
+    height: auto;
+    padding: 0;
+    gap: 0;
+    background: var(--bg);
+  }
+  .main {
+    height: auto;
+    overflow: visible;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .sidebar {
+    position: fixed;
+    height: 100vh;
+    border-radius: 0 22px 22px 0;
+  }
+  .topbar {
+    height: 60px;
+    padding: 0 14px;
+  }
+  .topbar .btn-soft,
+  .topbar .icon-btn.boxed:not(.outlined) {
+    display: none;
+  }
+  .subnav {
+    top: auto;
+    height: auto;
+  }
+}
+@media (max-width: 900px) {
+  .app.rail .brand span,
+  .app.rail .sidebar .sb-link > span:not(.create-tile) {
+    display: inline;
+  }
+  .app.rail .sidebar .sb-link {
+    width: auto;
+    padding: 0 12px;
+    justify-content: flex-start;
+  }
+  .app.rail .sb-bottom {
+    flex-direction: row;
+  }
+}

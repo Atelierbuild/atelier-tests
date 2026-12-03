@@ -1,156 +1,174 @@
 import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { mountShell, openPalette } from '../layout.js';
-import { $, esc, taskCard, skeletonCards, emptyState, watchRails, handleError } from '../ui.js';
-import { bindTaskCards, projectCard } from '../tasks-shared.js';
+import { $, $$, esc, emptyState, watchRails, handleError, timeAgo } from '../ui.js';
 
-const user = await mountShell({ active: 'home' });
+const user = await mountShell({ active: 'home', offer: true });
 
 const hour = new Date().getHours();
 const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-const first = esc(user.name.split(' ')[0]);
 
-const QUICK = [
-  ['Storm', 'zap', '/storm.html', '#f1e8ff', '#7c3aed'],
-  ['Create', 'plus', '/new-project.html', '#e7f0ff', '#2563eb'],
-  ['Collaborate', 'users', '/conversations.html', '#e3f7f4', '#0f766e'],
-  ['Gallery', 'grid', '/gallery.html', '#ffe8ef', '#e11d48'],
-  ['Tasks', 'checkCircle', '/projects.html?view=upcoming', '#eaf7e6', '#15803d'],
-  ['Spring', 'cap', '/spring.html', '#fff1e3', '#c2410c'],
-  ['Converse', 'chat', '/conversations.html?new=1', '#efeaff', '#5b21b6'],
-  ['Your Gallery', 'image', '/gallery.html?tab=mine', '#eef0f3', '#3f3f46'],
+// Tool tiles (pastel tile, coloured icon, bold label)
+const TOOLS = [
+  ['Storm', 'zap', '/storm.html', '#efeafe', '#7c5cdb'],
+  ['Project', 'folder', '/new-project.html', '#e9edfd', '#4f63d8'],
+  ['Tasks', 'checkCircle', '/projects.html?view=upcoming', '#e5f4ee', '#1f8a62'],
+  ['Messages', 'chat', '/conversations.html', '#e4f3f4', '#227f86'],
+  ['Gallery', 'image', '/gallery.html', '#fbeaea', '#c2554f'],
+  ['Explore', 'compass', '/discover.html', '#e8f5e9', '#3f8f4f', true],
+  ['Spring', 'cap', '/spring.html', '#f5efe8', '#9a6b3f'],
+  ['Creators', 'users', '/gallery.html?tab=creators', '#f0f0f1', '#3f3f46'],
 ];
 
-$('#content').innerHTML = `
-  <div class="offer-row"><a class="offer" href="/pricing.html"><span class="offer-tag">ANNUAL OFFER</span><span><strong>Get 1 month free</strong> <span class="muted">· same plans, billed once a year</span></span><span class="btn btn-dark btn-sm">See pricing</span></a></div>
+const content = $('#content');
+content.classList.add('home');
+content.innerHTML = `
   <section class="hero">
-    <h1>${greeting} ${first}, start creating!</h1>
-    <form class="home-search" id="home-search" role="search">
-      ${icon('search')}
-      <input type="text" placeholder="What would you be doing today?" aria-label="Search or jump to anything">
-      <span class="kbd">⌘K</span>
-    </form>
+    <h1>${greeting}, start creating!</h1>
+    <button class="home-search" id="home-search" aria-label="Search Atelier">
+      ${icon('search')}<span class="grow">Ask Atelier or jump to a project, task or person</span><span class="kbd">⌘ K</span>
+    </button>
   </section>
-  <nav class="quick" aria-label="Quick actions">
-    ${QUICK.map(([l, i, h, bg, ink]) => `<a href="${h}"><span class="tile" style="--tile:${bg};--tile-ink:${ink}">${icon(i)}</span>${l}</a>`).join('')}
+
+  <nav class="tools" aria-label="Tools">
+    ${TOOLS.map(([l, i, h, bg, ink, isNew]) => `<a class="tool" href="${h}"><span class="tile" style="--tile:${bg};--ink-tile:${ink}">${icon(i)}</span><span>${l}${isNew ? '<span class="new">New</span>' : ''}</span></a>`).join('')}
+    <button class="tool all" id="all-tools"><span class="tile">${icon('grid')}</span><span>All tools</span></button>
   </nav>
+
   ${
-    localStorage.getItem('atelier.tip.dismissed')
+    localStorage.getItem('atelier.strip.dismissed')
       ? ''
-      : `<div class="tip-banner" id="tip"><span class="icon-btn bordered">${icon('keyboard', 'icon-sm')}</span>
-          <div class="grow"><strong>Move faster with ⌘K.</strong> <span class="muted">Search projects, tasks and people, or create something new, from anywhere.</span></div>
-          <button class="icon-btn" id="tip-close" aria-label="Dismiss tip">${icon('x', 'icon-sm')}</button></div>`
+      : `<div class="strip" id="strip">
+          <strong>Get more from Atelier</strong>
+          <a href="/discover.html"><span class="bubble">${icon('compass', 'icon-sm')}</span>Open roles ${icon('external', 'go')}</a>
+          <a href="/spring.html"><span class="bubble">${icon('cap', 'icon-sm')}</span>Spring Academy ${icon('external', 'go')}</a>
+          <a href="/help.html#shortcuts"><span class="bubble">${icon('keyboard', 'icon-sm')}</span>Shortcuts ${icon('external', 'go')}</a>
+          <a href="/help.html"><span class="bubble">${icon('help', 'icon-sm')}</span>Help ${icon('external', 'go')}</a>
+          <button class="icon-btn" id="strip-close" aria-label="Dismiss">${icon('x')}</button>
+        </div>`
   }
-  <div class="home-grid">
-    <section class="panel home-projects" aria-labelledby="hp-title">
-      <div class="section-head" style="margin-bottom:8px">
-        <a class="section-title" id="hp-title" href="/projects.html">Projects ${icon('chevronRight', 'icon-sm')}</a>
-        <a class="icon-btn bordered" href="/new-project.html" aria-label="New project" style="width:28px;height:28px">${icon('plus', 'icon-sm')}</a>
-      </div>
-      <div id="home-projects"><div class="skeleton" style="height:80px"></div></div>
+
+  <div class="duo">
+    <section class="box" aria-labelledby="p-title">
+      <div class="box-head"><a class="title" id="p-title" href="/projects.html">Projects ${icon('chevronRight', 'icon-sm')}</a><a class="add-btn" href="/new-project.html" aria-label="New project">${icon('plus', 'icon-sm')}</a></div>
+      <div class="rail-wrap"><div class="rail" id="home-projects"><div class="skeleton" style="aspect-ratio:1;border-radius:16px"></div><div class="skeleton" style="aspect-ratio:1;border-radius:16px"></div></div></div>
     </section>
-    <section class="panel home-tasks" aria-labelledby="ht-title">
-      <div class="section-head">
-        <a class="section-title" id="ht-title" href="/projects.html?view=upcoming">${icon('grid', 'icon-sm')} Pending Tasks ${icon('chevronRight', 'icon-sm')}</a>
-      </div>
-      <div class="rail-wrap"><div class="rail" id="home-tasks">${skeletonCards(3)}</div></div>
+    <section class="box" aria-labelledby="d-title">
+      <div class="box-head"><a class="title" id="d-title" href="/projects.html?view=upcoming">Dossiers ${icon('chevronRight', 'icon-sm')}</a><a class="add-btn" href="/projects.html?view=upcoming" aria-label="Open a task">${icon('plus', 'icon-sm')}</a></div>
+      <div class="rail-wrap"><div class="rail" id="home-dossiers"><div class="skeleton" style="aspect-ratio:1.15;border-radius:16px"></div><div class="skeleton" style="aspect-ratio:1.15;border-radius:16px"></div></div></div>
     </section>
   </div>
-  <div class="discover-head">
-    <div class="tabs" id="disc-tabs" role="tablist">
-      ${[['all', 'What’s new'], ['Film', 'Film and TV'], ['Visual Art', 'Visual Art'], ['Technology', 'Technology']]
-        .map(([k, l], i) => `<button class="tab${i ? '' : ' active'}" role="tab" data-cat="${k}">${l}</button>`)
+
+  <div class="mywork"><a href="/projects.html?view=upcoming">My work ${icon('chevronRight', 'icon-sm')}</a></div>
+
+  <div class="feed-head">
+    <div class="feed-tabs" id="feed-tabs" role="tablist">
+      ${[['all', 'What’s new'], ['Film', 'Film & TV'], ['Visual Art', 'Visual Art'], ['Technology', 'Technology'], ['spring', 'Academy']]
+        .map(([k, l], i) => `<button class="${i ? '' : 'active'}" role="tab" data-feed="${k}">${l}</button>`)
         .join('')}
     </div>
-    <a class="section-link" href="/discover.html">Explore all ${icon('chevronRight', 'icon-sm')}</a>
+    <a class="explore" href="/discover.html">Explore all ${icon('chevronRight', 'icon-sm')}</a>
   </div>
-  <div class="cards-grid" id="discover-grid">${skeletonCards(3)}</div>
+  <div class="rail-wrap"><div class="rail feed" id="feed"><div class="skeleton" style="aspect-ratio:16/9;border-radius:24px"></div><div class="skeleton" style="aspect-ratio:16/9;border-radius:24px"></div></div></div>
 `;
 
-$('#home-search').addEventListener('submit', (e) => {
-  e.preventDefault();
-  openPalette($('#home-search input').value);
+$('#home-search').addEventListener('click', () => openPalette());
+$('#all-tools').addEventListener('click', () => openPalette());
+$('#strip-close')?.addEventListener('click', () => {
+  localStorage.setItem('atelier.strip.dismissed', '1');
+  $('#strip').remove();
 });
-$('#home-search input').addEventListener('focus', (e) => {
-  if (!e.target.value) {
-    e.target.blur();
-    openPalette();
-  }
-});
-const tipClose = $('#tip-close');
-tipClose &&
-  tipClose.addEventListener('click', () => {
-    localStorage.setItem('atelier.tip.dismissed', '1');
-    $('#tip').remove();
+
+// A tiny abstract sketch of a canvas, varied per task so dossiers don't all look the same.
+function miniCanvas(seed) {
+  const r = (n) => {
+    seed = (seed * 9301 + 49297) % 233280;
+    return (seed / 233280) * n;
+  };
+  const boxes = Array.from({ length: 3 + Math.floor(r(3)) }, (_, i) => ({ x: 8 + i * 20 + r(8), y: 18 + r(46), w: 14 + r(8), h: 9 + r(6) }));
+  const links = boxes.slice(1).map((b, i) => {
+    const a = boxes[i];
+    return `<path d="M${a.x + a.w},${a.y + a.h / 2} C${a.x + a.w + 6},${a.y + a.h / 2} ${b.x - 6},${b.y + b.h / 2} ${b.x},${b.y + b.h / 2}" fill="none" stroke="#a5a1f0" stroke-width=".5"/>`;
   });
+  const rects = boxes.map((b) => `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="1.2" fill="#fff" stroke="#e4e4e7" stroke-width=".4"/><rect x="${b.x + 2}" y="${b.y + 2}" width="${b.w * 0.5}" height="1" rx=".5" fill="#d4d4d8"/>`);
+  return `<svg viewBox="0 0 100 87" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${links.join('')}${rects.join('')}</svg>`;
+}
 
-// ---- Projects + pending tasks ----
-let tasks = [];
-const membersCache = {};
-
-async function loadProjects() {
+async function loadPanels() {
   try {
-    const { projects } = await api.get('/projects');
-    $('#home-projects').innerHTML = projects.length
-      ? projects
-          .map((p) => {
-            const pct = p.stats.tasks ? Math.round((p.stats.done / p.stats.tasks) * 100) : 0;
-            return `<a class="proj-row" href="/project.html?id=${p.id}"><span class="dot" style="--c:${esc(p.color)}"></span><span class="truncate">${esc(p.name)}</span>
-              <span class="meta" title="${pct}% of tasks done"><span class="progress" style="--c:${esc(p.color)}"><span style="width:${pct}%"></span></span></span></a>`;
-          })
+    const [{ projects }, { tasks }] = await Promise.all([api.get('/projects'), api.get('/tasks/pending')]);
+    $('#home-projects').innerHTML =
+      projects
+        .map(
+          (p) => `<a class="proj-sq ${p.cover_url ? 'cover' : 'g-' + esc(p.gradient)}" href="/project.html?id=${p.id}" ${p.cover_url ? `style="background-image:url('${esc(p.cover_url)}')"` : ''}>
+            <span class="lock" title="${p.is_public ? 'Public' : 'Private'}">${icon(p.is_public ? 'globe' : 'lock')}</span>
+            <span><strong>${esc(p.name)}</strong><br><span class="count">${p.stats.tasks - p.stats.done} open task${p.stats.tasks - p.stats.done === 1 ? '' : 's'}</span></span></a>`
+        )
+        .join('') + `<a class="sq-new" href="/new-project.html"><span>${icon('plus')}New project</span></a>`;
+
+    // Dossiers: tasks with a canvas first, most recently touched first
+    const withCanvas = tasks.filter((t) => t.dossier_initialized).sort((a, b) => (b.updated_at > a.updated_at ? 1 : -1));
+    const rest = tasks.filter((t) => !t.dossier_initialized);
+    const list = [...withCanvas, ...rest].slice(0, 8);
+    $('#home-dossiers').innerHTML = list.length
+      ? list
+          .map(
+            (t) => `<a class="dossier-card" href="/dossier.html?task=${t.id}">
+              <div class="preview">${t.dossier_initialized ? miniCanvas(t.id * 7919) : `<div style="position:absolute;inset:0;display:grid;place-items:center;color:var(--text-faint);font-size:12px">Not started</div>`}</div>
+              <div class="meta"><span>${esc(t.title)}</span><span>${t.dossier_initialized ? timeAgo(t.updated_at) : 'New'}</span></div></a>`
+          )
           .join('')
-      : `<p class="muted small" style="padding:8px 4px">No projects yet.</p><a class="btn btn-dark btn-sm mt-8" href="/new-project.html">${icon('plus', 'icon-sm')} Create your first</a>`;
+      : `<div style="grid-column:1/-1;width:100%">${emptyState('layers', 'No dossiers yet', 'Open a task on a timeline to start its canvas.')}</div>`;
+    watchRails(content);
   } catch (e) {
     handleError(e);
   }
 }
 
-async function loadTasks() {
+const FEATURE_BLURB = {
+  Film: 'Now casting and crewing',
+  'Visual Art': 'Looking for collaborators',
+  Technology: 'Building in the open',
+};
+
+async function loadFeed(kind = 'all') {
+  const feed = $('#feed');
   try {
-    ({ tasks } = await api.get('/tasks/pending'));
-    const el = $('#home-tasks');
-    if (!tasks.length) {
-      el.parentElement.innerHTML = emptyState('checkCircle', 'Nothing pending', 'Tasks from your projects will show up here.');
-      return;
+    if (kind === 'spring') {
+      const { fields } = await api.get('/spring/fields');
+      feed.innerHTML = fields
+        .slice(0, 6)
+        .map(
+          (f) => `<article class="feature g-${esc(f.gradient)}"><span class="tag">${icon('cap', 'icon-sm')} Academy</span>
+            <div><h3>Learn ${esc(f.name)}</h3><p>Short lessons, then practise on real projects.</p><a class="btn" href="/spring-field.html?f=${esc(f.slug)}">Start learning</a></div></article>`
+        )
+        .join('');
+    } else {
+      const { projects } = await api.get('/discover?category=' + encodeURIComponent(kind));
+      feed.innerHTML = projects.length
+        ? projects
+            .map(
+              (p) => `<article class="feature ${p.cover_url ? 'cover' : 'g-' + esc(p.gradient)}" ${p.cover_url ? `style="background-image:url('${esc(p.cover_url)}')"` : ''}>
+                <span class="tag">${icon('sparkles', 'icon-sm')} ${kind === 'all' ? 'What’s new' : esc(p.category)}</span>
+                <div><h3>${esc(p.name)}</h3><p>${esc(p.logline || FEATURE_BLURB[p.category] || p.team_name)}</p>
+                <a class="btn" href="/public.html?id=${p.id}">${p.roles && p.roles.length ? `See ${p.roles.length} open role${p.roles.length === 1 ? '' : 's'}` : 'Open preview'}</a></div></article>`
+            )
+            .join('')
+        : `<div style="width:100%">${emptyState('compass', 'Nothing here yet', 'No public projects in this category.')}</div>`;
     }
-    el.innerHTML = tasks.slice(0, 10).map((t) => taskCard(t, { showProject: true })).join('');
-    watchRails($('.home-tasks'));
+    feed.scrollLeft = 0;
+    watchRails(content);
   } catch (e) {
     handleError(e);
   }
 }
 
-bindTaskCards($('#content'), {
-  getTask: (id) => tasks.find((t) => t.id === id),
-  getMembers: async (task) => {
-    if (!membersCache[task.project_id]) {
-      const d = await api.get(`/projects/${task.project_id}`);
-      membersCache[task.project_id] = d.project.members;
-    }
-    return membersCache[task.project_id];
-  },
-  onChange: () => loadTasks(),
-});
-
-// ---- Discover ----
-async function loadDiscover(cat = 'all') {
-  const grid = $('#discover-grid');
-  try {
-    const { projects } = await api.get('/discover?category=' + encodeURIComponent(cat));
-    grid.innerHTML = projects.length
-      ? projects.slice(0, 6).map(projectCard).join('')
-      : `<div style="grid-column:1/-1">${emptyState('compass', 'Nothing here yet', 'No public projects in this category. Check back soon.')}</div>`;
-  } catch (e) {
-    handleError(e);
-  }
-}
-$('#disc-tabs').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-cat]');
+$('#feed-tabs').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-feed]');
   if (!b) return;
-  document.querySelectorAll('#disc-tabs .tab').forEach((t) => t.classList.toggle('active', t === b));
-  loadDiscover(b.dataset.cat);
+  $$('#feed-tabs button').forEach((x) => x.classList.toggle('active', x === b));
+  loadFeed(b.dataset.feed);
 });
 
-loadProjects();
-loadTasks();
-loadDiscover();
+loadPanels();
+loadFeed();

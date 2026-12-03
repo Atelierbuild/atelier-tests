@@ -96,7 +96,7 @@
 }
 .academy-nav {
   position: sticky;
-  top: 72px;
+  top: 92px;
   padding: 12px;
   border-radius: var(--r-xl);
   background: var(--surface);

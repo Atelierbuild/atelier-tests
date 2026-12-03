@@ -7,13 +7,16 @@ const NAV = [
   { key: 'home', label: 'Home', icon: 'home', href: '/' },
   { key: 'search', label: 'Search', icon: 'search', action: 'palette' },
   { key: 'gallery', label: 'Gallery', icon: 'grid', href: '/gallery.html' },
-  { key: 'discover', label: 'Project Discovery', icon: 'compass', href: '/discover.html' },
+  { key: 'discover', label: 'Explore', icon: 'compass', href: '/discover.html' },
   { key: 'projects', label: 'Projects', icon: 'folder', href: '/projects.html' },
-  { key: 'conversations', label: 'Conversations', icon: 'chat', href: '/conversations.html', badge: 'messages' },
+  { key: 'conversations', label: 'Messages', icon: 'chat', href: '/conversations.html', badge: 'messages' },
 ];
 const NAV2 = [
-  { key: 'spring', label: 'Spring', icon: 'cap', href: '/spring.html' },
+  { key: 'tasks', label: 'My tasks', icon: 'checkCircle', href: '/projects.html?view=upcoming' },
   { key: 'storm', label: 'Storm', icon: 'zap', href: '/storm.html' },
+  { key: 'spring', label: 'Spring Academy', icon: 'cap', href: '/spring.html' },
+  { key: 'mygallery', label: 'Your Gallery', icon: 'image', href: '/gallery.html?tab=mine' },
+  { key: 'newproject', label: 'New project', icon: 'plus', href: '/new-project.html' },
 ];
 
 export let currentUser = null;
@@ -43,17 +46,19 @@ export async function mountShell(opts = {}) {
     return new Promise(() => {});
   }
 
-  const stored = localStorage.getItem('atelier.rail');
-  const rail = stored === null ? !!opts.rail : stored === '1';
+  const rail = localStorage.getItem('atelier.rail') === '1';
   app.classList.toggle('rail', rail);
 
   renderSidebar(active);
-  renderTopbar({ crumbs, search, actions });
+  renderTopbar({ crumbs, search, actions, offer: !!opts.offer });
   if (currentUser) refreshCounts();
 
   const content = $('#content');
   const topbar = $('#topbar');
-  const onScroll = () => topbar.classList.toggle('scrolled', window.scrollY > 4);
+  // The main panel scrolls on its own (desktop); on phones the window scrolls.
+  const scroller = $('.main');
+  const onScroll = () => topbar.classList.toggle('scrolled', (scroller.scrollTop || window.scrollY) > 4);
+  scroller.addEventListener('scroll', onScroll, { passive: true });
   window.addEventListener('scroll', onScroll, { passive: true });
   onScroll();
 
@@ -81,21 +86,26 @@ function renderSidebar(active) {
   sb.innerHTML = `
     <div class="sb-top">
       <a class="brand" href="/" aria-label="Atelier home">${LOGO_SVG}<span>Atelier</span></a>
-      <button class="icon-btn" id="rail-toggle" aria-label="Collapse sidebar" data-tip="Toggle sidebar">${icon('sidebar', 'icon-sm')}</button>
+      <button class="icon-btn" id="rail-toggle" aria-label="Collapse sidebar" data-tip="Toggle sidebar">${icon('sidebar')}</button>
     </div>
-    ${currentUser ? `<button class="btn btn-pink sb-create" id="create-btn" aria-haspopup="menu"><span class="plus">${icon('plus', 'icon-sm')}</span><span>Create</span></button>` : `<a class="btn btn-pink sb-create" href="/login.html?mode=signup"><span class="plus">${icon('plus', 'icon-sm')}</span><span>Join Atelier</span></a>`}
+    ${
+      currentUser
+        ? `<button class="sb-link sb-create" id="create-btn" aria-haspopup="menu" data-tip="Create"><span class="create-tile">${icon('plus')}</span><span>Create</span></button>`
+        : `<a class="sb-link sb-create" href="/login.html?mode=signup" data-tip="Join Atelier"><span class="create-tile">${icon('plus')}</span><span>Join Atelier</span></a>`
+    }
     <nav class="sb-nav">${NAV.map((n) => navLink(n, active)).join('')}</nav>
     <div class="sb-sep"></div>
-    <nav class="sb-nav">${NAV2.map((n) => navLink(n, active)).join('')}</nav>
+    <nav class="sb-nav sb-nav-2">${NAV2.map((n) => navLink(n, active)).join('')}</nav>
     <div class="sb-bottom">
+      <a class="icon-btn" href="/help.html" aria-label="Help" data-tip="Help">${icon('help')}</a>
+      <a class="icon-btn" href="/spring.html" aria-label="Spring Academy" data-tip="Spring Academy">${icon('cap')}</a>
       ${
         currentUser
-          ? `<button class="icon-btn tip-always" id="notif-btn" aria-label="Notifications" data-tip="Notifications">${icon('bell', 'icon-sm')}<span class="badge" data-badge="notifs" hidden></span></button>
-             <a class="icon-btn" href="/settings.html" aria-label="Settings" data-tip="Settings">${icon('settings', 'icon-sm')}</a>`
+          ? `<button class="icon-btn" id="notif-btn" aria-label="Notifications" data-tip="Notifications">${icon('bell')}<span class="badge" data-badge="notifs" hidden></span></button>
+             <a class="icon-btn" href="/settings.html" aria-label="Settings" data-tip="Settings">${icon('settings')}</a>`
           : ''
       }
-      <a class="icon-btn" href="/help.html" aria-label="Help and shortcuts" data-tip="Help">${icon('help', 'icon-sm')}</a>
-      <button class="icon-btn" id="more-btn" aria-label="More" data-tip="More">${icon('more', 'icon-sm')}</button>
+      <button class="icon-btn" id="more-btn" aria-label="More" data-tip="More">${icon('more')}</button>
     </div>`;
 
   $('#rail-toggle').addEventListener('click', () => {
@@ -122,23 +132,37 @@ function renderSidebar(active) {
   );
 }
 
-function renderTopbar({ crumbs, search, actions }) {
+function renderTopbar({ crumbs, search, actions, offer }) {
   const tb = $('#topbar');
   if (!tb) return;
+  const offerHidden = localStorage.getItem('atelier.offer.dismissed') === '1';
   tb.innerHTML = `
     <button class="icon-btn mobile-menu-btn" id="mobile-menu" aria-label="Open menu">${icon('menu')}</button>
     <div class="crumbs">${crumbs}</div>
+    ${
+      offer && !offerHidden
+        ? `<div class="offer-bar" id="offer-bar"><span class="offer-tag">ANNUAL OFFER</span><strong>Pay for 11 months, get 12</strong><span class="muted offer-more">Every plan includes approvals and public previews</span>
+            <a class="btn btn-dark btn-sm" href="/pricing.html">See annual plans</a><button class="icon-btn" id="offer-close" aria-label="Dismiss offer">${icon('x', 'icon-sm')}</button></div>`
+        : ''
+    }
     ${search ? `<button class="topbar-search" id="topbar-search">${icon('search', 'icon-sm')}<span>Search, navigate, or create anything</span><span class="kbd">⌘K</span></button>` : ''}
     <div class="topbar-right">
       ${actions}
       <a class="pricing-link" href="/pricing.html">Pricing</a>
       ${
         currentUser
-          ? `<a class="icon-btn" href="/conversations.html" aria-label="Conversations">${icon('chat', 'icon-sm')}<span class="badge" data-badge="messages" hidden></span></a>
-             <button class="avatar-btn" id="avatar-btn" aria-label="Account menu">${avatar(currentUser, 'sm')}</button>`
-          : `<a class="btn btn-light btn-sm" href="/login.html">Sign in</a><a class="btn btn-dark btn-sm" href="/login.html?mode=signup">Join Atelier</a>`
+          ? `<button class="btn btn-soft" id="invite-btn">${icon('user', 'icon-sm')} Invite</button>
+             <a class="icon-btn boxed" href="/settings.html" aria-label="Settings">${icon('settings')}</a>
+             <a class="icon-btn boxed outlined" href="/conversations.html" aria-label="Messages">${icon('chat')}<span class="badge" data-badge="messages" hidden></span></a>
+             <button class="avatar-btn" id="avatar-btn" aria-label="Account menu">${avatar(currentUser)}</button>`
+          : `<a class="btn btn-soft" href="/login.html">Sign in</a><a class="btn btn-dark" href="/login.html?mode=signup">Join Atelier</a>`
       }
     </div>`;
+  $('#offer-close')?.addEventListener('click', () => {
+    localStorage.setItem('atelier.offer.dismissed', '1');
+    $('#offer-bar').remove();
+  });
+  $('#invite-btn')?.addEventListener('click', openInvite);
   $('#mobile-menu').addEventListener('click', () => $('#app').classList.add('nav-open'));
   document.addEventListener('mousedown', (e) => {
     const app = $('#app');
@@ -162,6 +186,32 @@ function renderTopbar({ crumbs, search, actions }) {
         { align: 'right' }
       )
     );
+}
+
+async function openInvite() {
+  try {
+    const { projects } = await api.get('/projects');
+    if (!projects.length) {
+      location.href = '/new-project.html';
+      return;
+    }
+    openModal({
+      title: 'Invite to a project',
+      subtitle: 'Add a collaborator by their email or @handle.',
+      confirm: 'Send invite',
+      body: `<label class="field"><span class="label">Project</span><select class="select" name="project">${projects.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label>
+        <label class="field"><span class="label">Email or @handle</span><input class="input" name="who" placeholder="helena@atelier.app" required></label>
+        <label class="field"><span class="label">Role <span class="faint">(optional)</span></span><input class="input" name="role" placeholder="e.g. Editor"></label>`,
+      onConfirm: async (_el, form) => {
+        if (!form.who.value.trim()) return false;
+        await api.post(`/projects/${form.project.value}/members`, { email: form.who.value.trim(), role: form.role.value.trim() });
+        const { toast } = await import('./ui.js');
+        toast('Invite sent. They now have access.');
+      },
+    });
+  } catch (e) {
+    handleError(e);
+  }
 }
 
 async function signOut() {

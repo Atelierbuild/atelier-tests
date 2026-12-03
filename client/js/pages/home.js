@@ -2,6 +2,7 @@ import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { mountShell, openPalette } from '../layout.js';
 import { $, $$, esc, emptyState, watchRails, handleError, timeAgo } from '../ui.js';
+import { posterSvg } from '../poster-art.js';
 
 const user = await mountShell({ active: 'home', offer: true });
 
@@ -69,7 +70,8 @@ content.innerHTML = `
     </div>
     <a class="explore" href="/discover.html">Explore all ${icon('chevronRight', 'icon-sm')}</a>
   </div>
-  <div class="rail-wrap"><div class="rail feed" id="feed"><div class="skeleton" style="aspect-ratio:16/9;border-radius:24px"></div><div class="skeleton" style="aspect-ratio:16/9;border-radius:24px"></div></div></div>
+  <div class="feed-wrap"><div class="rail feed" id="feed"><div class="skeleton" style="aspect-ratio:16/9;border-radius:20px"></div><div class="skeleton" style="aspect-ratio:16/9;border-radius:20px"></div></div></div>
+  <div class="feed-controls"><span class="grow"></span><div class="dots" id="feed-dots"></div><span class="grow arrows"><button class="arrow" id="feed-prev" aria-label="Previous">${icon('chevronLeft')}</button><button class="arrow" id="feed-next" aria-label="Next">${icon('chevronRight')}</button></span></div>
 `;
 
 $('#home-search').addEventListener('click', () => openPalette());
@@ -131,16 +133,19 @@ const FEATURE_BLURB = {
   Technology: 'Building in the open',
 };
 
+const LABEL = { Film: 'Film & TV', 'Visual Art': 'Visual Art', Technology: 'Technology' };
+
 async function loadFeed(kind = 'all') {
   const feed = $('#feed');
   try {
     if (kind === 'spring') {
       const { fields } = await api.get('/spring/fields');
       feed.innerHTML = fields
-        .slice(0, 6)
+        .slice(0, 8)
         .map(
-          (f) => `<article class="feature g-${esc(f.gradient)}"><span class="tag">${icon('cap', 'icon-sm')} Academy</span>
-            <div><h3>Learn ${esc(f.name)}</h3><p>Short lessons, then practise on real projects.</p><a class="btn" href="/spring-field.html?f=${esc(f.slug)}">Start learning</a></div></article>`
+          (f, i) => `<article class="feature">${posterSvg(i * 31 + 5, f.gradient, i % 3 === 0 ? 'Film' : i % 3 === 1 ? 'Visual Art' : 'Technology')}
+            <span class="tag">${icon('cap', 'icon-sm')} Academy</span>
+            <div><h3>Learn ${esc(f.name)}</h3><a class="btn" href="/spring-field.html?f=${esc(f.slug)}">Start learning</a></div></article>`
         )
         .join('');
     } else {
@@ -148,19 +153,41 @@ async function loadFeed(kind = 'all') {
       feed.innerHTML = projects.length
         ? projects
             .map(
-              (p) => `<article class="feature ${p.cover_url ? 'cover' : 'g-' + esc(p.gradient)}" ${p.cover_url ? `style="background-image:url('${esc(p.cover_url)}')"` : ''}>
-                <span class="tag">${icon('sparkles', 'icon-sm')} ${kind === 'all' ? 'What’s new' : esc(p.category)}</span>
-                <div><h3>${esc(p.name)}</h3><p>${esc(p.logline || FEATURE_BLURB[p.category] || p.team_name)}</p>
+              (p) => `<article class="feature">${p.cover_url ? `<img class="poster" src="${esc(p.cover_url)}" alt="">` : posterSvg(p.id * 13, p.gradient, p.category)}
+                <span class="tag">${icon('sparkles', 'icon-sm')} ${kind === 'all' ? 'What’s new' : esc(LABEL[p.category] || p.category)}</span>
+                <div><h3>${esc(p.name)}</h3><p>${esc(p.logline || p.team_name)}</p>
                 <a class="btn" href="/public.html?id=${p.id}">${p.roles && p.roles.length ? `See ${p.roles.length} open role${p.roles.length === 1 ? '' : 's'}` : 'Open preview'}</a></div></article>`
             )
             .join('')
         : `<div style="width:100%">${emptyState('compass', 'Nothing here yet', 'No public projects in this category.')}</div>`;
     }
     feed.scrollLeft = 0;
-    watchRails(content);
+    setupCarousel();
   } catch (e) {
     handleError(e);
   }
+}
+
+function setupCarousel() {
+  const feed = $('#feed');
+  const cards = [...feed.querySelectorAll('.feature')];
+  const dots = $('#feed-dots');
+  dots.innerHTML = cards.map((_, i) => `<button class="dot${i ? '' : ' on'}" data-i="${i}" aria-label="Go to card ${i + 1}"></button>`).join('');
+  const step = () => (cards[1] ? cards[1].offsetLeft - cards[0].offsetLeft : feed.clientWidth);
+  const update = () => {
+    const i = Math.round(feed.scrollLeft / step());
+    dots.querySelectorAll('.dot').forEach((d, n) => d.classList.toggle('on', n === Math.min(i, cards.length - 1)));
+    $('#feed-prev').disabled = feed.scrollLeft < 4;
+    $('#feed-next').disabled = feed.scrollLeft + feed.clientWidth > feed.scrollWidth - 4;
+  };
+  feed.onscroll = update;
+  dots.onclick = (e) => {
+    const d = e.target.closest('.dot');
+    if (d) feed.scrollTo({ left: +d.dataset.i * step(), behavior: 'smooth' });
+  };
+  $('#feed-prev').onclick = () => feed.scrollBy({ left: -step(), behavior: 'smooth' });
+  $('#feed-next').onclick = () => feed.scrollBy({ left: step(), behavior: 'smooth' });
+  update();
 }
 
 $('#feed-tabs').addEventListener('click', (e) => {

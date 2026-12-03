@@ -302,18 +302,37 @@ async function openNotifications(anchor) {
 }
 
 // ---------- Command palette ----------
+// Quick actions: pastel icon tile, label, optional global shortcut (⌘⇧ + key).
 const COMMANDS = [
-  { label: 'Go to Home', icon: 'home', href: '/' },
-  { label: 'Go to Projects', icon: 'folder', href: '/projects.html' },
-  { label: 'Upcoming tasks', icon: 'clock', href: '/projects.html?view=upcoming' },
-  { label: 'Create a project', icon: 'plus', href: '/new-project.html' },
-  { label: 'Storm an idea', icon: 'zap', href: '/storm.html' },
-  { label: 'Discover projects', icon: 'compass', href: '/discover.html' },
-  { label: 'Open Gallery', icon: 'grid', href: '/gallery.html' },
-  { label: 'Conversations', icon: 'chat', href: '/conversations.html' },
-  { label: 'Learn with Spring', icon: 'cap', href: '/spring.html' },
-  { label: 'Settings', icon: 'settings', href: '/settings.html' },
+  { label: 'Search projects', icon: 'search', href: '/projects.html', tile: '#f0f0f1', ink: '#3f3f46' },
+  { label: 'Create a project', icon: 'folder', href: '/new-project.html', tile: '#e9edfd', ink: '#4f63d8', key: 'P' },
+  { label: 'Add a task', icon: 'checkCircle', action: 'task', tile: '#e5f4ee', ink: '#1f8a62', key: 'L' },
+  { label: 'Storm an idea', icon: 'zap', href: '/storm.html', tile: '#efeafe', ink: '#7c5cdb' },
+  { label: 'My tasks', icon: 'clock', href: '/projects.html?view=upcoming', tile: '#fff3e2', ink: '#b26a12', key: 'U' },
+  { label: 'New message', icon: 'chat', href: '/conversations.html?new=1', tile: '#e4f3f4', ink: '#227f86' },
+  { label: 'Explore open roles', icon: 'compass', href: '/discover.html', tile: '#e8f5e9', ink: '#3f8f4f' },
+  { label: 'Gallery', icon: 'image', href: '/gallery.html', tile: '#fbeaea', ink: '#c2554f' },
+  { label: 'Spring Academy', icon: 'cap', href: '/spring.html', tile: '#f5efe8', ink: '#9a6b3f' },
+  { label: 'Settings', icon: 'settings', href: '/settings.html', tile: '#f0f0f1', ink: '#3f3f46' },
 ];
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+const kbdFor = (key) => (isMac ? `⌘ ⇧ ${key}` : `Ctrl ⇧ ${key}`);
+
+function runCommand(c, newTab = false) {
+  if (c.action === 'task') return pickProjectForTask();
+  if (newTab) window.open(c.href, '_blank', 'noopener');
+  else location.href = c.href;
+}
+
+// Global shortcuts for quick actions (⌘⇧ + key)
+document.addEventListener('keydown', (e) => {
+  if (!(e.metaKey || e.ctrlKey) || !e.shiftKey || !currentUser) return;
+  const c = COMMANDS.find((x) => x.key && x.key === e.key.toUpperCase());
+  if (c) {
+    e.preventDefault();
+    runCommand(c);
+  }
+});
 
 export function openPalette(initial = '') {
   if (!currentUser) {
@@ -324,19 +343,25 @@ export function openPalette(initial = '') {
   const back = document.createElement('div');
   back.className = 'modal-backdrop palette-backdrop';
   back.innerHTML = `<div class="modal palette" role="dialog" aria-label="Search">
-    <div class="palette-input">${icon('search')}<input type="text" placeholder="Search projects, tasks, people or commands…" aria-label="Search" value="${esc(typeof initial === 'string' ? initial : '')}"><span class="kbd">Esc</span></div>
-    <div class="palette-results" role="listbox"></div></div>`;
+    <div class="palette-input">${icon('search')}<input type="text" placeholder="Ask Atelier or search projects" aria-label="Search" value="${esc(typeof initial === 'string' ? initial : '')}">
+      <button class="pal-icon" id="pal-mic" type="button" aria-label="Search by voice">${icon('mic')}</button><span class="pal-k">⌘ K</span></div>
+    <div class="palette-results" role="listbox"></div>
+    <div class="palette-foot"><span><b>↑ ↓</b> Navigate</span><span><b>↵</b> Select</span><span><b>ESC</b> Close</span><span><b>⇧ ↵</b> Open in new tab</span></div></div>`;
   document.body.appendChild(back);
   const input = back.querySelector('input');
   const results = back.querySelector('.palette-results');
+  import('./ui.js').then(({ attachMic }) => attachMic(back.querySelector('#pal-mic'), input));
   let items = [];
   let sel = 0;
   let timer;
 
   const close = () => {
-    back.remove();
+    back.classList.add('closing');
     document.removeEventListener('keydown', onKey, true);
+    setTimeout(() => back.remove(), 140);
   };
+  const tile = (it) =>
+    it.lead ? `<span class="pal-tile plain">${it.lead}</span>` : `<span class="pal-tile" style="--t:${it.tile || '#f0f0f1'};--ti:${it.ink || '#3f3f46'}">${icon(it.icon || 'arrowRight')}</span>`;
   const render = (groups) => {
     items = [];
     results.innerHTML =
@@ -349,31 +374,33 @@ export function openPalette(initial = '') {
               .map((it) => {
                 items.push(it);
                 const i = items.length - 1;
-                return `<button class="palette-item${i === sel ? ' selected' : ''}" data-i="${i}" role="option">${it.lead || icon(it.icon || 'arrowRight', 'icon-sm')}<span class="truncate">${esc(it.label)}</span>${it.meta ? `<span class="meta">${esc(it.meta)}</span>` : ''}</button>`;
+                return `<button class="palette-item${i === sel ? ' selected' : ''}" data-i="${i}" role="option">${tile(it)}<span class="truncate">${esc(it.label)}</span>
+                  ${it.meta ? `<span class="meta">${esc(it.meta)}</span>` : ''}${it.key ? `<span class="pal-kbd">${kbdFor(it.key)}</span>` : ''}<span class="enter">${icon('undo', 'icon-sm')}</span></button>`;
               })
               .join('')
         )
-        .join('') || '<p class="muted small" style="padding:18px 10px">No matches. Try another word.</p>';
+        .join('') || '<p class="pal-empty">No matches. Try another word.</p>';
   };
-  const go = (it) => {
-    if (it) location.href = it.href;
+  const go = (it, newTab = false) => {
+    if (!it) return;
+    if (it.action || !it.isResult) return runCommand(it, newTab);
+    newTab ? window.open(it.href, '_blank', 'noopener') : (location.href = it.href);
   };
   const search = async () => {
     const q = input.value.trim();
     const cmds = COMMANDS.filter((c) => c.label.toLowerCase().includes(q.toLowerCase()));
     if (!q) {
       sel = 0;
-      render([{ title: 'Quick actions', items: cmds }]);
-      return;
+      return render([{ title: 'Quick actions', items: cmds }]);
     }
     try {
       const r = await api.get('/search?q=' + encodeURIComponent(q));
       sel = 0;
       render([
-        { title: 'Projects', items: r.projects.map((p) => ({ label: p.name, lead: `<span class="dot" style="--c:${esc(p.color)}"></span>`, href: `/project.html?id=${p.id}` })) },
-        { title: 'Tasks', items: r.tasks.map((t) => ({ label: t.title, meta: t.project, icon: 'layers', href: `/dossier.html?task=${t.id}` })) },
-        { title: 'People', items: r.people.map((u) => ({ label: u.name, meta: '@' + u.handle, lead: avatar(u, 'xs'), href: `/profile.html?u=${u.handle}` })) },
-        { title: 'Commands', items: cmds },
+        { title: 'Projects', items: r.projects.map((p) => ({ isResult: true, label: p.name, tile: '#f4f4f5', ink: p.color, icon: 'folder', href: `/project.html?id=${p.id}` })) },
+        { title: 'Tasks', items: r.tasks.map((t) => ({ isResult: true, label: t.title, meta: t.project, icon: 'layers', tile: '#f4f4f5', ink: '#52525b', href: `/dossier.html?task=${t.id}` })) },
+        { title: 'People', items: r.people.map((u) => ({ isResult: true, label: u.name, meta: '@' + u.handle, lead: avatar(u, 'sm'), href: `/profile.html?u=${u.handle}` })) },
+        { title: 'Quick actions', items: cmds },
       ]);
     } catch (e) {
       handleError(e);
@@ -391,7 +418,7 @@ export function openPalette(initial = '') {
       results.querySelector('.selected')?.scrollIntoView({ block: 'nearest' });
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      go(items[sel]);
+      go(items[sel], e.shiftKey);
     }
   };
   input.addEventListener('input', () => {
@@ -400,11 +427,16 @@ export function openPalette(initial = '') {
   });
   results.addEventListener('click', (e) => {
     const b = e.target.closest('.palette-item');
-    if (b) go(items[+b.dataset.i]);
+    if (b) go(items[+b.dataset.i], e.shiftKey || e.metaKey);
   });
-  back.addEventListener('mousedown', (e) => {
-    if (e.target === back) close();
+  results.addEventListener('mousemove', (e) => {
+    const b = e.target.closest('.palette-item');
+    if (b && +b.dataset.i !== sel) {
+      sel = +b.dataset.i;
+      results.querySelectorAll('.palette-item').forEach((x) => x.classList.toggle('selected', x === b));
+    }
   });
+  back.addEventListener('mousedown', (e) => e.target === back && close());
   document.addEventListener('keydown', onKey, true);
   input.focus();
   search();

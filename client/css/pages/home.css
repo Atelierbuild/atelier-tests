@@ -488,3 +488,257 @@
     max-width: 100%;
   }
 }
+
+/* ---------- Compact sizing ---------- */
+.page.home {
+  max-width: 1100px;
+  padding: 0 36px 64px;
+}
+.hero {
+  padding-top: 30px;
+}
+.hero h1 {
+  font-size: clamp(24px, 2.4vw, 30px);
+  letter-spacing: -0.035em;
+}
+.home-search {
+  width: min(720px, 100%);
+  height: 50px;
+  margin-top: 24px;
+  padding: 0 18px;
+  border-radius: 14px;
+  font-size: 15px;
+  gap: 12px;
+}
+.home-search .icon {
+  width: 19px;
+  height: 19px;
+}
+.home-search .kbd {
+  font-size: 12px;
+}
+.tools {
+  max-width: 900px;
+  margin-top: 40px;
+  gap: 4px;
+}
+.tool {
+  gap: 10px;
+  font-size: 14px;
+  padding: 6px 2px 8px;
+}
+.tool .tile {
+  width: 50px;
+  height: 50px;
+  border-radius: 12px;
+}
+.tool .tile .icon {
+  width: 22px;
+  height: 22px;
+}
+.tool .new {
+  font-size: 10px;
+  padding: 1px 6px;
+  margin-left: 4px;
+}
+.strip {
+  margin-top: 40px;
+  padding: 8px 12px 8px 20px;
+  gap: 18px;
+  border-radius: 14px;
+}
+.strip > strong {
+  font-size: 14px;
+}
+.strip a {
+  font-size: 13.5px;
+  gap: 8px;
+  padding-left: 18px;
+}
+.strip a .bubble {
+  width: 30px;
+  height: 30px;
+}
+.strip a .bubble .icon {
+  width: 15px;
+  height: 15px;
+}
+.strip a .icon.go {
+  width: 14px;
+  height: 14px;
+}
+.duo {
+  margin-top: 40px;
+  gap: 16px;
+}
+.box {
+  padding: 18px 20px 20px;
+  border-radius: 20px;
+}
+.box-head {
+  margin-bottom: 16px;
+}
+.box-head a.title {
+  font-size: 15px;
+}
+.add-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+.box .rail {
+  grid-auto-columns: 158px;
+  gap: 12px;
+}
+.proj-sq,
+.sq-new {
+  border-radius: 14px;
+}
+.proj-sq strong {
+  font-size: 15px;
+}
+.proj-sq .count {
+  font-size: 11px;
+}
+.proj-sq .lock {
+  width: 24px;
+  height: 24px;
+}
+.dossier-card .preview {
+  border-radius: 14px;
+}
+.dossier-card .meta {
+  font-size: 13px;
+}
+.dossier-card .meta span:last-child {
+  font-size: 11px;
+}
+.mywork {
+  margin-top: 36px;
+}
+.mywork a {
+  font-size: 15px;
+}
+.feed-head {
+  margin-top: 44px;
+  margin-bottom: 18px;
+}
+.feed-tabs button {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+.feed-head .explore {
+  font-size: 14px;
+}
+
+/* ---------- Feature carousel ---------- */
+.feed-wrap {
+  margin: 0 -2px;
+}
+.feed {
+  grid-auto-columns: calc(50% - 10px);
+  gap: 20px;
+  padding: 2px 2px 4px;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.feed::-webkit-scrollbar {
+  display: none;
+}
+.feature {
+  aspect-ratio: 16 / 9;
+  padding: 16px 18px 18px;
+  border-radius: 20px;
+  background: #18181b;
+}
+.feature .poster {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: -2;
+  transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.feature:hover .poster {
+  transform: scale(1.04);
+}
+.feature::after {
+  z-index: -1;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 25%, rgba(0, 0, 0, 0.5) 100%);
+}
+.feature .tag {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.16);
+}
+.feature h3 {
+  font-size: clamp(22px, 2.3vw, 30px);
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.25);
+}
+.feature p {
+  font-size: 13px;
+  margin-top: 6px;
+}
+.feature .btn {
+  margin-top: 14px;
+  height: 36px;
+  padding: 0 15px;
+  border-radius: 10px;
+  font-size: 13.5px;
+}
+.feed-controls {
+  display: flex;
+  align-items: center;
+  margin-top: 16px;
+}
+.feed-controls .arrows {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.dots {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.dots .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 4px;
+  background: #d4d4d8;
+  transition: width 0.3s ease, background 0.3s;
+}
+.dots .dot.on {
+  width: 24px;
+  background: var(--ink);
+}
+.arrow {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #fff;
+  border: 1px solid #ececee;
+  color: var(--text);
+  transition: background 0.15s, opacity 0.15s;
+}
+.arrow:hover {
+  background: #f4f4f5;
+}
+.arrow[disabled] {
+  opacity: 0.35;
+  pointer-events: none;
+}
+@media (max-width: 700px) {
+  .feed {
+    grid-auto-columns: 88%;
+  }
+}

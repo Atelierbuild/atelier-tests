@@ -69,16 +69,30 @@ async function postJSON(url, body, headers) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...headers },
-      body: JSON.stringify(body),
-      signal: ctrl.signal,
-    });
+    let res;
+    try {
+      res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...headers },
+        body: JSON.stringify(body),
+        signal: ctrl.signal,
+      });
+    } catch (e) {
+      const err = new Error(e.name === 'AbortError' ? 'The AI took too long to answer' : `Couldn't reach the AI service (${e.message})`);
+      err.status = e.name === 'AbortError' ? 504 : 503;
+      throw err;
+    }
     const text = await res.text();
     if (!res.ok) {
-      const err = new Error(`HTTP ${res.status}: ${text.slice(0, 300)}`);
+      const err = new Error(`HTTP ${res.status}: ${text.slice(0, 400)}`);
       err.status = res.status;
+      err.body = text;
+      // How long the service asks us to wait (Retry-After header or Gemini's RetryInfo).
+      const hdr = Number(res.headers.get('retry-after'));
+      const m = text.match(/"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/) || text.match(/retry in (\d+(?:\.\d+)?)\s*s/i);
+      err.retryAfter = hdr > 0 ? hdr : m ? Math.ceil(Number(m[1])) : 0;
+      // Per-day quotas won't clear by waiting a minute.
+      err.daily = /per ?day|PerDay|daily/i.test(text);
       throw err;
     }
     return JSON.parse(text);
@@ -95,12 +109,18 @@ async function callGemini(p, model, { system, prompt, images }) {
     {
       systemInstruction: { parts: [{ text: system }] },
       contents: [{ role: 'user', parts }],
-      generationConfig: { temperature: 0.4, responseMimeType: 'application/json', maxOutputTokens: 16384 },
+      generationConfig: { temperature: 0.4, responseMimeType: 'application/json', maxOutputTokens: 32768 },
     },
     { 'x-goog-api-key': p.key }
   );
-  const out = (json.candidates?.[0]?.content?.parts || []).map((x) => x.text || '').join('');
-  if (!out) throw new Error('Empty response from Gemini');
+  const cand = json.candidates?.[0];
+  const out = (cand?.content?.parts || []).filter((x) => !x.thought).map((x) => x.text || '').join('');
+  if (!out) {
+    const why = cand?.finishReason || json.promptFeedback?.blockReason || 'no text';
+    const err = new Error(`Gemini returned no text (${why})`);
+    err.status = why === 'SAFETY' || why === 'PROHIBITED_CONTENT' ? 400 : 502;
+    throw err;
+  }
   return out;
 }
 
@@ -122,28 +142,86 @@ async function callOpenAI(p, model, { system, prompt, images }) {
   else body.jsonMode = true;
   const json = await postJSON(`${p.base}${p.path ?? '/chat/completions'}`, body, p.key ? { Authorization: `Bearer ${p.key}` } : {});
   const out = json.choices?.[0]?.message?.content || '';
-  if (!out) throw new Error('Empty response');
+  if (!out) {
+    const err = new Error('Empty response');
+    err.status = 502;
+    throw err;
+  }
   return out;
 }
 
 // Pull the first JSON object out of a model reply (handles ```json fences and chatter).
+// If the reply was cut off mid-way, close it off at the last complete item so the
+// steps that did arrive aren't thrown away.
 function parseJSON(text) {
   const s = String(text || '').replace(/```(?:json)?/gi, '');
   const start = s.indexOf('{');
+  if (start < 0) throw new Error('No JSON in reply');
   const end = s.lastIndexOf('}');
-  if (start < 0 || end <= start) throw new Error('No JSON in reply');
-  return JSON.parse(s.slice(start, end + 1));
+  if (end > start) {
+    try {
+      return JSON.parse(s.slice(start, end + 1));
+    } catch {
+      /* try to repair below */
+    }
+  }
+  const repaired = repairJSON(s.slice(start));
+  if (repaired) return repaired;
+  throw new SyntaxError('Unreadable JSON in reply');
+}
+function repairJSON(src) {
+  // Walk the text tracking strings and brackets; remember every point where an
+  // object or array element just finished, then try closing from the latest one.
+  const stack = [];
+  const cuts = [];
+  let inStr = false;
+  let esc = false;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (c === '\\') esc = true;
+      else if (c === '"') inStr = false;
+      continue;
+    }
+    if (c === '"') inStr = true;
+    else if (c === '{' || c === '[') stack.push(c);
+    else if (c === '}' || c === ']') {
+      stack.pop();
+      cuts.push({ at: i + 1, open: [...stack] });
+    }
+  }
+  for (let k = cuts.length - 1; k >= 0 && k >= cuts.length - 60; k--) {
+    const { at, open } = cuts[k];
+    const tail = open.reverse().map((o) => (o === '{' ? '}' : ']')).join('');
+    try {
+      return JSON.parse(src.slice(0, at) + tail);
+    } catch {
+      /* keep trying earlier cut points */
+    }
+  }
+  return null;
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Remember which model worked so follow-up calls skip ones that 404'd.
 const goodModel = {};
 
+function friendly(e, p) {
+  if (e.status === 429 && e.daily) return `${p.label}'s free daily limit is used up. It resets within 24 hours, or add another free key (e.g. Groq) in .env.`;
+  if (e.status === 429) return `${p.label} is rate-limiting free requests right now.`;
+  if (e.status === 401 || e.status === 403) return `${p.label} rejected the API key. Check the key in .env.`;
+  if (e.status === 400 && /API key/i.test(e.message)) return `${p.label} rejected the API key. Check the key in .env.`;
+  return e.message;
+}
+
 // Ask the first working provider for JSON. Returns { data, provider } or throws.
 // opts.only pins the provider (Storm's per-part calls stay on the one that planned).
+// opts.onWait(seconds, why) is called before each wait so callers can show progress.
 async function generateJSON(req, opts = {}) {
   const errors = [];
   const list = providers().filter((p) => !opts.only || p.id === opts.only);
+  let lastFriendly = '';
   for (const p of list) {
     const images = p.vision ? req.images : [];
     const models = goodModel[p.id] ? [goodModel[p.id], ...p.models.filter((m) => m !== goodModel[p.id])] : p.models;
@@ -156,14 +234,19 @@ async function generateJSON(req, opts = {}) {
           goodModel[p.id] = model;
           return { data, provider: { id: p.id, label: p.label, model, vision: p.vision && images.length > 0 } };
         } catch (e) {
-          // Free tiers rate-limit bursts: wait and try again a couple of times.
-          const busy = e.status === 429 || e.status === 503 || e.status === 500;
+          const rateLimited = e.status === 429 && !e.daily;
+          const busy = e.status === 503 || e.status === 500 || e.status === 502 || e.status === 504;
           const badJson = e instanceof SyntaxError || /No JSON/.test(e.message);
-          if ((busy || badJson) && attempt < 3) {
+          const maxTries = rateLimited ? 5 : 3;
+          if ((rateLimited || busy || badJson) && attempt < maxTries) {
             attempt++;
-            await sleep(busy ? 5000 * attempt : 300);
+            // Wait as long as the service asks (capped), or back off.
+            const secs = rateLimited ? Math.min(70, e.retryAfter ? e.retryAfter + 1 : 8 * attempt) : busy ? 4 * attempt : 0.5;
+            if (secs >= 2 && opts.onWait) opts.onWait(secs, rateLimited ? 'rate' : 'busy', p.label);
+            await sleep(secs * 1000);
             continue;
           }
+          lastFriendly = friendly(e, p);
           errors.push(`${p.id}/${model}: ${e.message}`);
           break;
         }
@@ -173,7 +256,7 @@ async function generateJSON(req, opts = {}) {
       if (!/HTTP 404|not found|does not exist|unsupported/i.test(last)) break;
     }
   }
-  const err = new Error('No AI provider answered');
+  const err = new Error(lastFriendly || 'No AI provider answered');
   err.details = errors;
   throw err;
 }

@@ -385,3 +385,64 @@
   flex: none;
   margin-top: 2px;
 }
+
+/* Progress while Storm works */
+.progress {
+  max-width: 520px;
+  margin: 18px auto 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: center;
+}
+.progress[hidden] {
+  display: none;
+}
+.progress p {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.progress .bar {
+  position: relative;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.progress .bar i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 6%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #7c3aed, #ec4899);
+  transition: width 0.4s ease;
+}
+.progress .bar.indeterminate i {
+  width: 30%;
+  animation: storm-indet 1.4s ease-in-out infinite;
+}
+@keyframes storm-indet {
+  from {
+    left: -30%;
+  }
+  to {
+    left: 100%;
+  }
+}
+.wf-warn {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  background: rgba(245, 158, 11, 0.12);
+  font-size: 13px;
+  color: var(--text-2);
+}
+.wf-warn .icon {
+  flex: none;
+  margin-top: 2px;
+  color: #f59e0b;
+}

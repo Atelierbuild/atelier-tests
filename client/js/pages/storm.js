@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { mountShell } from '../layout.js';
 import { $, $$, esc, timeAgo, toast, handleError, attachMic, openModal } from '../ui.js';
+import { runStorm } from '../storm-client.js';
 
 await mountShell({ active: 'storm', crumbs: '<span class="current">Storm</span>' });
 
@@ -58,6 +59,7 @@ $('#content').innerHTML = `
       </div>
     </form>
     <div class="examples" id="examples">${EXAMPLES.map(([g, t], i) => `<button type="button" class="example" data-ex="${i}">${icon('zap', 'icon-sm')} ${esc(g)} <span class="faint">· ${esc(t)}</span></button>`).join('')}</div>
+    <div class="progress" id="progress" hidden><div class="bar"><i></i></div><p></p></div>
     <p class="engine" id="engine"></p>
     <section id="result"></section>
     <section class="history" id="history"></section>
@@ -153,6 +155,7 @@ function renderResult(r) {
         <div class="row gap-8"><button class="btn btn-light btn-sm" id="wf-copy">${icon('copy', 'icon-sm')} Copy</button><button class="btn btn-dark btn-sm" id="wf-place">${icon('layers', 'icon-sm')} Add to a task’s canvas</button></div>
       </div>
       ${wf.summary ? `<p class="wf-summary">${esc(wf.summary)}</p>` : ''}
+      ${r.ai_error ? `<p class="wf-warn">${icon('info', 'icon-sm')} AI unavailable: ${esc(r.ai_error)} This is a general outline instead.</p>` : wf.warning ? `<p class="wf-warn">${icon('info', 'icon-sm')} ${esc(wf.warning)}</p>` : ''}
       ${wf.reference_notes ? `<p class="wf-ref">${icon('image', 'icon-sm')} ${esc(wf.reference_notes)}</p>` : ''}
       <div class="row between mt-16"><span class="small muted">${wf.depth === 'deep' ? 'Deep guide' : wf.depth === 'quick' ? 'Quick steps' : ''}</span><button type="button" class="link-btn small" id="wf-toggle-all">Collapse all</button></div>
       <ol class="wf-parts">${wf.items
@@ -257,13 +260,19 @@ form.addEventListener('submit', async (e) => {
   const label = btn.querySelector('span');
   btn.disabled = true;
   btn.classList.add('loading');
-  const msgs = LOADING[depth];
-  let k = refs.length ? 0 : 1;
-  label.textContent = msgs[k];
-  const ticker = setInterval(() => (label.textContent = msgs[(k = Math.min(msgs.length - 1, k + 1))]), depth === 'deep' ? 7000 : 2600);
+  const prog = $('#progress');
+  const setProg = (p) => {
+    prog.hidden = false;
+    prog.querySelector('p').textContent = p.message || '';
+    const pct = p.total ? Math.round(((p.done || 0) / p.total) * 100) : null;
+    prog.querySelector('.bar').classList.toggle('indeterminate', pct == null);
+    prog.querySelector('i').style.width = pct == null ? '' : Math.max(6, pct) + '%';
+  };
+  label.textContent = depth === 'deep' ? 'Building deep guide…' : 'Building…';
+  setProg({ message: refs.length ? 'Reading your references…' : 'Starting…' });
   $('#result').innerHTML = `<div class="wf wf-loading"><div class="skeleton" style="height:22px;width:50%"></div><div class="skeleton mt-16" style="height:80px"></div><div class="skeleton mt-16" style="height:80px"></div></div>`;
   try {
-    const r = await api.post('/storm/workflow', { goal, tools: form.tools.value, depth, references: refs.map((x) => ({ kind: 'image', ...x })) });
+    const r = await runStorm({ goal, tools: form.tools.value, depth, references: refs.map((x) => ({ kind: 'image', ...x })) }, setProg);
     renderResult(r);
     sessions.unshift({ id: r.id, goal, tools: r.tools, workflow: r.workflow, provider: r.provider, created_at: new Date().toISOString() });
     renderHistory();
@@ -271,7 +280,7 @@ form.addEventListener('submit', async (e) => {
     $('#result').innerHTML = '';
     handleError(err);
   } finally {
-    clearInterval(ticker);
+    prog.hidden = true;
     btn.disabled = false;
     btn.classList.remove('loading');
     label.textContent = 'Build workflow';

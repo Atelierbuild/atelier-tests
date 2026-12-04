@@ -8,6 +8,7 @@ import {
 import { openAssignMenu } from '../tasks-shared.js';
 import { initCanvas } from '../canvas.js';
 import { dossierPreviewSvg, toPreview } from '../dossier-preview.js';
+import { runStorm } from '../storm-client.js';
 
 const taskId = Number(params().task);
 const root = $('#root');
@@ -678,6 +679,7 @@ async function showStorm() {
            </div></div>
          <div class="field"><span class="label">References</span><div id="storm-refs"></div></div>
          <button class="btn btn-dark btn-block storm-go" id="storm-go">${icon('sparkles', 'icon-sm')} <span>Build workflow</span></button>
+         <div class="storm-progress" id="storm-progress" hidden><div class="storm-bar"><i></i></div><p></p></div>
        </form>
        <div id="storm-result"></div>
        <div id="storm-history"></div>
@@ -741,35 +743,45 @@ async function showStorm() {
     btn.disabled = true;
     btn.classList.add('loading');
     const depth = form.depth.value === 'quick' ? 'quick' : 'deep';
-    const msgs = STORM_STEPS[depth];
-    let k = refsUsed.length ? 0 : 1;
-    label.textContent = msgs[k];
-    const ticker = setInterval(() => {
-      k = Math.min(msgs.length - 1, k + 1);
-      label.textContent = msgs[k];
-    }, depth === 'deep' ? 7000 : 2600);
+    const prog = stage.querySelector('#storm-progress');
+    const setProg = (p) => {
+      if (!prog) return;
+      prog.hidden = false;
+      prog.querySelector('p').textContent = p.message || '';
+      const pct = p.total ? Math.round(((p.done || 0) / p.total) * 100) : null;
+      const bar = prog.querySelector('.storm-bar');
+      bar.classList.toggle('indeterminate', pct == null);
+      bar.querySelector('i').style.width = pct == null ? '' : Math.max(6, pct) + '%';
+    };
+    label.textContent = depth === 'deep' ? 'Building deep guide…' : 'Building…';
+    setProg({ message: refsUsed.length ? 'Reading your references…' : 'Starting…' });
     try {
-      const r = await api.post('/storm/workflow', {
-        goal,
-        tools: form.tools.value,
-        task_id: taskId,
-        depth,
-        references: refsUsed.map(nodeToRef).filter(Boolean),
-      });
+      const r = await runStorm(
+        {
+          goal,
+          tools: form.tools.value,
+          task_id: taskId,
+          depth,
+          references: refsUsed.map(nodeToRef).filter(Boolean),
+        },
+        setProg
+      );
       canvas.insertWorkflow(r.workflow, refsUsed.map((n) => n.id));
       stormLast = r;
       const steps = r.workflow.items.reduce((s, it) => s + it.steps.length, 0);
       toast(`Added ${r.workflow.items.length} parts and ${steps} steps to the canvas`);
+      if (r.ai_error) toast(`AI unavailable: ${r.ai_error} Showing a general outline instead.`, 'error');
+      else if (r.workflow.warning) toast(r.workflow.warning, 'error');
       renderStormResult(r);
       stormHistory = null;
       renderStormHistory();
     } catch (err) {
       handleError(err);
     } finally {
-      clearInterval(ticker);
       btn.disabled = false;
       btn.classList.remove('loading');
       label.textContent = 'Build workflow';
+      if (prog) prog.hidden = true;
     }
   });
 }
@@ -781,6 +793,7 @@ function renderStormResult(r) {
   box.innerHTML = `<div class="storm-result">
       <div class="row between"><strong>${esc(wf.title)}</strong>${r.provider && r.provider.id === 'offline' ? '<span class="tag">Offline outline</span>' : ''}</div>
       ${wf.summary ? `<p class="small muted mt-8">${esc(wf.summary)}</p>` : ''}
+      ${r.ai_error ? `<p class="storm-warn">${icon('info', 'icon-sm')} ${esc(r.ai_error)}</p>` : wf.warning ? `<p class="storm-warn">${icon('info', 'icon-sm')} ${esc(wf.warning)}</p>` : ''}
       <ol class="storm-parts">${wf.items.map((it) => `<li><span>${esc(it.name)}</span><span class="tiny muted">${it.steps.length} steps${it.time ? ' · ' + esc(it.time) : ''}</span></li>`).join('')}</ol>
       ${r.used_images ? `<p class="tiny muted">${icon('image', 'icon-sm')} Used ${r.used_images} reference image${r.used_images > 1 ? 's' : ''}</p>` : ''}
       <div class="row gap-8 mt-8"><button type="button" class="btn btn-light btn-sm" id="storm-again">${icon('refresh', 'icon-sm')} Try again</button></div>

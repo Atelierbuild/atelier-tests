@@ -409,10 +409,18 @@ function renderTeam() {
         <form class="row gap-8" id="invite-form"><input class="input" name="who" placeholder="Invite by email or @handle" aria-label="Invite by email or handle"><input class="input" name="role" placeholder="Role (optional)" style="max-width:180px" aria-label="Role"><button class="btn btn-dark">Invite</button></form>
         <div class="mt-16">${pr.members
           .map(
-            (m) => `<div class="member-row">${avatar(m)}<div class="grow"><a class="h3" href="/profile.html?u=${esc(m.handle)}">${esc(m.name)}</a><div class="tiny muted">${esc(m.role)}</div></div>
+            (m) => `<div class="member-row">${avatar(m)}<div class="grow"><a class="h3" href="/profile.html?u=${esc(m.handle)}">${esc(m.name)}</a>${isOwner() || m.id === currentUser.id ? `<input class="role-input" data-role-of="${m.id}" value="${esc(m.role || '')}" placeholder="Add a role, e.g. UI Designer" maxlength="60" aria-label="${esc(m.name)}’s role">` : `<div class="tiny muted">${esc(m.role)}</div>`}</div>
               ${m.id === pr.owner_id ? '<span class="tag">Lead</span>' : isOwner() || m.id === currentUser.id ? `<button class="btn btn-ghost btn-sm" data-remove="${m.id}">${m.id === currentUser.id ? 'Leave' : 'Remove'}</button>` : ''}</div>`
           )
           .join('')}</div>
+      </section>
+      <section class="panel">
+        <div class="section-head"><h2 class="h3">Gallery &amp; credits</h2><span class="tiny muted">${isOwner() ? 'Only you, the lead, can change these' : 'Set by the project lead'}</span></div>
+        <label class="toggle-row"><span class="grow"><strong class="small">Mark project as finished</strong><span class="tiny muted">Moves it to the Gallery wall with a Finished badge and a credits list.</span></span>
+          <input type="checkbox" class="switch" id="set-finished" ${pr.finished ? 'checked' : ''} ${isOwner() ? '' : 'disabled'}></label>
+        <label class="toggle-row"><span class="grow"><strong class="small">Show the tasks and who did them</strong><span class="tiny muted">Visitors see every finished task and its assignees on the public page. Briefs and dossiers stay private.</span></span>
+          <input type="checkbox" class="switch" id="set-showcase" ${pr.showcase_tasks ? 'checked' : ''} ${isOwner() ? '' : 'disabled'}></label>
+        ${pr.is_public ? '' : '<p class="tiny muted mt-8">The project is private, so none of this is visible until you turn on the public preview.</p>'}
       </section>
       <section class="panel">
         <div class="section-head"><h2 class="h3">Open roles</h2><span class="tiny muted">Shown on your public preview</span></div>
@@ -472,6 +480,36 @@ function renderTeam() {
         await load();
         render();
       } catch (err) {
+        handleError(err);
+      }
+    })
+  );
+  $$('[data-role-of]').forEach((inp) => {
+    const save = async () => {
+      const m = pr.members.find((x) => x.id === +inp.dataset.roleOf);
+      if (!m || inp.value.trim() === (m.role || '')) return;
+      try {
+        await api.patch(`/projects/${projectId}/members/${m.id}`, { role: inp.value.trim() });
+        m.role = inp.value.trim();
+        toast('Role updated');
+      } catch (err) {
+        handleError(err);
+      }
+    };
+    inp.addEventListener('change', save);
+    inp.addEventListener('keydown', (e) => e.key === 'Enter' && (e.preventDefault(), inp.blur()));
+  });
+  [
+    ['#set-finished', 'finished', 'Marked as finished', 'Back in progress'],
+    ['#set-showcase', 'showcase_tasks', 'Tasks are now on the public page', 'Tasks hidden from the public page'],
+  ].forEach(([sel, key, on, off]) =>
+    $(sel).addEventListener('change', async (e) => {
+      try {
+        await api.patch(`/projects/${projectId}`, { [key]: e.target.checked });
+        data.project[key] = e.target.checked ? 1 : 0;
+        toast(e.target.checked ? on : off);
+      } catch (err) {
+        e.target.checked = !e.target.checked;
         handleError(err);
       }
     })

@@ -1,82 +1,237 @@
+// Creator profile, laid out like an X profile: banner, overlapping avatar, bio line,
+// counts, then tabs for Works, Projects and Contributions.
 import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { mountShell, currentUser } from '../layout.js';
-import { $, esc, params, avatar, emptyState, toast, handleError } from '../ui.js';
-import { galleryProjectCard } from '../gallery-cards.js';
+import { $, $$, esc, params, avatar, emptyState, toast, handleError, openModal } from '../ui.js';
+import { galleryProjectCard, workCard } from '../gallery-cards.js';
+import { openWorkEditor, openWorkMenu } from '../works-ui.js';
 
 await mountShell({ active: 'gallery', publicPage: true, rail: true });
 const handle = params().u || (currentUser && currentUser.handle);
 const wantPublic = params().view === 'public';
 if (!handle) location.replace('/login.html');
 
-try {
-  const d = await api.get(`/users/${encodeURIComponent(handle)}${wantPublic ? '?view=public' : ''}`);
+const GRADS = ['aurora', 'plum', 'sunset', 'teal', 'indigo', 'rose', 'ember', 'forest'];
+const fmt = (n) => (n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + 'k' : String(n || 0));
+const joined = (s) => {
+  const d = new Date(String(s || '').replace(' ', 'T') + (String(s).includes('Z') ? '' : 'Z'));
+  return isNaN(d) ? '' : d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+};
+const host = (url) => {
+  try {
+    return new URL(url).host.replace(/^www\./, '');
+  } catch {
+    return url;
+  }
+};
+
+let d;
+let tab = ['works', 'projects', 'contributions'].includes(params().tab) ? params().tab : 'works';
+
+async function load() {
+  d = await api.get(`/users/${encodeURIComponent(handle)}${wantPublic ? '?view=public' : ''}`);
+  render();
+}
+
+function render() {
   const owner = d.is_me && !d.preview;
   const selfUrl = `/profile.html?u=${encodeURIComponent(d.user.handle)}`;
   const u = d.user;
-  document.title = `${u.name} · Atelier`;
-  $('#topbar .crumbs').innerHTML = `<a href="/gallery.html?tab=creators">Community</a>${icon('chevronRight')}<span class="current">${esc(u.handle)}</span>`;
-  const visitorActions = `<button class="btn btn-dark btn-sm" id="follow" ${d.preview ? 'disabled title="Visitors use this to add you to their network"' : ''}>${icon(d.following ? 'check' : 'userPlus', 'icon-sm')} ${d.following ? 'In your network' : 'Add'}</button>
-    <a class="btn btn-light btn-sm" ${d.preview ? 'aria-disabled="true" style="pointer-events:none;opacity:.6"' : `href="/conversations.html?to=${esc(u.handle)}"`}>${icon('chat', 'icon-sm')} Message</a>`;
+  document.title = `${u.name} (@${u.handle}) · Atelier`;
+  $('#topbar .crumbs').innerHTML = `<a href="/gallery.html?tab=creators">Creators</a>${icon('chevronRight')}<span class="current">@${esc(u.handle)}</span>`;
+  const grad = GRADS[u.id % GRADS.length];
+  const counts = { works: d.works.length, projects: d.projects.length, contributions: d.contributions.length };
+  if (!counts[tab] && tab !== 'works') tab = 'works';
+
+  const actions = owner
+    ? `<button class="btn btn-light" id="edit-profile">Edit profile</button>
+       <a class="btn btn-light btn-icon-only" href="${selfUrl}&view=public" title="View as public" aria-label="View as public">${icon('eye', 'icon-sm')}</a>`
+    : currentUser
+    ? `<a class="btn btn-light btn-icon-only" ${d.preview ? 'aria-disabled="true"' : `href="/conversations.html?to=${esc(u.handle)}"`} title="Message" aria-label="Message">${icon('chat', 'icon-sm')}</a>
+       <button class="btn ${d.following ? 'btn-light' : 'btn-dark'}" id="follow" ${d.preview ? 'disabled' : ''}>${d.following ? 'Following' : 'Follow'}</button>`
+    : `<a class="btn btn-dark" href="/login.html?mode=signup">Follow</a>`;
+
   $('#content').innerHTML = `
     ${
       d.preview
-        ? `<div class="preview-banner">${icon('eye')}<div class="grow"><strong>Public view</strong><span>This is exactly what visitors see. ${d.private_count ? `${d.private_count} private project${d.private_count === 1 ? ' is' : 's are'} hidden.` : ''}</span></div>
-            <button class="btn btn-light btn-sm" id="copy-link">${icon('link', 'icon-sm')} Copy public link</button><a class="btn btn-dark btn-sm" href="${selfUrl}">Exit public view</a></div>`
+        ? `<div class="preview-banner">${icon('eye')}<div class="grow"><strong>Public view</strong><span>This is exactly what visitors see.${d.private_count ? ` ${d.private_count} private item${d.private_count === 1 ? ' is' : 's are'} hidden.` : ''}</span></div>
+            <button class="btn btn-light btn-sm" id="copy-link">${icon('link', 'icon-sm')} Copy link</button><a class="btn btn-dark btn-sm" href="${selfUrl}">Exit public view</a></div>`
         : ''
     }
-    <section class="prof-hero">
-      <div class="prof-id">
-        ${avatar(u, 'xl')}
-        <div>
-          <h1>${esc(u.name)}</h1>
-          <p>${esc(u.bio || u.title || 'Creator on Atelier')}</p>
-          <div class="prof-stats"><span><strong>${d.projects.length}</strong> ${owner ? 'projects' : 'public projects'}</span><span><strong id="followers">${d.followers}</strong> in network</span>${u.role_field ? `<span>${esc(u.role_field)}</span>` : ''}</div>
-          <div class="prof-actions">
-            ${
-              owner
-                ? `<a class="btn btn-dark btn-sm" href="/new-project.html">${icon('plus', 'icon-sm')} Add projects</a><a class="btn btn-light btn-sm" href="/settings.html">${icon('edit', 'icon-sm')} Edit profile</a><a class="btn btn-light btn-sm" href="${selfUrl}&view=public">${icon('eye', 'icon-sm')} View as public</a>`
-                : currentUser
-                ? visitorActions
-                : `<a class="btn btn-dark btn-sm" href="/login.html?mode=signup">${icon('userPlus', 'icon-sm')} Join to connect</a>`
-            }
-          </div>
-        </div>
+    <article class="xprof">
+      <div class="xp-banner ${u.banner_url ? 'has-img' : 'g-' + grad}" ${u.banner_url ? `style="background-image:url('${esc(u.banner_url)}')"` : ''}></div>
+      <div class="xp-head">
+        <div class="xp-avatar">${avatar(u, 'xl')}</div>
+        <div class="xp-actions">${actions}</div>
       </div>
-      <div class="prof-art prism" aria-hidden="true"></div>
-    </section>
-    <div class="gallery-head">
-      <h2 class="underline-title">${owner ? 'Your Gallery' : 'Gallery'}</h2>
-      ${
-        d.is_me
-          ? `<div class="tabs view-toggle" role="tablist" aria-label="Gallery view">
-              <a class="tab${owner ? ' active' : ''}" href="${selfUrl}" role="tab">${icon('user', 'icon-sm')} Your view</a>
-              <a class="tab${d.preview ? ' active' : ''}" href="${selfUrl}&view=public" role="tab">${icon('globe', 'icon-sm')} Public view</a></div>`
-          : ''
-      }
-    </div>
-    ${
-      d.projects.length
-        ? `<div class="gal-grid">${d.projects.map(galleryProjectCard).join('')}</div>`
-        : emptyState('image', 'No public projects yet', d.is_me ? 'Visitors can’t see anything yet. Turn on the public preview in a project’s Team & settings tab.' : 'Check back soon.')
-    }`;
+      <div class="xp-id">
+        <h1>${esc(u.name)}</h1>
+        <p class="xp-handle">@${esc(u.handle)}${u.title ? ` · ${esc(u.title)}` : ''}</p>
+        ${u.bio ? `<p class="xp-bio">${esc(u.bio)}</p>` : owner ? `<p class="xp-bio faint">Add a short bio so people know what you make.</p>` : ''}
+        <p class="xp-facts">
+          ${u.role_field ? `<span>${icon('brand', 'icon-sm')} ${esc(u.role_field)}</span>` : ''}
+          ${u.location ? `<span>${icon('compass', 'icon-sm')} ${esc(u.location)}</span>` : ''}
+          ${u.website ? `<a href="${esc(u.website)}" target="_blank" rel="noopener nofollow">${icon('link', 'icon-sm')} ${esc(host(u.website))}</a>` : ''}
+          ${u.created_at ? `<span>${icon('calendar', 'icon-sm')} Joined ${joined(u.created_at)}</span>` : ''}
+        </p>
+        <p class="xp-counts">
+          <span><strong>${fmt(d.following_count)}</strong> Following</span>
+          <span><strong id="followers">${fmt(d.followers)}</strong> Followers</span>
+          <span><strong>${fmt(d.views)}</strong> Views</span>
+        </p>
+      </div>
+      <nav class="xp-tabs" role="tablist" aria-label="Profile sections">
+        ${[
+          ['works', 'Works'],
+          ['projects', 'Projects'],
+          ['contributions', 'Contributions'],
+        ]
+          .map(([k, l]) => `<button class="xp-tab${tab === k ? ' active' : ''}" role="tab" aria-selected="${tab === k}" data-ptab="${k}">${l}<span class="xp-count">${counts[k]}</span></button>`)
+          .join('')}
+      </nav>
+    </article>
+    <section class="xp-body" id="xp-body"></section>`;
+
+  renderTab(owner);
+
+  $$('[data-ptab]').forEach((b) =>
+    b.addEventListener('click', () => {
+      tab = b.dataset.ptab;
+      const url = new URL(location.href);
+      url.searchParams.set('tab', tab);
+      history.replaceState(null, '', url);
+      $$('[data-ptab]').forEach((x) => {
+        x.classList.toggle('active', x === b);
+        x.setAttribute('aria-selected', x === b);
+      });
+      renderTab(owner);
+    })
+  );
   $('#copy-link')?.addEventListener('click', async () => {
     await navigator.clipboard.writeText(location.origin + selfUrl).catch(() => {});
-    toast('Public profile link copied');
+    toast('Profile link copied');
   });
+  $('#edit-profile')?.addEventListener('click', editProfile);
   const f = $('#follow');
-  f && !d.preview &&
+  f &&
+    !d.preview &&
     f.addEventListener('click', async () => {
       try {
         const { following } = await api.post(`/users/${u.handle}/follow`);
-        f.innerHTML = `${icon(following ? 'check' : 'userPlus', 'icon-sm')} ${following ? 'In your network' : 'Add'}`;
-        const el = $('#followers');
-        el.textContent = +el.textContent + (following ? 1 : -1);
-        toast(following ? `${u.name.split(' ')[0]} added to your network` : 'Removed from your network');
+        d.following = following;
+        d.followers += following ? 1 : -1;
+        f.textContent = following ? 'Following' : 'Follow';
+        f.className = `btn ${following ? 'btn-light' : 'btn-dark'}`;
+        $('#followers').textContent = fmt(d.followers);
+        toast(following ? `You’re following ${u.name.split(' ')[0]}` : `Unfollowed ${u.name.split(' ')[0]}`);
       } catch (e) {
         handleError(e);
       }
     });
+}
+
+function renderTab(owner) {
+  const body = $('#xp-body');
+  const h = d.user.handle;
+  if (tab === 'works') {
+    const add = owner ? `<button class="add-tile" id="add-work">${icon('plus')}<strong>Add work</strong><span>A painting, a drawing, a film, a project from outside Atelier…</span></button>` : '';
+    body.innerHTML = d.works.length || owner
+      ? `<div class="work-wall">${add}${d.works.map((w) => workCard(w, { owner: owner && !w.credit_role, showRole: true })).join('')}</div>`
+      : emptyState('image', 'No works yet', 'Finished pieces will show here.');
+    $('#add-work')?.addEventListener('click', () => openWorkEditor(null, () => load()));
+    body.querySelectorAll('[data-work-menu]').forEach((b) =>
+      b.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openWorkMenu(b, b.dataset.workMenu, () => load());
+      })
+    );
+  } else if (tab === 'projects') {
+    body.innerHTML = d.projects.length
+      ? `<div class="gal-grid">${d.projects.map((p) => galleryProjectCard(p, owner ? {} : { by: h })).join('')}</div>`
+      : emptyState('folder', 'No projects yet', owner ? 'Projects you lead will show here.' : '');
+  } else {
+    body.innerHTML = d.contributions.length
+      ? `<p class="small muted mb-16">Projects ${owner ? 'you' : esc(d.user.name.split(' ')[0])} worked on, with ${owner ? 'your' : 'their'} role and the tasks ${owner ? 'you' : 'they'} completed.</p>
+         <div class="gal-grid">${d.contributions.map((p) => galleryProjectCard(p, { by: h })).join('')}</div>`
+      : emptyState('users', 'No contributions yet', owner ? 'Projects you join as a collaborator show here, with your role.' : '');
+  }
+}
+
+function editProfile() {
+  const u = d.user;
+  let banner = u.banner_url || '';
+  let av = u.avatar_url || '';
+  openModal({
+    title: 'Edit profile',
+    wide: true,
+    confirm: 'Save',
+    body: `
+      <div class="ep-media">
+        <label class="ep-banner ${banner ? 'has-img' : 'g-' + GRADS[u.id % GRADS.length]}" id="ep-banner" ${banner ? `style="background-image:url('${esc(banner)}')"` : ''}>
+          <span class="ep-cam">${icon('camera')}</span><input type="file" accept="image/*" class="sr-only" id="ep-banner-in" aria-label="Upload banner"></label>
+        <label class="ep-avatar" id="ep-avatar">${avatar({ ...u, avatar_url: av }, 'xl')}<span class="ep-cam">${icon('camera')}</span>
+          <input type="file" accept="image/*" class="sr-only" id="ep-avatar-in" aria-label="Upload photo"></label>
+        ${banner ? `<button type="button" class="btn btn-ghost btn-sm ep-rm" id="ep-rm-banner">Remove banner</button>` : ''}
+      </div>
+      <label class="field"><span class="label">Name</span><input class="input" name="name" maxlength="80" value="${esc(u.name)}" required></label>
+      <label class="field"><span class="label">Title</span><input class="input" name="title" maxlength="80" value="${esc(u.title || '')}" placeholder="e.g. Illustrator & animator"></label>
+      <label class="field"><span class="label">Bio</span><textarea class="textarea" name="bio" rows="3" maxlength="280">${esc(u.bio || '')}</textarea></label>
+      <div class="row gap-12">
+        <label class="field grow"><span class="label">Location</span><input class="input" name="location" maxlength="60" value="${esc(u.location || '')}" placeholder="e.g. Lagos, Nigeria"></label>
+        <label class="field grow"><span class="label">Website</span><input class="input" name="website" maxlength="200" value="${esc(u.website || '')}" placeholder="yoursite.com"></label>
+      </div>`,
+    onOpen: (el) => {
+      const up = async (input, done) => {
+        const f = input.files[0];
+        if (!f) return;
+        try {
+          done((await api.upload(f)).url);
+        } catch (e) {
+          handleError(e);
+        }
+      };
+      el.querySelector('#ep-banner-in').addEventListener('change', (e) =>
+        up(e.target, (url) => {
+          banner = url;
+          const b = el.querySelector('#ep-banner');
+          b.className = 'ep-banner has-img';
+          b.style.backgroundImage = `url('${url}')`;
+        })
+      );
+      el.querySelector('#ep-avatar-in').addEventListener('change', (e) =>
+        up(e.target, (url) => {
+          av = url;
+          el.querySelector('#ep-avatar .avatar').outerHTML = avatar({ ...u, avatar_url: url }, 'xl');
+        })
+      );
+      el.querySelector('#ep-rm-banner')?.addEventListener('click', (e) => {
+        banner = '';
+        const b = el.querySelector('#ep-banner');
+        b.className = 'ep-banner g-' + GRADS[u.id % GRADS.length];
+        b.style.backgroundImage = '';
+        e.target.remove();
+      });
+    },
+    onConfirm: async (_el, f) => {
+      await api.patch('/auth/me', {
+        name: f.name.value,
+        title: f.title.value,
+        bio: f.bio.value,
+        location: f.location.value,
+        website: f.website.value,
+        banner_url: banner,
+        avatar_url: av,
+      });
+      toast('Profile saved');
+      await load();
+    },
+  });
+}
+
+try {
+  await load();
 } catch (e) {
   $('#content').innerHTML = emptyState('user', 'Creator not found', e.message);
 }

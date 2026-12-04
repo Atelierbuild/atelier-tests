@@ -13,6 +13,7 @@ const {
   projectStats,
   userBrief,
   notify,
+  countView,
 } = require('../helpers');
 
 const router = express.Router();
@@ -152,10 +153,16 @@ router.get(
     const p = getProjectOr404(req.params.id);
     const uid = req.user && req.user.id;
     if (!p.is_public && !isMember(p.id, uid)) throw httpError(403, 'This project is private.');
+    const member = isMember(p.id, uid);
+    countView('projects', p.id, req, member);
     const phases = db.prepare('SELECT * FROM phases WHERE project_id = ? ORDER BY position, id').all(p.id);
+    // Visitors only see tasks when the lead has opened the showcase, and then only
+    // finished ones (no briefs). Dossiers always stay private.
     const tasks = db
       .prepare('SELECT * FROM tasks WHERE project_id = ? ORDER BY position, id')
       .all(p.id)
+      .filter((t) => member || (p.showcase_tasks && t.status === 'done'))
+      .map((t) => (member ? t : { ...t, description: '' }))
       .map(serializeTask)
       // Canvas thumbnails only for people on the project; visitors see the cover.
       .map((t) => (isMember(p.id, uid) ? withDossierPreview(t) : t));
@@ -179,6 +186,12 @@ router.patch(
     const updates = {};
     for (const f of text) if (req.body[f] !== undefined) updates[f] = clean(req.body[f], 2000);
     if (req.body.is_public !== undefined) updates.is_public = req.body.is_public ? 1 : 0;
+    // Only the project lead decides when it's finished and whether visitors see the tasks.
+    for (const f of ['finished', 'showcase_tasks']) {
+      if (req.body[f] === undefined) continue;
+      if (p.owner_id !== req.user.id) throw httpError(403, 'Only the project lead can change this.');
+      updates[f] = req.body[f] ? 1 : 0;
+    }
     if (req.body.duration_days !== undefined) updates.duration_days = parseInt(req.body.duration_days, 10) || 0;
     if (req.body.notes !== undefined) updates.notes = JSON.stringify(req.body.notes);
     if (req.body.methodology !== undefined) updates.methodology = JSON.stringify(req.body.methodology);
@@ -267,6 +280,44 @@ router.post(
     }
     if (u.id !== req.user.id) notify(u.id, `${req.user.name} added you to ${p.name}`, `/project.html?id=${p.id}`);
     res.status(201).json({ members: members(p.id) });
+  })
+);
+
+// Set a member's role title (e.g. "UI Designer"): the lead for anyone, members for themselves.
+router.patch(
+  '/projects/:id/members/:userId',
+  requireAuth,
+  route((req, res) => {
+    const p = getProjectOr404(req.params.id);
+    assertMember(p.id, req.user);
+    const target = Number(req.params.userId);
+    if (p.owner_id !== req.user.id && target !== req.user.id) throw httpError(403, 'Only the project lead can change other people’s roles.');
+    const role = clean(req.body.role, 60);
+    if (!role) throw httpError(400, 'Add a role, e.g. UI Designer.');
+    db.prepare('UPDATE project_members SET role = ? WHERE project_id = ? AND user_id = ?').run(role, p.id, target);
+    res.json({ members: members(p.id) });
+  })
+);
+
+// Credits for a finished project: everyone on it, their role and the tasks they completed.
+router.get(
+  '/projects/:id/credits',
+  route((req, res) => {
+    const p = getProjectOr404(req.params.id);
+    const uid = req.user && req.user.id;
+    const member = isMember(p.id, uid);
+    if (!p.is_public && !member) throw httpError(403, 'This project is private.');
+    const people = members(p.id).map((m) => {
+      const done = db
+        .prepare(
+          `SELECT t.id, t.title, t.updated_at, t.gradient, t.cover_url, ph.name AS phase FROM tasks t
+           JOIN task_assignees a ON a.task_id = t.id LEFT JOIN phases ph ON ph.id = t.phase_id
+           WHERE t.project_id = ? AND a.user_id = ? AND t.status = 'done' ORDER BY ph.position, t.position`
+        )
+        .all(p.id, m.id);
+      return { ...m, is_lead: m.id === p.owner_id, tasks_done: done.length, tasks: member || p.showcase_tasks ? done : [] };
+    });
+    res.json({ showcase: !!p.showcase_tasks || member, people });
   })
 );
 

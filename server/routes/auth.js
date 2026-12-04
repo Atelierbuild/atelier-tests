@@ -79,9 +79,15 @@ router.patch(
   '/me',
   requireAuth,
   route((req, res) => {
-    const fields = ['name', 'title', 'bio', 'avatar_url', 'role_field'];
+    const fields = ['name', 'title', 'bio', 'avatar_url', 'role_field', 'banner_url', 'location'];
     const updates = {};
-    for (const f of fields) if (req.body[f] !== undefined) updates[f] = clean(req.body[f], 600);
+    for (const f of fields) if (req.body[f] !== undefined) updates[f] = clean(req.body[f], f === 'bio' ? 600 : 200);
+    if (req.body.website !== undefined) {
+      let w = clean(req.body.website, 200);
+      if (w && !/^https?:\/\//i.test(w)) w = 'https://' + w;
+      if (w && !/^https?:\/\/[^\s]+\.[^\s]+/i.test(w)) throw httpError(400, 'That website doesn’t look right.');
+      updates.website = w;
+    }
     if (updates.name === '') throw httpError(400, 'Name cannot be empty.');
     const keys = Object.keys(updates);
     if (keys.length) {

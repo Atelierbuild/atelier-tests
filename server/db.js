@@ -166,6 +166,34 @@ CREATE TABLE IF NOT EXISTS deliverables (
   created_at TEXT DEFAULT (datetime('now'))
 );
 
+-- Finished pieces shown in galleries: art, films, designs… made in or outside Atelier.
+CREATE TABLE IF NOT EXISTS works (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  kind TEXT DEFAULT 'Digital art',
+  description TEXT DEFAULT '',
+  cover_url TEXT DEFAULT '',
+  images TEXT DEFAULT '[]',
+  link TEXT DEFAULT '',
+  year TEXT DEFAULT '',
+  role TEXT DEFAULT '',
+  tools TEXT DEFAULT '',
+  gradient TEXT DEFAULT 'plum',
+  views INTEGER DEFAULT 0,
+  is_public INTEGER DEFAULT 1,
+  created_at TEXT DEFAULT (datetime('now'))
+);
+
+-- Collaborators on a work: an Atelier user, or just a name for people not on Atelier.
+CREATE TABLE IF NOT EXISTS work_credits (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  work_id INTEGER NOT NULL REFERENCES works(id) ON DELETE CASCADE,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT DEFAULT '',
+  role TEXT DEFAULT ''
+);
+
 CREATE TABLE IF NOT EXISTS conversations (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   title TEXT DEFAULT '',
@@ -260,5 +288,19 @@ CREATE TABLE IF NOT EXISTS storm_ideas (
   created_at TEXT DEFAULT (datetime('now'))
 );
 `);
+
+// ---- Additive migrations for databases created by earlier versions ----
+function addColumn(table, col, def) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all();
+  if (!cols.some((c) => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
+}
+addColumn('users', 'banner_url', "TEXT DEFAULT ''");
+addColumn('users', 'location', "TEXT DEFAULT ''");
+addColumn('users', 'website', "TEXT DEFAULT ''");
+addColumn('projects', 'views', 'INTEGER DEFAULT 0');
+// Finished projects get the complete showcase look; showcase_tasks lets visitors see
+// every completed task and who did it.
+addColumn('projects', 'finished', 'INTEGER DEFAULT 0');
+addColumn('projects', 'showcase_tasks', 'INTEGER DEFAULT 0');
 
 module.exports = db;

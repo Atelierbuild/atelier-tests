@@ -153,8 +153,36 @@ function seed() {
   }).lastInsertRowid;
   addMember.run(td, ids.oscar, 'Director');
   addMember.run(td, ids.carlo, 'Lighting');
-  addPhase.run(td, 'Concept Phase', 0);
-  db.prepare('INSERT INTO open_roles (project_id, title, share) VALUES (?, ?, ?)').run(td, '2D Animator', '6%');
+  // A finished project with its tasks and credits open to visitors.
+  addMember.run(td, ids.emmanuel, 'Storyboard Artist');
+  const tdConcept = addPhase.run(td, 'Concept Phase', 0).lastInsertRowid;
+  const tdAnim = addPhase.run(td, 'Animation Phase', 1).lastInsertRowid;
+  [
+    [tdConcept, 'Character designs', [ids.oscar]],
+    [tdConcept, 'Storyboard: the deal', [ids.emmanuel]],
+    [tdConcept, 'Storyboard: the bill comes due', [ids.emmanuel]],
+    [tdAnim, 'Key animation', [ids.oscar]],
+    [tdAnim, 'Lighting passes', [ids.carlo]],
+    [tdAnim, 'Colour script', [ids.carlo, ids.emmanuel]],
+  ].forEach(([ph, title, who], i) => {
+    const id = addTask.run(td, ph, title, '', 'done', 'approved', null, g[i % g.length], i, ids.oscar).lastInsertRowid;
+    who.forEach((u) => assign.run(id, u));
+  });
+  db.prepare('UPDATE projects SET finished = 1, showcase_tasks = 1, views = 214 WHERE id = ?').run(td);
+
+  // Finished pieces in people's galleries (made in and outside Atelier).
+  const addWork = db.prepare(
+    `INSERT INTO works (owner_id, title, kind, description, year, role, tools, gradient, views)
+     VALUES (@owner, @title, @kind, @description, @year, @role, @tools, @gradient, @views)`
+  );
+  const credit = db.prepare('INSERT INTO work_credits (work_id, user_id, name, role) VALUES (?, ?, ?, ?)');
+  const w1 = addWork.run({ owner: ids.emmanuel, title: 'Lagos After Rain', kind: 'Digital art', description: 'A night street study: wet tar, danfo lights and one open kiosk.', year: '2026', role: 'Illustrator', tools: 'Procreate', gradient: 'indigo', views: 341 }).lastInsertRowid;
+  addWork.run({ owner: ids.emmanuel, title: 'Ivy: title sequence boards', kind: 'Illustration', description: 'Twelve boards exploring the opening of Ivy.', year: '2026', role: 'Storyboard Artist', tools: 'Photoshop', gradient: 'forest', views: 128 });
+  const w3 = addWork.run({ owner: ids.oscar, title: 'Saints in Oil', kind: 'Painting', description: 'Oil on canvas, painted over three weekends.', year: '2025', role: 'Painter', tools: 'Oil on canvas', gradient: 'ember', views: 512 }).lastInsertRowid;
+  const w4 = addWork.run({ owner: ids.carlo, title: 'Half Light', kind: 'Photography', description: 'A photo series shot at the hour the street lamps come on.', year: '2026', role: 'Photographer', tools: 'Sony A7 III', gradient: 'sunset', views: 97 }).lastInsertRowid;
+  credit.run(w4, ids.emmanuel, '', 'Creative Director');
+  credit.run(w3, null, 'Ada Okafor', 'Framing');
+  credit.run(w1, null, 'Tobi Bello', 'Colour consult');
 
   const saints = addProject.run({
     owner: ids.emmanuel, name: 'Saints Boulevard', type: 'Feature film', category: 'Film',

@@ -142,7 +142,22 @@ function withDossierPreview(t) {
   return { ...t, preview: pg ? canvasPreview(pg.data) : null, dossier_updated_at: last || t.updated_at };
 }
 
+// Count a view at most once per viewer per item every 30 minutes, and never for the
+// owner or team (they open their own pages all day).
+const recentViews = new Map();
+function countView(table, id, req, skip = false) {
+  if (skip) return;
+  const who = (req.user && req.user.id) || req.ip || 'anon';
+  const key = `${table}:${id}:${who}`;
+  const now = Date.now();
+  if (now - (recentViews.get(key) || 0) < 30 * 60 * 1000) return;
+  recentViews.set(key, now);
+  if (recentViews.size > 5000) for (const [k, t] of recentViews) if (now - t > 30 * 60 * 1000) recentViews.delete(k);
+  db.prepare(`UPDATE ${table === 'works' ? 'works' : 'projects'} SET views = views + 1 WHERE id = ?`).run(id);
+}
+
 module.exports = {
+  countView,
   withDossierPreview,
   httpError,
   route,

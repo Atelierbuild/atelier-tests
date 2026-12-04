@@ -23,6 +23,10 @@ function publicUser(u) {
     avatar_url: u.avatar_url,
     avatar_color: u.avatar_color,
     role_field: u.role_field,
+    banner_url: u.banner_url || '',
+    location: u.location || '',
+    website: u.website || '',
+    created_at: u.created_at,
   };
 }
 

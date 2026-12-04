@@ -68,6 +68,7 @@ app.use('/api', require('./routes/tasks'));
 app.use('/api', require('./routes/social'));
 app.use('/api', require('./routes/spring'));
 app.use('/api', require('./routes/storm'));
+app.use('/api', require('./routes/works').router);
 
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found.' }));
 

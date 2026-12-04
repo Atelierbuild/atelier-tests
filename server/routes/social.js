@@ -2,6 +2,7 @@ const express = require('express');
 const db = require('../db');
 const { requireAuth, publicUser } = require('../auth');
 const { route, httpError, clean, userBrief, projectStats, isMember } = require('../helpers');
+const { workOut } = require('./works');
 
 const router = express.Router();
 
@@ -20,6 +21,8 @@ function galleryCard(p, uid) {
     team_name: p.team_name,
     gradient: p.gradient,
     cover_url: p.cover_url,
+    views: p.views || 0,
+    finished: !!p.finished,
     color: p.color,
     logline: p.logline,
     is_public: !!p.is_public,
@@ -30,6 +33,15 @@ function galleryCard(p, uid) {
 }
 
 // ---- Users & profiles ----
+// Done tasks a person has on a project (for their contribution card).
+const doneTasks = (projectId, userId) =>
+  db
+    .prepare(
+      `SELECT COUNT(*) c FROM tasks t JOIN task_assignees a ON a.task_id = t.id
+       WHERE t.project_id = ? AND a.user_id = ? AND t.status = 'done'`
+    )
+    .get(projectId, userId).c;
+
 router.get(
   '/users/:handle',
   route((req, res) => {
@@ -40,13 +52,26 @@ router.get(
     // ?view=public lets owners preview exactly what visitors see.
     const preview = isMe && req.query.view === 'public';
     const ownerView = isMe && !preview;
-    const projects = db
+    const pub = ownerView ? '' : 'AND p.is_public = 1';
+    const led = db.prepare(`SELECT p.* FROM projects p WHERE p.owner_id = ? ${pub} ORDER BY p.finished DESC, p.created_at DESC`).all(u.id);
+    const contrib = db
       .prepare(
-        `SELECT DISTINCT p.* FROM projects p LEFT JOIN project_members m ON m.project_id = p.id
-         WHERE (p.owner_id = ? OR m.user_id = ?) ${ownerView ? '' : 'AND p.is_public = 1'}
-         ORDER BY p.created_at DESC`
+        `SELECT p.*, m.role AS my_role FROM projects p JOIN project_members m ON m.project_id = p.id
+         WHERE m.user_id = ? AND p.owner_id != ? ${pub} ORDER BY p.finished DESC, p.created_at DESC`
       )
       .all(u.id, u.id);
+    const wpub = ownerView ? '' : 'AND w.is_public = 1';
+    const ownWorks = db.prepare(`SELECT w.* FROM works w WHERE w.owner_id = ? ${wpub} ORDER BY w.id DESC`).all(u.id);
+    const creditWorks = db
+      .prepare(
+        `SELECT w.*, c.role AS credit_role FROM works w JOIN work_credits c ON c.work_id = w.id
+         WHERE c.user_id = ? AND w.owner_id != ? ${wpub} ORDER BY w.id DESC`
+      )
+      .all(u.id, u.id);
+    const viewer = preview ? null : uid;
+    const views =
+      db.prepare('SELECT COALESCE(SUM(views),0) v FROM projects WHERE owner_id = ? AND is_public = 1').get(u.id).v +
+      db.prepare('SELECT COALESCE(SUM(views),0) v FROM works WHERE owner_id = ? AND is_public = 1').get(u.id).v;
     res.json({
       user: { ...publicUser(u), email: ownerView ? u.email : undefined },
       is_me: isMe,
@@ -55,13 +80,15 @@ router.get(
         ? db.prepare(
             `SELECT COUNT(DISTINCT p.id) c FROM projects p LEFT JOIN project_members m ON m.project_id = p.id
              WHERE (p.owner_id = ? OR m.user_id = ?) AND p.is_public = 0`
-          ).get(u.id, u.id).c
+          ).get(u.id, u.id).c + db.prepare('SELECT COUNT(*) c FROM works WHERE owner_id = ? AND is_public = 0').get(u.id).c
         : 0,
-      following: uid
-        ? !!db.prepare('SELECT 1 FROM follows WHERE follower_id = ? AND followee_id = ?').get(uid, u.id)
-        : false,
+      following: uid ? !!db.prepare('SELECT 1 FROM follows WHERE follower_id = ? AND followee_id = ?').get(uid, u.id) : false,
       followers: db.prepare('SELECT COUNT(*) c FROM follows WHERE followee_id = ?').get(u.id).c,
-      projects: projects.map((p) => galleryCard(p, preview ? null : uid)),
+      following_count: db.prepare('SELECT COUNT(*) c FROM follows WHERE follower_id = ?').get(u.id).c,
+      views,
+      works: [...ownWorks.map((w) => workOut(w)), ...creditWorks.map((w) => ({ ...workOut(w), credit_role: w.credit_role || 'Collaborator' }))],
+      projects: led.map((p) => ({ ...galleryCard(p, viewer), my_role: 'Project lead' })),
+      contributions: contrib.map((p) => ({ ...galleryCard(p, viewer), my_role: p.my_role || 'Contributor', my_tasks: doneTasks(p.id, u.id) })),
     });
   })
 );
@@ -92,11 +119,14 @@ router.get(
   '/gallery/projects',
   route((req, res) => {
     const q = clean(req.query.q, 80);
+    // status=finished → the gallery wall; status=active → work in progress.
+    const st = req.query.status === 'finished' ? 'AND finished = 1' : req.query.status === 'active' ? 'AND finished = 0' : '';
+    const order = req.query.sort === 'popular' ? 'views DESC, created_at DESC' : 'created_at DESC';
     const rows = db
       .prepare(
-        `SELECT * FROM projects WHERE is_public = 1
+        `SELECT * FROM projects WHERE is_public = 1 ${st}
          AND (@q = '' OR name LIKE @like OR category LIKE @like OR team_name LIKE @like)
-         ORDER BY created_at DESC LIMIT 60`
+         ORDER BY ${order} LIMIT 60`
       )
       .all({ q, like: `%${q}%` });
     res.json({ projects: rows.map((p) => galleryCard(p, req.user && req.user.id)) });
@@ -117,6 +147,20 @@ router.get(
       creators: rows.map((u) => ({
         ...publicUser(u),
         email: undefined,
+        // Their two most-viewed public pieces (projects they're on or works they made).
+        covers: db
+          .prepare(
+            `SELECT * FROM (
+               SELECT DISTINCT 'project' AS kind, p.id, p.name AS title, p.cover_url, p.gradient, p.views FROM projects p
+                 LEFT JOIN project_members m ON m.project_id = p.id
+                 WHERE p.is_public = 1 AND (p.owner_id = @id OR m.user_id = @id)
+               UNION ALL
+               SELECT 'work', w.id, w.title, w.cover_url, w.gradient, w.views FROM works w
+                 WHERE w.is_public = 1 AND w.owner_id = @id
+             ) ORDER BY views DESC, id DESC LIMIT 2`
+          )
+          .all({ id: u.id }),
+        work_count: db.prepare('SELECT COUNT(*) c FROM works WHERE is_public = 1 AND owner_id = ?').get(u.id).c,
         project_count: db
           .prepare(
             `SELECT COUNT(DISTINCT p.id) c FROM projects p LEFT JOIN project_members m ON m.project_id = p.id

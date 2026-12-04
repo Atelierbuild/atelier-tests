@@ -379,6 +379,11 @@ CREATE TABLE IF NOT EXISTS spring_supervisions (
   UNIQUE(project_id, student_id)
 );
 `);
+// A learner can regenerate a path just for themselves: their own lessons and deliverables
+// (user_id set) are used in place of the shared ones (user_id empty).
+addColumn('spring_lessons', 'user_id', 'INTEGER REFERENCES users(id) ON DELETE CASCADE');
+addColumn('spring_deliverables', 'user_id', 'INTEGER REFERENCES users(id) ON DELETE CASCADE');
+
 // Hand-ins can be a work or a project. Rebuild the table once so work_id can be empty.
 if (!db.prepare('PRAGMA table_info(spring_submissions)').all().some((c) => c.name === 'project_id')) {
   db.exec(`

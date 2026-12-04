@@ -99,26 +99,34 @@ function fieldOut(f) {
   return { ...f, custom: !!f.custom };
 }
 
+// Whose version of a path someone sees: their own if they've regenerated it, else the shared one.
+// Used as "user_id IS ?" so a null owner matches the shared rows.
+function ownerFor(fieldId, userId) {
+  if (!userId) return null;
+  return db.prepare('SELECT 1 FROM spring_lessons WHERE field_id = ? AND user_id = ? LIMIT 1').get(fieldId, userId) ? userId : null;
+}
+
 // A learner's level comes from the stage deliverables they've handed in:
 // finish Beginner's three and you're Intermediate, finish Intermediate's and you're Expert.
 function userLevel(userId, fieldId) {
-  const total = db.prepare('SELECT COUNT(*) c FROM spring_lessons WHERE field_id = ?').get(fieldId).c;
+  const o = ownerFor(fieldId, userId);
+  const total = db.prepare('SELECT COUNT(*) c FROM spring_lessons WHERE field_id = ? AND user_id IS ?').get(fieldId, o).c;
   const stages = {};
   for (const lv of STAGES) {
-    const of = db.prepare('SELECT COUNT(*) c FROM spring_deliverables WHERE field_id = ? AND level = ?').get(fieldId, lv).c;
+    const of = db.prepare('SELECT COUNT(*) c FROM spring_deliverables WHERE field_id = ? AND level = ? AND user_id IS ?').get(fieldId, lv, o).c;
     const done = userId
-      ? db.prepare('SELECT COUNT(*) c FROM spring_submissions s JOIN spring_deliverables d ON d.id = s.deliverable_id WHERE s.user_id = ? AND d.field_id = ? AND d.level = ?').get(userId, fieldId, lv).c
+      ? db.prepare('SELECT COUNT(*) c FROM spring_submissions s JOIN spring_deliverables d ON d.id = s.deliverable_id WHERE s.user_id = ? AND d.field_id = ? AND d.level = ? AND d.user_id IS ?').get(userId, fieldId, lv, o).c
       : 0;
-    const lessons = db.prepare('SELECT COUNT(*) c FROM spring_lessons WHERE field_id = ? AND level = ?').get(fieldId, lv).c;
+    const lessons = db.prepare('SELECT COUNT(*) c FROM spring_lessons WHERE field_id = ? AND level = ? AND user_id IS ?').get(fieldId, lv, o).c;
     const lessonsDone = userId
-      ? db.prepare('SELECT COUNT(*) c FROM spring_progress p JOIN spring_lessons l ON l.id = p.lesson_id WHERE p.user_id = ? AND l.field_id = ? AND l.level = ?').get(userId, fieldId, lv).c
+      ? db.prepare('SELECT COUNT(*) c FROM spring_progress p JOIN spring_lessons l ON l.id = p.lesson_id WHERE p.user_id = ? AND l.field_id = ? AND l.level = ? AND l.user_id IS ?').get(userId, fieldId, lv, o).c
       : 0;
     stages[lv] = { done, of, complete: of > 0 && done >= of, lessons, lessons_done: lessonsDone };
   }
   if (!userId) return { level: 'beginner', done: 0, total, stages, certified: false };
   const done = db
-    .prepare('SELECT COUNT(*) c FROM spring_progress p JOIN spring_lessons l ON l.id = p.lesson_id WHERE p.user_id = ? AND l.field_id = ?')
-    .get(userId, fieldId).c;
+    .prepare('SELECT COUNT(*) c FROM spring_progress p JOIN spring_lessons l ON l.id = p.lesson_id WHERE p.user_id = ? AND l.field_id = ? AND l.user_id IS ?')
+    .get(userId, fieldId, o).c;
   const level = stages.intermediate.complete && stages.beginner.complete ? 'expert' : stages.beginner.complete ? 'intermediate' : 'beginner';
   return { level, done, total, stages, certified: STAGES.every((lv) => stages[lv].complete) };
 }
@@ -284,7 +292,7 @@ function defaultDeliverables(name) {
   };
 }
 function ensureDeliverables(fieldId) {
-  if (db.prepare('SELECT 1 FROM spring_deliverables WHERE field_id = ?').get(fieldId)) return;
+  if (db.prepare('SELECT 1 FROM spring_deliverables WHERE field_id = ? AND user_id IS NULL').get(fieldId)) return;
   const f = db.prepare('SELECT name FROM spring_fields WHERE id = ?').get(fieldId);
   const add = db.prepare('INSERT INTO spring_deliverables (field_id, level, position, title, brief) VALUES (?, ?, ?, ?, ?)');
   for (const [lv, list] of Object.entries(defaultDeliverables(f.name))) list.forEach(([t, b], i) => add.run(fieldId, lv, i, t, b));
@@ -300,14 +308,49 @@ function normalisePlan(plan) {
 }
 
 const building = new Set();
-const isBuilding = (id) => building.has(id);
+const isBuilding = (id, userId) => building.has(userId ? `${id}:${userId}` : id);
 const aiAvailable = () => ai.providers().length > 0;
 
 // Writes a field's path. opts.upgrade: a field that already has lessons. If the AI isn't
 // available we keep what's there instead of swapping in the template.
+// People stay on the path as it was when they started it. Before the shared path changes,
+// everyone already on it gets their own copy (lessons, videos, deliverables), with their
+// ticked lessons and hand-ins moved across. opts.except: the person who asked for the change.
+function freezeForStarters(fieldId, except) {
+  const shared = db.prepare('SELECT * FROM spring_lessons WHERE field_id = ? AND user_id IS NULL ORDER BY position, id').all(fieldId);
+  if (!shared.length) return 0;
+  const sharedDel = db.prepare('SELECT * FROM spring_deliverables WHERE field_id = ? AND user_id IS NULL').all(fieldId);
+  const users = db
+    .prepare('SELECT user_id FROM user_fields WHERE field_id = ? AND user_id NOT IN (SELECT DISTINCT user_id FROM spring_lessons WHERE field_id = ? AND user_id IS NOT NULL)')
+    .all(fieldId, fieldId)
+    .map((r) => r.user_id)
+    .filter((u) => u !== except);
+  const addL = db.prepare(
+    'INSERT INTO spring_lessons (field_id, title, summary, video_count, project_count, gradient, position, topics, level, outcomes, project, user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  );
+  const addR = db.prepare('INSERT INTO spring_resources (lesson_id, title, author, url, gradient, query, video_id, channel, thumb, looked_up) SELECT ?, title, author, url, gradient, query, video_id, channel, thumb, looked_up FROM spring_resources WHERE lesson_id = ?');
+  const addD = db.prepare('INSERT INTO spring_deliverables (field_id, level, position, title, brief, kind, user_id) VALUES (?, ?, ?, ?, ?, ?, ?)');
+  for (const u of users) {
+    for (const l of shared) {
+      const id = addL.run(fieldId, l.title, l.summary, l.video_count, l.project_count, l.gradient, l.position, l.topics, l.level, l.outcomes, l.project, u).lastInsertRowid;
+      addR.run(id, l.id);
+      db.prepare('UPDATE spring_progress SET lesson_id = ? WHERE user_id = ? AND lesson_id = ?').run(id, u, l.id);
+    }
+    for (const d of sharedDel) {
+      const id = addD.run(fieldId, d.level, d.position, d.title, d.brief, d.kind, u).lastInsertRowid;
+      db.prepare('UPDATE spring_submissions SET deliverable_id = ? WHERE user_id = ? AND deliverable_id = ?').run(id, u, d.id);
+    }
+  }
+  return users.length;
+}
+
+// opts.userId: write a personal version for that learner only; the shared path is untouched.
+const personal = new Map(); // "field:user" -> { error, at } for personal regenerations
 async function buildPath(fieldId, opts = {}) {
-  if (building.has(fieldId)) return 'busy';
-  building.add(fieldId);
+  const owner = opts.userId || null;
+  const key = owner ? `${fieldId}:${owner}` : fieldId;
+  if (building.has(key)) return 'busy';
+  building.add(key);
   const f = db.prepare('SELECT * FROM spring_fields WHERE id = ?').get(fieldId);
   let plan;
   let note = '';
@@ -316,9 +359,14 @@ async function buildPath(fieldId, opts = {}) {
     plan = normalisePlan(data);
     if (!plan.stages.some((st) => Array.isArray(st.lessons) && st.lessons.length)) throw new Error('The AI returned no lessons');
   } catch (e) {
+    if (owner) {
+      personal.set(key, { error: e.message, at: Date.now() });
+      building.delete(key);
+      return `kept (${e.message})`;
+    }
     if (opts.upgrade) {
       db.prepare("UPDATE spring_fields SET status = 'ready', upgrade_tried = 1, upgrade_error = ?, upgrade_at = datetime('now') WHERE id = ?").run(e.message, f.id);
-      building.delete(fieldId);
+      building.delete(key);
       return `kept (${e.message})`;
     }
     note = `Built from a template because the AI wasn’t available (${e.message}).`;
@@ -326,8 +374,9 @@ async function buildPath(fieldId, opts = {}) {
   }
   try {
     db.exec('BEGIN');
-    db.prepare('DELETE FROM spring_lessons WHERE field_id = ?').run(f.id);
-    const addL = db.prepare('INSERT INTO spring_lessons (field_id, title, summary, video_count, project_count, gradient, position, topics, level, outcomes, project) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    if (!owner) freezeForStarters(f.id, opts.except);
+    db.prepare('DELETE FROM spring_lessons WHERE field_id = ? AND user_id IS ?').run(f.id, owner);
+    const addL = db.prepare('INSERT INTO spring_lessons (field_id, title, summary, video_count, project_count, gradient, position, topics, level, outcomes, project, user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
     const addR = db.prepare('INSERT INTO spring_resources (lesson_id, title, author, gradient, query) VALUES (?, ?, ?, ?, ?)');
     const list = (x, n, len = 160) => (Array.isArray(x) ? x : []).map((t) => clean(String(t), len)).filter(Boolean).slice(0, n);
     let pos = 0;
@@ -337,20 +386,28 @@ async function buildPath(fieldId, opts = {}) {
       byLevel[lv] = st;
       for (const l of (st.lessons || []).slice(0, 5)) {
         const vids = (Array.isArray(l.videos) ? l.videos : []).filter((v) => v && (v.query || v.title)).slice(0, 5);
-        const lid = addL.run(f.id, clean(l.title, 80) || `Step ${pos + 1}`, clean(l.summary, 400), vids.length, l.project ? 1 : 0, ['teal', 'plum', 'rose'][pos % 3], pos, JSON.stringify(list(l.topics, 8, 40)), lv, JSON.stringify(list(l.outcomes, 6)), clean(l.project || '', 400)).lastInsertRowid;
+        const lid = addL.run(f.id, clean(l.title, 80) || `Step ${pos + 1}`, clean(l.summary, 400), vids.length, l.project ? 1 : 0, ['teal', 'plum', 'rose'][pos % 3], pos, JSON.stringify(list(l.topics, 8, 40)), lv, JSON.stringify(list(l.outcomes, 6)), clean(l.project || '', 400), owner).lastInsertRowid;
         vids.forEach((v, j) => addR.run(lid, clean(v.title || v.query, 120), 'Free on YouTube', ['teal', 'plum', 'rose'][j % 3], clean(v.query || v.title, 160)));
         pos++;
       }
     }
     // Deliverables: replace them only if nobody has handed anything in yet.
-    const submitted = db.prepare('SELECT 1 FROM spring_submissions s JOIN spring_deliverables d ON d.id = s.deliverable_id WHERE d.field_id = ? LIMIT 1').get(f.id);
+    const submitted = db.prepare('SELECT 1 FROM spring_submissions s JOIN spring_deliverables d ON d.id = s.deliverable_id WHERE d.field_id = ? AND d.user_id IS ? LIMIT 1').get(f.id, owner);
     const aiDeliv = STAGES.every((lv) => byLevel[lv] && Array.isArray(byLevel[lv].deliverables) && byLevel[lv].deliverables.length >= PER_STAGE);
     if (!submitted && aiDeliv) {
-      db.prepare('DELETE FROM spring_deliverables WHERE field_id = ?').run(f.id);
-      const add = db.prepare('INSERT INTO spring_deliverables (field_id, level, position, title, brief, kind) VALUES (?, ?, ?, ?, ?, ?)');
-      for (const lv of STAGES) byLevel[lv].deliverables.slice(0, PER_STAGE).forEach((d, i) => add.run(f.id, lv, i, clean(d.title, 80) || `Deliverable ${i + 1}`, clean(d.brief, 400), clean(d.kind, 30) || 'Other'));
+      db.prepare('DELETE FROM spring_deliverables WHERE field_id = ? AND user_id IS ?').run(f.id, owner);
+      const add = db.prepare('INSERT INTO spring_deliverables (field_id, level, position, title, brief, kind, user_id) VALUES (?, ?, ?, ?, ?, ?, ?)');
+      for (const lv of STAGES) byLevel[lv].deliverables.slice(0, PER_STAGE).forEach((d, i) => add.run(f.id, lv, i, clean(d.title, 80) || `Deliverable ${i + 1}`, clean(d.brief, 400), clean(d.kind, 30) || 'Other', owner));
+    } else if (owner && !db.prepare('SELECT 1 FROM spring_deliverables WHERE field_id = ? AND user_id = ?').get(f.id, owner)) {
+      // No new deliverables from the AI: start the personal version from the shared ones.
+      db.prepare('INSERT INTO spring_deliverables (field_id, level, position, title, brief, kind, user_id) SELECT field_id, level, position, title, brief, kind, ? FROM spring_deliverables WHERE field_id = ? AND user_id IS NULL').run(owner, f.id);
     }
     ensureDeliverables(f.id);
+    if (owner) {
+      personal.set(key, { error: '', at: Date.now() });
+      db.exec('COMMIT');
+      return 'ai';
+    }
     db.prepare("UPDATE spring_fields SET status = 'ready', summary = ?, error = ?, detailed = ?, upgrade_tried = 1, upgrade_error = ?, upgrade_at = datetime('now') WHERE id = ?").run(clean(plan.summary, 300), note, note ? 0 : 1, note, f.id);
     db.exec('COMMIT');
     return note ? 'template' : 'ai';
@@ -360,10 +417,11 @@ async function buildPath(fieldId, opts = {}) {
     } catch {
       /* nothing open */
     }
-    db.prepare("UPDATE spring_fields SET status = ?, error = ? WHERE id = ?").run(opts.upgrade ? 'ready' : 'failed', e.message, f.id);
+    if (owner) personal.set(key, { error: e.message, at: Date.now() });
+    else db.prepare("UPDATE spring_fields SET status = ?, error = ? WHERE id = ?").run(opts.upgrade ? 'ready' : 'failed', e.message, f.id);
     return `failed (${e.message})`;
   } finally {
-    building.delete(fieldId);
+    building.delete(key);
   }
 }
 // A server restart mid-build leaves fields stuck; pick them up again.
@@ -373,8 +431,8 @@ setTimeout(() => {
 
 function deliverablesFor(fieldId, userId) {
   return db
-    .prepare("SELECT * FROM spring_deliverables WHERE field_id = ? ORDER BY CASE level WHEN 'beginner' THEN 0 WHEN 'intermediate' THEN 1 ELSE 2 END, position, id")
-    .all(fieldId)
+    .prepare("SELECT * FROM spring_deliverables WHERE field_id = ? AND user_id IS ? ORDER BY CASE level WHEN 'beginner' THEN 0 WHEN 'intermediate' THEN 1 ELSE 2 END, position, id")
+    .all(fieldId, ownerFor(fieldId, userId))
     .map((d) => {
       const sub = userId
         ? db
@@ -392,7 +450,7 @@ function deliverablesFor(fieldId, userId) {
 
 // ---------- matching ----------
 function fieldKeywords(f, lesson) {
-  const lessons = lesson ? [lesson] : db.prepare('SELECT title, topics FROM spring_lessons WHERE field_id = ?').all(f.id);
+  const lessons = lesson ? [lesson] : db.prepare('SELECT title, topics FROM spring_lessons WHERE field_id = ? AND user_id IS NULL').all(f.id);
   const set = new Set(words(f.name));
   lessons.forEach((l) => {
     words(l.title).forEach((w) => set.add(w));
@@ -450,7 +508,7 @@ function fieldVocab(f) {
   const add = (text) => roleTokens(text).forEach((t) => vocab.add(t));
   add(f.name);
   db.prepare('SELECT name FROM spring_field_aliases WHERE field_id = ?').all(f.id).forEach((a) => add(a.name));
-  for (const l of db.prepare('SELECT title, topics FROM spring_lessons WHERE field_id = ?').all(f.id)) {
+  for (const l of db.prepare('SELECT title, topics FROM spring_lessons WHERE field_id = ? AND user_id IS NULL').all(f.id)) {
     add(l.title);
     parse(l.topics, []).forEach(add);
   }
@@ -541,7 +599,7 @@ router.post(
     if (!f) throw httpError(404, 'Field not found.');
     if (!f.custom || f.created_by !== req.user.id) throw httpError(403, 'Only the person who added this field can rebuild it.');
     db.prepare("UPDATE spring_fields SET status = 'generating', error = '' WHERE id = ?").run(f.id);
-    buildPath(f.id);
+    buildPath(f.id, { except: req.user.id });
     res.json({ ok: true });
   })
 );
@@ -561,7 +619,39 @@ router.post(
       throw httpError(429, f.detailed ? 'This path was just regenerated. Try again in a couple of minutes.' : 'It was just tried. Give it a minute.');
     }
     db.prepare("UPDATE spring_fields SET upgrade_at = datetime('now'), upgrade_error = '' WHERE id = ?").run(f.id);
-    buildPath(f.id, { upgrade: true });
+    buildPath(f.id, { upgrade: true, except: req.user.id });
+    res.json({ ok: true });
+  })
+);
+
+// Regenerate a path for yourself only. Everyone else keeps the shared path.
+router.post(
+  '/spring/fields/:slug/regenerate',
+  requireAuth,
+  route((req, res) => {
+    const f = db.prepare('SELECT * FROM spring_fields WHERE slug = ?').get(req.params.slug);
+    if (!f) throw httpError(404, 'Field not found.');
+    if (!aiAvailable()) throw httpError(400, 'No AI is set up on this server.');
+    const key = `${f.id}:${req.user.id}`;
+    if (isBuilding(f.id, req.user.id)) return res.json({ ok: true });
+    const last = personal.get(key);
+    if (last && Date.now() - last.at < 2 * 60 * 1000) throw httpError(429, 'You just regenerated this path. Try again in a couple of minutes.');
+    personal.set(key, { error: '', at: Date.now() });
+    joinField(req.user.id, f.id, (db.prepare('SELECT focus FROM user_fields WHERE user_id = ? AND field_id = ?').get(req.user.id, f.id) || {}).focus || f.name);
+    buildPath(f.id, { userId: req.user.id });
+    res.json({ ok: true });
+  })
+);
+
+// Drop your own version and go back to the shared path.
+router.delete(
+  '/spring/fields/:slug/regenerate',
+  requireAuth,
+  route((req, res) => {
+    const f = db.prepare('SELECT * FROM spring_fields WHERE slug = ?').get(req.params.slug);
+    if (!f) throw httpError(404, 'Field not found.');
+    db.prepare('DELETE FROM spring_lessons WHERE field_id = ? AND user_id = ?').run(f.id, req.user.id);
+    db.prepare('DELETE FROM spring_deliverables WHERE field_id = ? AND user_id = ?').run(f.id, req.user.id);
     res.json({ ok: true });
   })
 );
@@ -596,8 +686,8 @@ router.get(
     }
     const done = uid ? db.prepare('SELECT lesson_id FROM spring_progress WHERE user_id = ?').all(uid).map((r) => r.lesson_id) : [];
     const lessons = db
-      .prepare('SELECT * FROM spring_lessons WHERE field_id = ? ORDER BY position, id')
-      .all(f.id)
+      .prepare('SELECT * FROM spring_lessons WHERE field_id = ? AND user_id IS ? ORDER BY position, id')
+      .all(f.id, ownerFor(f.id, uid))
       .map((l) => ({
         ...l,
         topics: parse(l.topics, []),
@@ -613,6 +703,9 @@ router.get(
       lessons,
       deliverables: deliverablesFor(f.id, uid),
       upgrading,
+      personal: !!ownerFor(f.id, uid),
+      regenerating: !!uid && isBuilding(f.id, uid),
+      personal_error: uid ? (personal.get(`${f.id}:${uid}`) || {}).error || '' : '',
       me: userLevel(uid, f.id),
       group: group || null,
       matches: f.status === 'ready' ? matchingRoles(f, uid).roles : [],
@@ -628,7 +721,7 @@ router.get(
     if (!l) throw httpError(404, 'Lesson not found.');
     const f = db.prepare('SELECT * FROM spring_fields WHERE id = ?').get(l.field_id);
     await fillVideos(l.id);
-    const siblings = db.prepare('SELECT id, title FROM spring_lessons WHERE field_id = ? ORDER BY position, id').all(f.id);
+    const siblings = db.prepare('SELECT id, title FROM spring_lessons WHERE field_id = ? AND user_id IS ? ORDER BY position, id').all(f.id, l.user_id ?? null);
     const resources = db.prepare('SELECT * FROM spring_resources WHERE lesson_id = ? ORDER BY id').all(l.id).map(resourceOut);
     const completed = req.user ? !!db.prepare('SELECT 1 FROM spring_progress WHERE user_id = ? AND lesson_id = ?').get(req.user.id, l.id) : false;
     const topics = parse(l.topics, []);

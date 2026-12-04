@@ -29,7 +29,7 @@ const { buildPath } = require('../server/routes/spring');
   for (const f of fields) {
     process.stdout.write(`  ${f.name}… `);
     const r = await buildPath(f.id, { upgrade: true, onWait: (s) => process.stdout.write(`(waiting ${s}s for the free tier) `) });
-    const n = db.prepare('SELECT COUNT(*) c FROM spring_lessons WHERE field_id = ?').get(f.id).c;
+    const n = db.prepare('SELECT COUNT(*) c FROM spring_lessons WHERE field_id = ? AND user_id IS NULL').get(f.id).c;
     console.log(r === 'ai' ? `done, ${n} lessons` : r);
   }
   process.exit(0);

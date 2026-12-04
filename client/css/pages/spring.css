@@ -1313,3 +1313,31 @@ html:not([data-theme='dark']) .mg-slot.on {
   flex: none;
   color: #f59e0b;
 }
+.pick-tabs {
+  margin-bottom: 12px;
+}
+.pick-pane[hidden] {
+  display: none;
+}
+.deliv-work .icon {
+  margin-left: 4px;
+}
+.pick-tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+}
+.pick-tabs .tab {
+  padding: 6px 14px;
+  border-radius: var(--r-pill);
+  font-size: 13px;
+}
+.pick-tabs .tab.active {
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+html[data-theme='dark'] .pick-tabs .tab.active {
+  background: var(--surface-4, #33333a);
+}

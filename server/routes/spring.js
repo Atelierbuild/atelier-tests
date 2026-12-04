@@ -49,7 +49,7 @@ const slugify = (s) =>
 const ROLE_WORDS = new Set('designer designers artist artists specialist creator creators maker makers making professional pro expert beginner career careers basics course courses learning learn the and of for in a an'.split(' '));
 function stem(w) {
   if (w.length <= 4) return w;
-  return w.replace(/(ings|ing|ers|er|ors|or|ists|ist|ions|ion|ies|y|s)$/, '') || w;
+  return w.replace(/(ments|ment|ings|ing|ers|er|ors|or|ists|ist|ions|ion|ies|y|s)$/, '') || w;
 }
 function nameTokens(name) {
   return [...new Set(String(name || '').toLowerCase().replace(/&/g, ' ').replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w && !ROLE_WORDS.has(w)).map(stem).filter(Boolean))];
@@ -377,7 +377,14 @@ function deliverablesFor(fieldId, userId) {
     .all(fieldId)
     .map((d) => {
       const sub = userId
-        ? db.prepare('SELECT s.id, s.created_at, w.id AS work_id, w.title, w.cover_url, w.gradient FROM spring_submissions s JOIN works w ON w.id = s.work_id WHERE s.deliverable_id = ? AND s.user_id = ?').get(d.id, userId)
+        ? db
+            .prepare(
+              `SELECT s.id, s.created_at, s.work_id, s.project_id, COALESCE(w.title, p.name) AS title, COALESCE(w.cover_url, p.cover_url) AS cover_url,
+                 COALESCE(w.gradient, p.gradient) AS gradient, CASE WHEN s.project_id IS NOT NULL THEN 'project' ELSE 'work' END AS type
+               FROM spring_submissions s LEFT JOIN works w ON w.id = s.work_id LEFT JOIN projects p ON p.id = s.project_id
+               WHERE s.deliverable_id = ? AND s.user_id = ?`
+            )
+            .get(d.id, userId)
         : null;
       return { ...d, submission: sub || null };
     });
@@ -419,9 +426,39 @@ function relatedProjects(f, lesson) {
   return out.sort((a, b) => b.score - a.score).slice(0, 4);
 }
 
-// Open roles that fit this path, best level fit first.
+// Open roles that fit this path, best level fit first. A role matches only when its own
+// title names something this path teaches ("Frontend Developer" for Front End Development,
+// "Camera Assistant" for Cinematography). Job words (designer, assistant, lead…) and broad
+// words (design, system, team…) don't count, so "Lighting Designer" won't match a web path.
+const JOB_WORDS = new Set('designer designers artist assistant lead senior junior head chief associate intern freelance specialist manager coordinator expert professional'.split(' '));
+const GENERIC = new Set(
+  'design system team project workflow basic fundamental intro introduction core tool tools practice professional portfolio advanced career careers skill skills work working process principle principles theory history overview concept concepts studio production management planning client clients collaboration feedback build building create creating making real world modern pro level stage test testing'
+    .split(' ')
+    .map(stem)
+);
+function roleTokens(title) {
+  const words = String(title || '').toLowerCase().replace(/&/g, ' ').replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
+  const out = new Set();
+  words.forEach((w, i) => {
+    if (!JOB_WORDS.has(w) && !ROLE_WORDS.has(w)) out.add(stem(w));
+    if (words[i + 1]) out.add(stem(w + words[i + 1])); // "front end" also reads as "frontend"
+  });
+  return [...out].filter((t) => t && !GENERIC.has(t));
+}
+function fieldVocab(f) {
+  const vocab = new Set();
+  const add = (text) => roleTokens(text).forEach((t) => vocab.add(t));
+  add(f.name);
+  db.prepare('SELECT name FROM spring_field_aliases WHERE field_id = ?').all(f.id).forEach((a) => add(a.name));
+  for (const l of db.prepare('SELECT title, topics FROM spring_lessons WHERE field_id = ?').all(f.id)) {
+    add(l.title);
+    parse(l.topics, []).forEach(add);
+  }
+  return vocab;
+}
 function matchingRoles(f, userId) {
-  const kw = fieldKeywords(f);
+  const vocab = fieldVocab(f);
+  const nameVocab = new Set(roleTokens(f.name));
   const me = userLevel(userId, f.id);
   const rows = db
     .prepare(
@@ -434,13 +471,15 @@ function matchingRoles(f, userId) {
     level: me,
     roles: rows
       .map((r) => {
-        // The role's own title counts most; the project's category only nudges.
-        const rel = 3 * words(r.title).filter((w) => kw.has(w)).length + words(`${r.category} ${r.type}`).filter((w) => kw.has(w)).length;
+        const t = roleTokens(r.title);
+        const hits = t.filter((x) => vocab.has(x));
+        // Matching the path's own name counts double ("Frontend Developer" ↔ Front End Development).
+        const rel = hits.length + t.filter((x) => nameVocab.has(x)).length;
         const gap = (LEVEL_RANK[r.level || 'beginner'] ?? 0) - LEVEL_RANK[me.level];
-        return { ...roleOut(r), project: { id: r.project_id, name: r.project_name, gradient: r.gradient, cover_url: r.cover_url }, relevance: rel, fits: gap <= 0, joined: joined.has(r.project_id) };
+        return { ...roleOut(r), project: { id: r.project_id, name: r.project_name, gradient: r.gradient, cover_url: r.cover_url }, relevance: rel, matched: hits, fits: gap <= 0, joined: joined.has(r.project_id) };
       })
       .filter((r) => r.relevance > 0)
-      .sort((a, b) => a.joined - b.joined || b.fits - a.fits || b.relevance - a.relevance)
+      .sort((a, b) => a.joined - b.joined || b.relevance - a.relevance || b.fits - a.fits)
       .slice(0, 8),
   };
 }
@@ -773,14 +812,25 @@ router.post(
   route((req, res) => {
     const d = db.prepare('SELECT * FROM spring_deliverables WHERE id = ?').get(req.params.id);
     if (!d) throw httpError(404, 'Deliverable not found.');
-    const w = db.prepare('SELECT * FROM works WHERE id = ?').get(Number(req.body.work_id));
-    const mine = w && (w.owner_id === req.user.id || db.prepare('SELECT 1 FROM work_credits WHERE work_id = ? AND user_id = ?').get(w.id, req.user.id));
-    if (!mine) throw httpError(400, 'Pick a work from your gallery.');
+    // A work they own or are credited on, or a project they lead or are on.
+    let workId = null;
+    let projectId = null;
+    if (req.body.project_id) {
+      const p = db.prepare('SELECT * FROM projects WHERE id = ?').get(Number(req.body.project_id));
+      const on = p && (p.owner_id === req.user.id || db.prepare('SELECT 1 FROM project_members WHERE project_id = ? AND user_id = ?').get(p.id, req.user.id));
+      if (!on) throw httpError(400, 'Pick a project you’re on.');
+      projectId = p.id;
+    } else {
+      const w = db.prepare('SELECT * FROM works WHERE id = ?').get(Number(req.body.work_id));
+      const mine = w && (w.owner_id === req.user.id || db.prepare('SELECT 1 FROM work_credits WHERE work_id = ? AND user_id = ?').get(w.id, req.user.id));
+      if (!mine) throw httpError(400, 'Pick a work from your gallery, or a project.');
+      workId = w.id;
+    }
     const before = userLevel(req.user.id, d.field_id).level;
     db.prepare(
-      `INSERT INTO spring_submissions (deliverable_id, user_id, work_id) VALUES (?, ?, ?)
-       ON CONFLICT(deliverable_id, user_id) DO UPDATE SET work_id = excluded.work_id, created_at = datetime('now')`
-    ).run(d.id, req.user.id, w.id);
+      `INSERT INTO spring_submissions (deliverable_id, user_id, work_id, project_id) VALUES (?, ?, ?, ?)
+       ON CONFLICT(deliverable_id, user_id) DO UPDATE SET work_id = excluded.work_id, project_id = excluded.project_id, created_at = datetime('now')`
+    ).run(d.id, req.user.id, workId, projectId);
     db.prepare('INSERT OR IGNORE INTO user_fields (user_id, field_id) VALUES (?, ?)').run(req.user.id, d.field_id);
     const me = userLevel(req.user.id, d.field_id);
     const f = db.prepare('SELECT * FROM spring_fields WHERE id = ?').get(d.field_id);

@@ -379,6 +379,25 @@ CREATE TABLE IF NOT EXISTS spring_supervisions (
   UNIQUE(project_id, student_id)
 );
 `);
+// Hand-ins can be a work or a project. Rebuild the table once so work_id can be empty.
+if (!db.prepare('PRAGMA table_info(spring_submissions)').all().some((c) => c.name === 'project_id')) {
+  db.exec(`
+    CREATE TABLE spring_submissions_new (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      deliverable_id INTEGER NOT NULL REFERENCES spring_deliverables(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      work_id INTEGER REFERENCES works(id) ON DELETE CASCADE,
+      project_id INTEGER REFERENCES projects(id) ON DELETE CASCADE,
+      created_at TEXT DEFAULT (datetime('now')),
+      UNIQUE(deliverable_id, user_id)
+    );
+    INSERT INTO spring_submissions_new (id, deliverable_id, user_id, work_id, created_at)
+      SELECT id, deliverable_id, user_id, work_id, created_at FROM spring_submissions;
+    DROP TABLE spring_submissions;
+    ALTER TABLE spring_submissions_new RENAME TO spring_submissions;
+  `);
+}
+
 // Spring hires from before these columns: read the share back out of the terms text.
 for (const m of db.prepare("SELECT project_id, user_id, terms FROM project_members WHERE terms != '' AND spring_pct = 0 AND spring_pay = ''").all()) {
   const pct = parseFloat((m.terms.match(/([\d.]+)%/) || [])[1]) || 0;

@@ -13,6 +13,12 @@ const state = Object.assign(
   JSON.parse(sessionStorage.getItem(draftKey) || '{}')
 );
 let step = 0;
+// Started from a Spring hand-in: prefill from the deliverable, hand the project in once created.
+const handin = params().handin ? JSON.parse(sessionStorage.getItem('atelier.handin') || 'null') : null;
+if (handin && !state.name) {
+  state.name = handin.name || '';
+  state.description = handin.description || '';
+}
 
 const STEPS = [
   { key: 'name', title: 'Create your project', sub: 'Name your project', placeholder: 'Enter project name', required: true, send: true },
@@ -231,6 +237,17 @@ async function next() {
   try {
     const { project, invites_not_found } = await api.post('/projects', state);
     sessionStorage.removeItem(draftKey);
+    if (handin) {
+      sessionStorage.removeItem('atelier.handin');
+      try {
+        await api.post(`/spring/deliverables/${handin.deliverable}/submit`, { project_id: project.id });
+        sessionStorage.setItem('atelier.flash', `Project created and handed in for “${handin.title}”.`);
+      } catch {
+        sessionStorage.setItem('atelier.flash', 'Project created. Hand it in from your Spring path.');
+      }
+      location.href = `/project.html?id=${project.id}`;
+      return;
+    }
     if (invites_not_found && invites_not_found.length) {
       sessionStorage.setItem('atelier.flash', `Project created. ${invites_not_found.length} invite(s) don’t have Atelier accounts yet.`);
     } else {

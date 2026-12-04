@@ -30,7 +30,7 @@ function deliverableCard(dv, n) {
   return `<div class="deliv${sub ? ' done' : ''}">
     <span class="deliv-num">${sub ? icon('check', 'icon-sm') : n}</span>
     <div class="grow"><strong>${esc(dv.title)}</strong><p class="small muted">${esc(dv.brief)}</p>
-      ${sub ? `<a class="deliv-work" href="/work.html?id=${sub.work_id}"><span class="${sub.cover_url ? '' : 'g-' + esc(sub.gradient || 'plum')}" ${sub.cover_url ? `style="background-image:url('${esc(sub.cover_url)}')"` : ''}></span>${esc(sub.title)}</a>` : ''}</div>
+      ${sub ? `<a class="deliv-work" href="${sub.type === 'project' ? `/project.html?id=${sub.project_id}` : `/work.html?id=${sub.work_id}`}">${sub.type === 'project' ? icon('folder', 'icon-sm') : ''}<span class="${sub.cover_url ? '' : 'g-' + esc(sub.gradient || 'plum')}" ${sub.cover_url ? `style="background-image:url('${esc(sub.cover_url)}')"` : ''}></span>${esc(sub.title)}</a>` : ''}</div>
     ${currentUser ? (sub ? `<button class="btn btn-ghost btn-sm" data-deliv="${dv.id}">Change</button>` : `<button class="btn btn-dark btn-sm" data-deliv="${dv.id}">${icon('upload', 'icon-sm')} Hand in</button>`) : ''}
   </div>`;
 }
@@ -152,42 +152,70 @@ async function render() {
   );
 }
 
-// Hand in a deliverable: make a new work for it, or pick one already in your gallery.
+// Hand in a deliverable: a work (new or from your gallery) or a project (new, in progress
+// or finished).
 async function handIn(dv, field) {
   let works = [];
+  let projects = [];
   try {
-    works = (await api.get(`/users/${encodeURIComponent(currentUser.handle)}`)).works;
+    const [u, g] = await Promise.all([api.get(`/users/${encodeURIComponent(currentUser.handle)}`), api.get('/gallery/mine')]);
+    works = u.works;
+    projects = g.projects;
   } catch {
-    /* new work only */
+    /* offer the "new" options only */
   }
-  const submit = async (workId) => {
-    const { me, levelled_up } = await api.post(`/spring/deliverables/${dv.id}/submit`, { work_id: workId });
+  const submit = async (body) => {
+    const { me, levelled_up } = await api.post(`/spring/deliverables/${dv.id}/submit`, body);
     toast(levelled_up ? `Stage complete! You’re now ${LEVEL_LABEL[me.level]} in ${field.name}` : 'Handed in');
     render();
   };
-  const fresh = () =>
+  const newWork = () =>
     openWorkEditor(
       { title: dv.title, kind: dv.kind && dv.kind !== 'Other' ? dv.kind : 'Other', year: String(new Date().getFullYear()), role: '', description: dv.brief, tools: '', link: '', cover_url: '', images: [], credits: [], is_public: true },
-      (w) => w && submit(w.id).catch(handleError),
+      (w) => w && submit({ work_id: w.id }).catch(handleError),
       { title: `Hand in: ${dv.title}`, confirm: 'Save and hand in', isNew: true }
     );
-  if (!works.length) return fresh();
+  // The project wizard hands the new project in when it's created, then comes back here.
+  const newProject = () => {
+    sessionStorage.setItem('atelier.handin', JSON.stringify({ deliverable: dv.id, title: dv.title, field: field.slug, name: dv.title, description: dv.brief }));
+    location.href = `/new-project.html?handin=${dv.id}`;
+  };
+  const cur = dv.submission;
+  const item = (type, x, label, sub) => `<label class="pick-work"><input type="radio" name="pick" value="${type}:${x.id}" ${cur && ((type === 'work' && cur.work_id === x.id) || (type === 'project' && cur.project_id === x.id)) ? 'checked' : ''}>
+      <span class="pw-cover ${x.cover_url ? '' : 'g-' + esc(x.gradient || 'plum')}" ${x.cover_url ? `style="background-image:url('${esc(x.cover_url)}')"` : ''}></span>
+      <span class="grow"><strong>${esc(label)}</strong><span class="tiny muted">${sub}</span></span></label>`;
   openModal({
     title: `Hand in: ${dv.title}`,
     subtitle: dv.brief,
-    confirm: 'Hand in this work',
-    body: `<div class="pick-works">${works
-      .map((w) => `<label class="pick-work"><input type="radio" name="work" value="${w.id}" ${dv.submission && dv.submission.work_id === w.id ? 'checked' : ''}>
-        <span class="pw-cover ${w.cover_url ? '' : 'g-' + esc(w.gradient)}" ${w.cover_url ? `style="background-image:url('${esc(w.cover_url)}')"` : ''}></span>
-        <span class="grow"><strong>${esc(w.title)}</strong><span class="tiny muted">${esc(w.kind)}${w.year ? ' · ' + esc(w.year) : ''}</span></span></label>`)
-      .join('')}</div>
-      <button type="button" class="btn btn-light btn-sm mt-16" id="new-work">${icon('plus', 'icon-sm')} Make a new work for this instead</button>
-      ${dv.submission ? `<button type="button" class="btn btn-ghost btn-sm mt-16" id="unsubmit">Take back my hand-in</button>` : ''}`,
+    confirm: 'Hand this in',
+    wide: true,
+    body: `
+      <div class="tabs seg pick-tabs" role="tablist">
+        <button type="button" class="tab active" data-ptab="works">Works · ${works.length}</button>
+        <button type="button" class="tab" data-ptab="projects">Projects · ${projects.length}</button>
+      </div>
+      <div class="pick-pane" data-pane="works">
+        ${works.length ? `<div class="pick-works">${works.map((w) => item('work', w, w.title, `${esc(w.kind)}${w.year ? ' · ' + esc(w.year) : ''}`)).join('')}</div>` : '<p class="small muted">No works in your gallery yet.</p>'}
+        <button type="button" class="btn btn-light btn-sm mt-16" id="new-work">${icon('plus', 'icon-sm')} Make a new work for this</button>
+      </div>
+      <div class="pick-pane" data-pane="projects" hidden>
+        ${projects.length ? `<div class="pick-works">${projects.map((pr) => item('project', pr, pr.name, `${pr.finished ? 'Finished' : 'In progress'}${pr.my_role ? ' · ' + esc(pr.my_role) : ''}${pr.category ? ' · ' + esc(pr.category) : ''}`)).join('')}</div>` : '<p class="small muted">You’re not on any projects yet.</p>'}
+        <button type="button" class="btn btn-light btn-sm mt-16" id="new-project">${icon('plus', 'icon-sm')} Start a new project for this</button>
+      </div>
+      ${cur ? `<button type="button" class="btn btn-ghost btn-sm mt-8" id="unsubmit">Take back my hand-in</button>` : ''}`,
     onOpen: (el, close) => {
+      el.querySelectorAll('[data-ptab]').forEach((t) =>
+        t.addEventListener('click', () => {
+          el.querySelectorAll('[data-ptab]').forEach((x) => x.classList.toggle('active', x === t));
+          el.querySelectorAll('[data-pane]').forEach((pn) => (pn.hidden = pn.dataset.pane !== t.dataset.ptab));
+        })
+      );
+      if (cur && cur.type === 'project') el.querySelector('[data-ptab=projects]').click();
       el.querySelector('#new-work').addEventListener('click', () => {
         close();
-        fresh();
+        newWork();
       });
+      el.querySelector('#new-project').addEventListener('click', newProject);
       el.querySelector('#unsubmit')?.addEventListener('click', async () => {
         await api.del(`/spring/deliverables/${dv.id}/submit`).catch(handleError);
         close();
@@ -195,12 +223,13 @@ async function handIn(dv, field) {
       });
     },
     onConfirm: async (_el, f) => {
-      const pick = f.querySelector('input[name=work]:checked');
+      const pick = f.querySelector('input[name=pick]:checked');
       if (!pick) {
-        toast('Pick a work, or make a new one', 'error');
+        toast('Pick a work or a project, or make a new one', 'error');
         return false;
       }
-      await submit(Number(pick.value));
+      const [type, id] = pick.value.split(':');
+      await submit(type === 'project' ? { project_id: Number(id) } : { work_id: Number(id) });
     },
   });
 }

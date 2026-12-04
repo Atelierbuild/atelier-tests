@@ -138,16 +138,30 @@ Work through this list and note what works, what to improve and what to fix.
 **Everything else**
 - [ ] ⌘/Ctrl + K from any page.
 - [ ] Spring: pick a field, open a lesson, and mark it complete.
-- [ ] Storm: generate ideas and turn one into a task.
+- [ ] Storm: in a dossier, select a reference image, open Storm (⚡), describe what you want to make and the tools, and build the workflow onto the canvas. Also try the Storm page → Add to a task’s canvas.
 - [ ] Resize the browser to phone width and try the menu button.
 
 ### What's a placeholder in this build
 
-- **Storm** uses built-in creative prompts, not an AI model yet.
+- **Storm** needs a free AI key for real, tool-specific steps (see “Storm and free AI” below). Without one it gives a general offline outline.
 - **“Run in your agent”** is a preview screen only.
 - **Voice and video calls, billing, and Spring videos** are not connected yet.
 - **Real-time updates** use polling every few seconds (chat and comments). If two people edit the same canvas page at the same moment, the last save wins.
 - **Email invites** only work for people who already have an Atelier account.
+
+---
+
+## Storm and free AI
+
+Storm turns “what I want to make + the tools I’ll use” (plus reference images or notes selected on the canvas) into a workflow: the parts to create, in order, each with step-by-step instructions. It lays them onto the canvas as linked cards with step checklists.
+
+It works with free AI providers. Set one up once:
+
+1. Get a free key: **Google Gemini** at https://aistudio.google.com/apikey (recommended, reads reference images) or **Groq** at https://console.groq.com/keys (fast, text only). No card needed for either.
+2. Copy `.env.example` to `.env` in the project folder and paste the key after `GEMINI_API_KEY=` or `GROQ_API_KEY=`.
+3. Restart the server (`Ctrl + C`, then `npm start`).
+
+Any OpenAI-compatible API also works (OpenRouter, a local Ollama…): set `STORM_API_BASE`, `STORM_API_KEY` and `STORM_MODEL`. With no key, Storm tries Pollinations (free, no key, rate limited), then falls back to a built-in outline. Keys stay on the server. On a host, add the same variables in its environment settings.
 
 ---
 

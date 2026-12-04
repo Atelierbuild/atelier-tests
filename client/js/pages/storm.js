@@ -1,3 +1,5 @@
+// Storm page: describe what you want to make and the tools you'll use; Storm breaks it
+// into parts with step-by-step instructions, then places the workflow on a task's canvas.
 import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { mountShell } from '../layout.js';
@@ -5,10 +7,22 @@ import { $, $$, esc, timeAgo, toast, handleError, attachMic, openModal } from '.
 
 await mountShell({ active: 'storm', crumbs: '<span class="current">Storm</span>' });
 
+const TOOLS = ['Blender', 'Figma', 'Photoshop', 'Illustrator', 'Premiere Pro', 'After Effects', 'DaVinci Resolve', 'Procreate', 'Unreal Engine', 'Cinema 4D'];
+const EXAMPLES = [
+  ['A rainy neon city street at night', 'Blender'],
+  ['A 30-second product teaser with kinetic type', 'After Effects, Premiere Pro'],
+  ['A mobile app onboarding flow', 'Figma'],
+  ['A painted fantasy book cover', 'Procreate'],
+];
+const LOADING = ['Reading your references…', 'Breaking the job into parts…', 'Writing the steps…', 'Polishing the workflow…'];
+
 let projects = [];
 let sessions = [];
+let status = null;
+let refs = []; // uploaded reference images: { url, title }
+let current = null;
 try {
-  [{ projects }, { sessions }] = await Promise.all([api.get('/projects'), api.get('/storm')]);
+  [{ projects }, { sessions }, status] = await Promise.all([api.get('/projects'), api.get('/storm'), api.get('/storm/status')]);
 } catch (e) {
   handleError(e);
 }
@@ -17,92 +31,213 @@ $('#content').innerHTML = `
   <div class="storm">
     <header class="storm-hero">
       <span class="badge-icon">${icon('zap', 'icon-lg')}</span>
-      <h1>Storm an idea</h1>
-      <p class="muted mt-8">Describe what you’re working on. Storm gives you angles to push it further, and you can send the best ones to a task’s dossier.</p>
+      <h1>Storm a workflow</h1>
+      <p class="muted mt-8">Say what you want to make and the tools you’ll use. Storm breaks it into the parts you need to create and writes step-by-step instructions for each, ready to drop onto a task’s canvas.</p>
     </header>
-    <form class="composer storm-form" id="storm-form">
-      <textarea name="prompt" rows="3" placeholder="e.g. an opening scene on a crowded train platform" aria-label="What are you working on?"></textarea>
+    <form class="composer storm-form" id="storm-form" novalidate>
+      <textarea name="goal" rows="3" maxlength="500" placeholder="e.g. A rainy neon city street at night, camera at street level" aria-label="What do you want to make?"></textarea>
+      <div class="storm-tools">
+        <input name="tools" maxlength="200" placeholder="Tools, e.g. Blender, Substance Painter" aria-label="Tools">
+        <div class="tool-row">${TOOLS.map((t) => `<button type="button" class="tool-chip" data-tool="${esc(t)}">${esc(t)}</button>`).join('')}</div>
+      </div>
+      <div class="ref-row" id="ref-row"></div>
       <div class="composer-actions">
-        <span class="row gap-8"><button type="button" class="mic-btn" id="storm-mic" aria-label="Dictate">${icon('mic', 'icon-sm')}</button>
-          <select name="project" aria-label="Project"><option value="">No project</option>${projects.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></span>
-        <button class="btn btn-dark btn-sm">${icon('sparkles', 'icon-sm')} Storm it</button>
+        <span class="row gap-8">
+          <button type="button" class="mic-btn" id="storm-mic" aria-label="Dictate">${icon('mic', 'icon-sm')}</button>
+          <label class="ref-add">${icon('image', 'icon-sm')} Add reference<input type="file" accept="image/png,image/jpeg,image/webp" multiple class="sr-only" id="ref-input"></label>
+        </span>
+        <button class="btn btn-dark btn-sm" id="storm-go">${icon('sparkles', 'icon-sm')} <span>Build workflow</span></button>
       </div>
     </form>
-    <p class="placeholder-note">Storm uses built-in creative prompts in this build. It’s ready to be connected to an AI model later.</p>
-    <div class="ideas" id="ideas"></div>
+    <div class="examples" id="examples">${EXAMPLES.map(([g, t], i) => `<button type="button" class="example" data-ex="${i}">${icon('zap', 'icon-sm')} ${esc(g)} <span class="faint">· ${esc(t)}</span></button>`).join('')}</div>
+    <p class="engine" id="engine"></p>
+    <section id="result"></section>
     <section class="history" id="history"></section>
   </div>`;
 
-attachMic($('#storm-mic'), $('#storm-form').prompt);
+const form = $('#storm-form');
+attachMic($('#storm-mic'), form.goal);
+
+function renderEngine() {
+  const el = $('#engine');
+  if (!status) return;
+  el.innerHTML =
+    status.provider === 'offline'
+      ? `${icon('info', 'icon-sm')} No AI connected, so Storm gives a general outline. <a href="/help.html#storm-ai">Add a free key</a> for steps written for your tools.`
+      : `${icon('sparkles', 'icon-sm')} Powered by ${esc(status.label)}${status.vision ? ', reads reference images' : ''}.${status.keyed ? '' : ' <a href="/help.html#storm-ai">Add a free key</a> for faster, sharper results.'}`;
+}
+renderEngine();
+
+const syncChips = () => {
+  const have = form.tools.value.split(',').map((t) => t.trim().toLowerCase());
+  $$('[data-tool]').forEach((c) => c.classList.toggle('on', have.includes(c.dataset.tool.toLowerCase())));
+};
+$$('[data-tool]').forEach((c) =>
+  c.addEventListener('click', () => {
+    const list = form.tools.value.split(',').map((t) => t.trim()).filter(Boolean);
+    const i = list.findIndex((t) => t.toLowerCase() === c.dataset.tool.toLowerCase());
+    if (i >= 0) list.splice(i, 1);
+    else list.push(c.dataset.tool);
+    form.tools.value = list.join(', ');
+    syncChips();
+  })
+);
+form.tools.addEventListener('input', syncChips);
+$$('[data-ex]').forEach((b) =>
+  b.addEventListener('click', () => {
+    const [g, t] = EXAMPLES[+b.dataset.ex];
+    form.goal.value = g;
+    form.tools.value = t;
+    syncChips();
+    form.goal.focus();
+  })
+);
+
+// Reference images
+function renderRefs() {
+  $('#ref-row').innerHTML = refs
+    .map((r, i) => `<span class="ref-thumb" style="background-image:url('${esc(r.url)}')" title="${esc(r.title)}"><button type="button" data-rm-ref="${i}" aria-label="Remove reference">${icon('x', 'icon-sm')}</button></span>`)
+    .join('');
+  $$('[data-rm-ref]').forEach((b) =>
+    b.addEventListener('click', () => {
+      refs.splice(+b.dataset.rmRef, 1);
+      renderRefs();
+    })
+  );
+}
+$('#ref-input').addEventListener('change', async (e) => {
+  const files = [...e.target.files].slice(0, 3 - refs.length);
+  e.target.value = '';
+  for (const f of files) {
+    try {
+      const { url } = await api.upload(f);
+      refs.push({ url, title: f.name.replace(/\.[^.]+$/, '').slice(0, 40) });
+      renderRefs();
+    } catch (err) {
+      handleError(err);
+    }
+  }
+});
+
+// Result
+function renderResult(r) {
+  current = r;
+  const wf = r.workflow;
+  const steps = wf.items.reduce((s, it) => s + it.steps.length, 0);
+  $('#result').innerHTML = `
+    <div class="wf">
+      <div class="wf-head">
+        <div><h2 class="h2">${esc(wf.title)}</h2>
+          <p class="muted small mt-8">${wf.items.length} parts · ${steps} steps${wf.tools && wf.tools.length ? ' · ' + esc(wf.tools.join(', ')) : ''}${r.provider && r.provider.id === 'offline' ? ' · <span class="tag">Offline outline</span>' : ''}</p></div>
+        <div class="row gap-8"><button class="btn btn-light btn-sm" id="wf-copy">${icon('copy', 'icon-sm')} Copy</button><button class="btn btn-dark btn-sm" id="wf-place">${icon('layers', 'icon-sm')} Add to a task’s canvas</button></div>
+      </div>
+      ${wf.summary ? `<p class="wf-summary">${esc(wf.summary)}</p>` : ''}
+      ${wf.reference_notes ? `<p class="wf-ref">${icon('image', 'icon-sm')} ${esc(wf.reference_notes)}</p>` : ''}
+      <ol class="wf-parts">${wf.items
+        .map(
+          (it, i) => `<li class="wf-part" style="animation-delay:${i * 60}ms">
+            <div class="wf-part-head"><span class="wf-num">${i + 1}</span><div class="grow"><strong>${esc(it.name)}</strong>${it.goal ? `<p class="small muted">${esc(it.goal)}</p>` : ''}</div>${it.time ? `<span class="tag">${esc(it.time)}</span>` : ''}</div>
+            <ol class="wf-steps">${it.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></li>`
+        )
+        .join('')}</ol>
+      ${wf.tips && wf.tips.length ? `<div class="wf-tips"><strong>Tips</strong><ul>${wf.tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>` : ''}
+    </div>`;
+  $('#wf-copy').addEventListener('click', async () => {
+    const text = `${wf.title}\n\n${wf.items.map((it, i) => `${i + 1}. ${it.name}\n${it.steps.map((s, k) => `   ${k + 1}) ${s}`).join('\n')}`).join('\n\n')}`;
+    await navigator.clipboard.writeText(text).catch(() => {});
+    toast('Workflow copied');
+  });
+  $('#wf-place').addEventListener('click', () => placeOnTask(r));
+}
+
+// Pick a project and task (or create one), then open its dossier with the workflow on it.
+async function placeOnTask(r) {
+  if (!projects.length) return toast('Create a project first, then add the workflow to one of its tasks.', 'error');
+  const projectTasks = async (pid) => {
+    const d = await api.get(`/projects/${pid}`);
+    return [...d.phases.flatMap((ph) => ph.tasks), ...(d.unphased || [])];
+  };
+  openModal({
+    title: 'Add to a task’s canvas',
+    subtitle: 'The workflow lands on the task’s dossier as cards and step checklists.',
+    confirm: 'Open dossier',
+    body: `<label class="field"><span class="label">Project</span><select class="select" name="project">${projects.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label>
+      <label class="field"><span class="label">Task</span><select class="select" name="task"><option>Loading…</option></select></label>`,
+    onOpen: async (el) => {
+      const f = el.querySelector('form');
+      const load = async () => {
+        f.task.innerHTML = '<option>Loading…</option>';
+        try {
+          const tasks = await projectTasks(f.project.value);
+          f.task.innerHTML = `<option value="new">+ New task: ${esc(r.workflow.title.slice(0, 40))}</option>${tasks.map((t) => `<option value="${t.id}">${esc(t.title)}</option>`).join('')}`;
+        } catch (e) {
+          handleError(e);
+        }
+      };
+      f.project.addEventListener('change', load);
+      load();
+    },
+    onConfirm: async (_el, f) => {
+      let tid = f.task.value;
+      if (tid === 'new') {
+        const { task } = await api.post(`/projects/${f.project.value}/tasks`, { title: r.workflow.title.slice(0, 120), description: r.workflow.summary || r.goal });
+        tid = task.id;
+      }
+      location.href = `/dossier.html?task=${tid}&storm=${r.id}`;
+    },
+  });
+}
 
 function renderHistory() {
   $('#history').innerHTML = sessions.length
-    ? `<div class="section-head"><h2 class="h3">Recent storms</h2></div>${sessions
+    ? `<div class="section-head"><h2 class="h3">Recent workflows</h2></div>${sessions
         .slice(0, 8)
-        .map((s, i) => `<button class="history-item" style="width:100%;text-align:left" data-hist="${i}"><span class="truncate">${icon('zap', 'icon-sm')} ${esc(s.prompt)}</span><span class="tiny faint">${timeAgo(s.created_at)}</span></button>`)
+        .map((s, i) => `<button class="history-item" data-hist="${i}"><span class="truncate">${icon('zap', 'icon-sm')} ${esc(s.workflow.title || s.goal)}</span><span class="tiny faint">${s.workflow.items.length} parts · ${timeAgo(s.created_at)}</span></button>`)
         .join('')}`
     : '';
   $$('[data-hist]').forEach((b) =>
     b.addEventListener('click', () => {
       const s = sessions[+b.dataset.hist];
-      $('#storm-form').prompt.value = s.prompt;
-      renderIdeas(s.ideas);
+      form.goal.value = s.goal;
+      form.tools.value = (s.tools || []).join(', ');
+      syncChips();
+      renderResult({ ...s, used_images: 0 });
+      $('#result').scrollIntoView({ behavior: 'smooth', block: 'start' });
     })
   );
 }
 
-function renderIdeas(ideas) {
-  $('#ideas').innerHTML = ideas
-    .map(
-      (i, n) => `<div class="idea-card" style="animation-delay:${n * 50}ms"><div class="eyebrow">${esc(i.label)}</div><p>${esc(i.text)}</p>
-        <div class="row gap-8"><button class="btn btn-light btn-sm" data-copy="${n}">${icon('copy', 'icon-sm')} Copy</button><button class="btn btn-light btn-sm" data-task="${n}">${icon('plus', 'icon-sm')} Make it a task</button></div></div>`
-    )
-    .join('');
-  $$('[data-copy]').forEach((b) =>
-    b.addEventListener('click', async () => {
-      await navigator.clipboard.writeText(ideas[+b.dataset.copy].text).catch(() => {});
-      toast('Copied');
-    })
-  );
-  $$('[data-task]').forEach((b) =>
-    b.addEventListener('click', () => {
-      const idea = ideas[+b.dataset.task];
-      if (!projects.length) return toast('Create a project first', 'error');
-      openModal({
-        title: 'Turn this into a task',
-        confirm: 'Create task',
-        body: `<label class="field"><span class="label">Project</span><select class="select" name="project">${projects.map((p) => `<option value="${p.id}" ${String(p.id) === $('#storm-form').project.value ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
-          <label class="field"><span class="label">Title</span><input class="input" name="title" value="${esc(idea.label)}: ${esc($('#storm-form').prompt.value.slice(0, 60))}"></label>
-          <label class="field"><span class="label">Brief</span><textarea class="textarea" name="description" rows="3">${esc(idea.text)}</textarea></label>`,
-        onConfirm: async (_el, form) => {
-          const { task } = await api.post(`/projects/${form.project.value}/tasks`, { title: form.title.value, description: form.description.value });
-          toast('Task created');
-          location.href = `/dossier.html?task=${task.id}`;
-        },
-      });
-    })
-  );
-}
-
-$('#storm-form').addEventListener('submit', async (e) => {
+form.addEventListener('submit', async (e) => {
   e.preventDefault();
-  const f = e.currentTarget;
-  const prompt = f.prompt.value.trim();
-  if (!prompt) return toast('Tell Storm what you’re working on.', 'error');
-  const btn = f.querySelector('.btn-dark');
+  const goal = form.goal.value.trim();
+  if (!goal) {
+    form.goal.focus();
+    return toast('Tell Storm what you want to make.', 'error');
+  }
+  const btn = $('#storm-go');
+  const label = btn.querySelector('span');
   btn.disabled = true;
+  btn.classList.add('loading');
+  let k = refs.length ? 0 : 1;
+  label.textContent = LOADING[k];
+  const ticker = setInterval(() => (label.textContent = LOADING[(k = Math.min(LOADING.length - 1, k + 1))]), 2600);
+  $('#result').innerHTML = `<div class="wf wf-loading"><div class="skeleton" style="height:22px;width:50%"></div><div class="skeleton mt-16" style="height:80px"></div><div class="skeleton mt-16" style="height:80px"></div></div>`;
   try {
-    const r = await api.post('/storm', { prompt, project_id: f.project.value || null });
-    renderIdeas(r.ideas);
-    sessions.unshift({ prompt, ideas: r.ideas, created_at: new Date().toISOString() });
+    const r = await api.post('/storm/workflow', { goal, tools: form.tools.value, references: refs.map((x) => ({ kind: 'image', ...x })) });
+    renderResult(r);
+    sessions.unshift({ id: r.id, goal, tools: r.tools, workflow: r.workflow, provider: r.provider, created_at: new Date().toISOString() });
     renderHistory();
   } catch (err) {
+    $('#result').innerHTML = '';
     handleError(err);
   } finally {
+    clearInterval(ticker);
     btn.disabled = false;
+    btn.classList.remove('loading');
+    label.textContent = 'Build workflow';
   }
 });
-$('#storm-form').prompt.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('#storm-form').requestSubmit();
+form.goal.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) form.requestSubmit();
 });
 renderHistory();

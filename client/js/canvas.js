@@ -256,8 +256,11 @@ export function initCanvas(stage, opts) {
     }
     const b = bounds(nodes);
     const pad = 110;
-    const zoom = Math.min(maxZoom, Math.max(MIN_ZOOM, Math.min((r.width - pad * 2) / (b.maxX - b.minX || 1), (r.height - pad * 2) / (b.maxY - b.minY || 1))));
-    view = { zoom, x: (r.width - (b.maxX - b.minX) * zoom) / 2 - b.minX * zoom, y: (r.height - (b.maxY - b.minY) * zoom) / 2 - b.minY * zoom };
+    // Leave room for an open side panel so nothing ends up hidden behind it.
+    const side = stage.querySelector('.side');
+    const w = r.width - (side ? side.offsetWidth + 24 : 0);
+    const zoom = Math.min(maxZoom, Math.max(MIN_ZOOM, Math.min((w - pad * 2) / (b.maxX - b.minX || 1), (r.height - pad * 2) / (b.maxY - b.minY || 1))));
+    view = { zoom, x: (w - (b.maxX - b.minX) * zoom) / 2 - b.minX * zoom, y: (r.height - (b.maxY - b.minY) * zoom) / 2 - b.minY * zoom };
     applyView();
   }
   const fit = () => fitTo(data.nodes);
@@ -304,7 +307,7 @@ export function initCanvas(stage, opts) {
           <div class="check-items">${items
             .map(
               (it, i) => `<div class="check-item${it.done ? ' done' : ''}"><input type="checkbox" data-check="${i}" ${it.done ? 'checked' : ''} aria-label="Done">
-                <input type="text" data-item="${i}" value="${esc(it.text)}" placeholder="List item"><button class="icon-btn" data-remove-item="${i}" aria-label="Remove item">${icon('x', 'icon-sm')}</button></div>`
+                <textarea rows="1" class="item-text" data-item="${i}" placeholder="List item">${esc(it.text)}</textarea><button class="icon-btn" data-remove-item="${i}" aria-label="Remove item">${icon('x', 'icon-sm')}</button></div>`
             )
             .join('')}</div>
           <button class="add-item" data-add-item>${icon('plus', 'icon-sm')} Add item</button>${ports}${resize}</div>`;
@@ -329,6 +332,12 @@ export function initCanvas(stage, opts) {
         return '';
     }
   }
+  // Checklist items wrap onto several lines; size each box to its text.
+  const autosize = (ta) => {
+    ta.style.height = '0px';
+    ta.style.height = ta.scrollHeight + 'px';
+  };
+  const autosizeIn = (root) => root.querySelectorAll('.item-text').forEach(autosize);
   const toEl = (html) => {
     const t = document.createElement('template');
     t.innerHTML = html.trim();
@@ -339,11 +348,13 @@ export function initCanvas(stage, opts) {
     if (!el) return;
     if (n.type === 'frame') nodesEl.prepend(el);
     else nodesEl.appendChild(el);
+    if (n.type === 'checklist') autosizeIn(el);
   }
   function render() {
     const frames = data.nodes.filter((n) => n.type === 'frame');
     const others = data.nodes.filter((n) => n.type !== 'frame');
     nodesEl.innerHTML = [...frames, ...others].map(nodeHtml).join('');
+    autosizeIn(nodesEl);
     renderEdges();
     renderPins();
     emptyEl.hidden = data.nodes.length > 0;
@@ -352,7 +363,11 @@ export function initCanvas(stage, opts) {
   function rerenderNode(id) {
     const n = byId(id);
     const el = elFor(id);
-    if (n && el) el.replaceWith(toEl(nodeHtml(n)));
+    if (n && el) {
+      const fresh = toEl(nodeHtml(n));
+      el.replaceWith(fresh);
+      autosizeIn(fresh);
+    }
     scheduleEdges();
   }
   function moveEl(n) {
@@ -410,8 +425,14 @@ export function initCanvas(stage, opts) {
   }
 
   // ---------- Selection ----------
+  let selFrame = 0;
   function paintSelection() {
     nodesEl.querySelectorAll('.node').forEach((el) => el.classList.toggle('selected', selected.has(el.dataset.id)));
+    if (opts.onSelectionChange && !selFrame)
+      selFrame = requestAnimationFrame(() => {
+        selFrame = 0;
+        opts.onSelectionChange([...selected].map(byId).filter(Boolean));
+      });
   }
   function select(id, additive = false) {
     const hadEdge = selectedEdge;
@@ -582,6 +603,92 @@ export function initCanvas(stage, opts) {
     fitTo(copies, 1);
     return copies;
   }
+  // Lay out a Storm workflow: overview note, then one process card per part (chained
+  // left to right like the workflow template) with its steps as a checklist below.
+  // Everything sits in a frame; selected references are linked to the overview.
+  function insertWorkflow(wf, refIds = []) {
+    const items = wf.items || [];
+    if (!items.length) return [];
+    checkpoint();
+    const PAD = 44;
+    const COL = 300;
+    const GAP = 56;
+    const CARD_H = 150;
+    const TOP = PAD + 78;
+    const estLines = (t, w) => Math.max(1, Math.ceil((String(t).length * 6.9) / (w - 64)));
+    const nodes = [];
+    const edges = [];
+    const listHtml = (arr) => `<ul>${arr.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`;
+    const overview =
+      (wf.summary ? `<p>${esc(wf.summary)}</p>` : '') +
+      (wf.tools && wf.tools.length ? `<p><b>Tools:</b> ${esc(wf.tools.join(', '))}</p>` : '') +
+      (wf.reference_notes ? `<p><b>From your reference:</b> ${esc(wf.reference_notes)}</p>` : '') +
+      (wf.tips && wf.tips.length ? `<p><b>Tips</b></p>${listHtml(wf.tips)}` : '');
+    const heading = { id: newId(), type: 'text', x: PAD, y: PAD, w: 640, h: 48, title: wf.title || 'Storm workflow' };
+    const noteH = Math.min(440, 120 + Math.ceil(overview.replace(/<[^>]+>/g, '').length / 44) * 19);
+    const note = { id: newId(), type: 'note', x: PAD, y: TOP, w: 340, h: noteH, size: 's', body: overview || '<p>Workflow overview</p>', author: 'Storm' };
+    nodes.push(heading, note);
+    let prev = null;
+    let maxY = TOP + noteH;
+    items.forEach((it, i) => {
+      const x = PAD + 340 + GAP + i * COL;
+      const card = {
+        id: newId(),
+        type: 'card',
+        x,
+        y: TOP,
+        w: COL - 40,
+        h: CARD_H,
+        title: `${i + 1}. ${it.name}`,
+        body: [it.goal, it.time ? `Time: ${it.time}` : ''].filter(Boolean).join('\n\n'),
+        placeholder: 'What this part should look like…',
+      };
+      const listW = COL - 40;
+      const listH = 58 + it.steps.reduce((sum, st) => sum + estLines(st, listW) * 19 + 6, 0) + 36;
+      const list = {
+        id: newId(),
+        type: 'checklist',
+        x,
+        y: TOP + CARD_H + 60,
+        w: listW,
+        h: listH,
+        title: `Steps · ${it.name}`,
+        items: it.steps.map((t) => ({ text: t, done: false })),
+      };
+      nodes.push(card, list);
+      edges.push({ id: newId(), from: card.id, to: list.id });
+      edges.push({ id: newId(), from: prev ? prev.id : note.id, to: card.id });
+      prev = card;
+      maxY = Math.max(maxY, list.y + listH);
+    });
+    const right = PAD + 340 + GAP + items.length * COL - 40;
+    const frame = { id: newId(), type: 'frame', x: 0, y: 0, w: right + PAD, h: maxY + PAD, title: `Storm · ${wf.title || 'Workflow'}` };
+    nodes.unshift(frame);
+
+    // Place it beside the references if any are selected, otherwise in free space.
+    const refs = refIds.map(byId).filter(Boolean);
+    let dx;
+    let dy;
+    if (refs.length) {
+      const b = bounds(refs);
+      dx = b.maxX + 140;
+      dy = b.minY;
+    } else {
+      ({ dx, dy } = freeSpotFor(nodes));
+    }
+    const copies = insertClones(nodes, edges, Math.round(dx), Math.round(dy));
+    // Link each reference to the overview note.
+    const noteCopy = copies[2];
+    refs.forEach((r) => {
+      if (r.type !== 'frame') data.edges.push({ id: newId(), from: r.id, to: noteCopy.id });
+    });
+    scheduleEdges();
+    markDirty();
+    fitTo(refs.length ? [...refs, ...copies] : copies, 1);
+    setSelection([]);
+    return copies;
+  }
+
   function addImages(files, at = null) {
     const list = [...files].filter((f) => f.type.startsWith('image/'));
     if (!list.length) return;
@@ -954,7 +1061,10 @@ export function initCanvas(stage, opts) {
     if (f === 'body') n.body = e.target.value;
     else if (f === 'title') n.title = e.target.textContent;
     else if (f === 'html') n.body = e.target.innerHTML;
-    else if (e.target.dataset.item !== undefined) n.items[+e.target.dataset.item].text = e.target.value;
+    else if (e.target.dataset.item !== undefined) {
+      n.items[+e.target.dataset.item].text = e.target.value;
+      autosize(e.target);
+    }
     markDirty();
   });
   nodesEl.addEventListener('keydown', (e) => {
@@ -1169,7 +1279,7 @@ export function initCanvas(stage, opts) {
         .join('')}</div></div>
       <div class="ap-sec"><div class="ap-label">Quick actions</div><div class="ap-actions">
         <button type="button" class="ap-item" data-ap-act="inspo">${icon('target', 'icon-sm')}<span>Add inspo images</span></button>
-        <button type="button" class="ap-item" data-ap-act="storm">${icon('zap', 'icon-sm')}<span>Storm ideas</span></button>
+        <button type="button" class="ap-item" data-ap-act="storm">${icon('zap', 'icon-sm')}<span>Storm a workflow</span></button>
         <button type="button" class="ap-item" data-ap-act="deliverable">${icon('flag', 'icon-sm')}<span>Add deliverable link</span></button>
       </div></div>`,
       { className: 'add-panel' }
@@ -1415,6 +1525,8 @@ export function initCanvas(stage, opts) {
     fit,
     insertTemplate,
     openInspo: () => inspoInput.click(),
+    getSelected: () => [...selected].map(byId).filter(Boolean).map((n) => structuredClone(n)),
+    insertWorkflow,
     emptyLinkId: () => (data.nodes.find((n) => n.type === 'link' && !n.url) || {}).id || null,
     addImages,
     setPins(list) {

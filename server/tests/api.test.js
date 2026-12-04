@@ -6,6 +6,10 @@ const os = require('os');
 const path = require('path');
 
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'atelier-test-'));
+process.env.NODE_ENV = 'test';
+// Tests never call real AI services.
+for (const k of ['GEMINI_API_KEY', 'GROQ_API_KEY', 'STORM_API_BASE']) process.env[k] = '';
+process.env.STORM_DISABLE_POLLINATIONS = '1';
 const { app } = require('../index');
 
 let server;
@@ -87,4 +91,30 @@ test('dossier templates and deliverable links', async () => {
   assert.ok((await call('GET', '/deliverables')).body.deliverables.some((x) => x.title === 'Cut v3'));
   assert.equal((await call('DELETE', `/deliverables/${d.body.deliverable.id}`)).status, 200);
   assert.equal((await call('GET', `/tasks/${id}/deliverables`)).body.deliverables.length, 0);
+});
+
+test('storm builds a workflow (offline outline without an AI key)', async () => {
+  await call('POST', '/auth/login', { email: 'demo@atelier.app', password: 'atelier123' });
+  assert.equal((await call('GET', '/storm/status')).body.provider, 'offline');
+  assert.equal((await call('POST', '/storm/workflow', { goal: '' })).status, 400);
+  const r = await call('POST', '/storm/workflow', {
+    goal: 'a city scene in Blender',
+    tools: 'Blender, Substance Painter',
+    references: [{ kind: 'image', url: '/uploads/../../etc/passwd', title: 'evil' }, { kind: 'text', title: 'Mood', text: 'rainy neon' }],
+  });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.provider.id, 'offline');
+  assert.equal(r.body.used_images, 0);
+  assert.ok(r.body.workflow.items.length >= 3);
+  assert.ok(r.body.workflow.items.every((it) => it.name && it.steps.length));
+  assert.deepEqual(r.body.workflow.tools, ['Blender', 'Substance Painter']);
+  assert.equal((await call('POST', '/storm/workflow', { goal: 'too fast' })).status, 429);
+  const hist = await call('GET', '/storm');
+  assert.ok(hist.body.sessions.some((x) => x.id === r.body.id));
+  assert.equal((await call('GET', `/storm/${r.body.id}`)).body.session.goal, 'a city scene in Blender');
+});
+
+test('storm parses fenced JSON from AI replies', () => {
+  const { parseJSON } = require('../ai');
+  assert.deepEqual(parseJSON('Sure!\n```json\n{"title":"x","items":[]}\n```'), { title: 'x', items: [] });
 });

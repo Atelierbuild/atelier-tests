@@ -1,5 +1,11 @@
 // Atelier server: serves the vanilla front end from /client and the JSON API under /api.
 const path = require('path');
+// Optional settings (AI keys, port…) from a .env file in the project folder.
+try {
+  process.loadEnvFile(path.join(__dirname, '..', '.env'));
+} catch {
+  /* no .env file: that's fine */
+}
 const fs = require('fs');
 const crypto = require('crypto');
 const express = require('express');
@@ -61,6 +67,7 @@ app.use('/api', require('./routes/projects'));
 app.use('/api', require('./routes/tasks'));
 app.use('/api', require('./routes/social'));
 app.use('/api', require('./routes/spring'));
+app.use('/api', require('./routes/storm'));
 
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found.' }));
 

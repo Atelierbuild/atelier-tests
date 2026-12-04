@@ -275,7 +275,7 @@ function showInitiation() {
     })
   );
   $('[data-chip="storm"]').addEventListener('click', async () => {
-    if (await start('storm')) showStorm();
+    if (await start('blank')) showStorm();
   });
 }
 
@@ -336,7 +336,8 @@ async function openCanvas(id) {
     },
     onPinClick: (id) => showComments(false, id),
     templates,
-    onStorm: () => showStorm(),
+    onStorm: () => (sidePanel === 'storm' ? null : showStorm()),
+    onSelectionChange: () => sidePanel === 'storm' && renderStormRefs(),
     onLinkRequest: (nodeId) => openDeliverableModal(nodeId),
   });
   // Bottom-left page switcher
@@ -600,46 +601,201 @@ function showDetails() {
   );
 }
 
-function showStorm(ideas = null, prompt = '') {
+// ---------- Storm: describe what to make → step-by-step workflow on the canvas ----------
+const TOOL_SUGGESTIONS = ['Blender', 'Figma', 'Photoshop', 'Illustrator', 'Premiere Pro', 'After Effects', 'DaVinci Resolve', 'Procreate', 'Unreal Engine', 'Cinema 4D'];
+const STORM_STEPS = ['Reading your references…', 'Breaking the job into parts…', 'Writing the steps…', 'Laying out the workflow…'];
+let stormStatus = null;
+let stormDraft = { goal: '', tools: '' };
+let stormLast = null;
+
+const stripHtml = (h) => String(h || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+function nodeToRef(n) {
+  switch (n.type) {
+    case 'image':
+      return n.url ? { kind: 'image', url: n.url, title: n.title || 'Reference image' } : null;
+    case 'note':
+      return { kind: 'text', title: 'Note', text: stripHtml(n.body) };
+    case 'sticky':
+      return { kind: 'text', title: 'Sticky', text: n.body || '' };
+    case 'card':
+      return { kind: 'text', title: n.title || 'Card', text: n.body || '' };
+    case 'checklist':
+      return { kind: 'text', title: n.title || 'Checklist', text: (n.items || []).map((i) => i.text).filter(Boolean).join('; ') };
+    case 'text':
+      return { kind: 'text', title: 'Heading', text: n.title || '' };
+    case 'link':
+      return n.url ? { kind: 'text', title: n.title || 'Link', text: n.url } : null;
+    default:
+      return null;
+  }
+}
+const refNodes = () => (canvas ? canvas.getSelected().filter((n) => nodeToRef(n) && (n.type !== 'text' || n.title)) : []);
+
+function renderStormRefs() {
+  const box = stage.querySelector('#storm-refs');
+  if (!box) return;
+  const nodes = refNodes();
+  box.innerHTML = nodes.length
+    ? `<div class="storm-ref-list">${nodes
+        .slice(0, 8)
+        .map((n) =>
+          n.type === 'image'
+            ? `<span class="storm-ref img" title="${esc(n.title || '')}" style="background-image:url('${esc(n.url)}')"></span>`
+            : `<span class="storm-ref txt">${icon(n.type === 'sticky' ? 'sticky' : n.type === 'checklist' ? 'checklist' : 'note', 'icon-sm')}<span>${esc((n.title && n.type !== 'note' && n.type !== 'sticky' ? n.title : stripHtml(n.body || '')).slice(0, 28) || n.type)}</span></span>`
+        )
+        .join('')}</div><p class="tiny muted mt-8">${nodes.length} selected on the canvas. Storm will build around ${nodes.length > 1 ? 'them' : 'it'}.</p>`
+    : `<div class="storm-ref-empty">${icon('image', 'icon-sm')}<span>Select images, notes or cards on the canvas to use them as references. <button type="button" class="link-btn" id="storm-upload-ref">Upload an image</button></span></div>`;
+  box.querySelector('#storm-upload-ref')?.addEventListener('click', () => canvas.openInspo());
+}
+
+function stormEngineHtml() {
+  if (!stormStatus) return '';
+  if (stormStatus.provider === 'offline') return `${icon('info', 'icon-sm')} Offline outline. <a href="/help.html#storm-ai">Add a free AI key</a> for real steps.`;
+  return `${icon('sparkles', 'icon-sm')} ${esc(stormStatus.label)}${stormStatus.vision ? ' · reads images' : ''}${stormStatus.keyed ? '' : ' · <a href="/help.html#storm-ai">add a free key for faster, sharper results</a>'}`;
+}
+
+async function showStorm() {
+  if (!canvas) return;
+  const engine = stormEngineHtml();
   const side = openSide(
     'storm',
     `<div class="side-head"><h2 class="h3">${icon('zap', 'icon-sm')} Storm</h2><button class="icon-btn" data-close-side aria-label="Close">${icon('x', 'icon-sm')}</button></div>
-     <div class="side-body">
-       <form id="storm-form" class="composer" style="padding:10px"><textarea name="prompt" rows="3" placeholder="What are you stuck on? e.g. the opening scene of ${esc(task().title)}" aria-label="Storm prompt">${esc(prompt)}</textarea>
-         <div class="composer-actions"><span></span><button class="btn btn-dark btn-sm">${icon('sparkles', 'icon-sm')} Storm it</button></div></form>
-       <div class="mt-16" id="storm-ideas">${
-         ideas
-           ? ideas.map((i, n) => `<div class="idea"><strong>${esc(i.label)}</strong>${esc(i.text)}<div class="mt-8"><button class="btn btn-light btn-sm" data-add-idea="${n}">${icon('plus', 'icon-sm')} Add to canvas</button></div></div>`).join('') +
-             `<button class="btn btn-dark btn-sm btn-block" id="add-all">${icon('sticky', 'icon-sm')} Add all as stickies</button>`
-           : '<p class="small muted">Storm gives you angles to push an idea further. Ideas land on the canvas as sticky notes.</p>'
-       }</div>
-       <p class="placeholder-note">Storm uses built-in prompts in this build. It can be connected to an AI model later.</p>
+     <div class="side-body storm-body">
+       <p class="storm-intro">Say what you want to make and the tools you’ll use. Storm breaks it into parts and writes step-by-step instructions onto the canvas.</p>
+       <form id="storm-form" class="storm-form" novalidate>
+         <label class="field"><span class="label">What do you want to make?</span>
+           <textarea class="textarea" name="goal" rows="3" maxlength="500" placeholder="e.g. A rainy neon city street at night, camera at street level">${esc(stormDraft.goal)}</textarea></label>
+         <label class="field"><span class="label">Tools</span>
+           <input class="input" name="tools" maxlength="200" placeholder="e.g. Blender, Substance Painter" value="${esc(stormDraft.tools)}"></label>
+         <div class="tool-chips">${TOOL_SUGGESTIONS.map((t) => `<button type="button" class="tool-chip" data-tool-chip="${esc(t)}">${esc(t)}</button>`).join('')}</div>
+         <div class="field"><span class="label">References</span><div id="storm-refs"></div></div>
+         <button class="btn btn-dark btn-block storm-go" id="storm-go">${icon('sparkles', 'icon-sm')} <span>Build workflow</span></button>
+       </form>
+       <div id="storm-result"></div>
+       <div id="storm-history"></div>
+       <p class="storm-engine" id="storm-engine">${engine}</p>
      </div>`
   );
-  side.querySelector('#storm-form').addEventListener('submit', async (e) => {
+  const form = side.querySelector('#storm-form');
+  const syncChips = () => {
+    const have = form.tools.value.split(',').map((t) => t.trim().toLowerCase());
+    side.querySelectorAll('[data-tool-chip]').forEach((c) => c.classList.toggle('on', have.includes(c.dataset.toolChip.toLowerCase())));
+  };
+  form.goal.addEventListener('input', () => (stormDraft.goal = form.goal.value));
+  form.tools.addEventListener('input', () => {
+    stormDraft.tools = form.tools.value;
+    syncChips();
+  });
+  side.querySelectorAll('[data-tool-chip]').forEach((c) =>
+    c.addEventListener('click', () => {
+      const list = form.tools.value.split(',').map((t) => t.trim()).filter(Boolean);
+      const i = list.findIndex((t) => t.toLowerCase() === c.dataset.toolChip.toLowerCase());
+      if (i >= 0) list.splice(i, 1);
+      else list.push(c.dataset.toolChip);
+      form.tools.value = list.join(', ');
+      stormDraft.tools = form.tools.value;
+      syncChips();
+    })
+  );
+  form.goal.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) form.requestSubmit();
+  });
+  syncChips();
+  renderStormRefs();
+  if (stormLast) renderStormResult(stormLast);
+  renderStormHistory();
+  if (!stormStatus)
+    api
+      .get('/storm/status')
+      .then((st) => {
+        stormStatus = st;
+        const el = stage.querySelector('#storm-engine');
+        if (el) el.innerHTML = stormEngineHtml();
+      })
+      .catch(() => {});
+
+  form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const p = e.currentTarget.prompt.value.trim();
-    if (!p) return;
+    const goal = form.goal.value.trim();
+    if (!goal) {
+      form.goal.focus();
+      return toast('Tell Storm what you want to make.');
+    }
+    const refsUsed = refNodes();
+    const btn = form.querySelector('#storm-go');
+    const label = btn.querySelector('span');
+    btn.disabled = true;
+    btn.classList.add('loading');
+    let k = 0;
+    label.textContent = refsUsed.length ? STORM_STEPS[0] : STORM_STEPS[1];
+    const ticker = setInterval(() => {
+      k = Math.min(STORM_STEPS.length - 1, k + 1);
+      label.textContent = STORM_STEPS[Math.max(refsUsed.length ? 0 : 1, k)];
+    }, 2600);
     try {
-      const r = await api.post('/storm', { prompt: p, project_id: task().project_id });
-      showStorm(r.ideas, p);
+      const r = await api.post('/storm/workflow', {
+        goal,
+        tools: form.tools.value,
+        task_id: taskId,
+        references: refsUsed.map(nodeToRef).filter(Boolean),
+      });
+      canvas.insertWorkflow(r.workflow, refsUsed.map((n) => n.id));
+      stormLast = r;
+      const steps = r.workflow.items.reduce((s, it) => s + it.steps.length, 0);
+      toast(`Added ${r.workflow.items.length} parts and ${steps} steps to the canvas`);
+      renderStormResult(r);
+      stormHistory = null;
+      renderStormHistory();
     } catch (err) {
       handleError(err);
+    } finally {
+      clearInterval(ticker);
+      btn.disabled = false;
+      btn.classList.remove('loading');
+      label.textContent = 'Build workflow';
     }
   });
-  if (ideas) {
-    side.querySelectorAll('[data-add-idea]').forEach((b) =>
-      b.addEventListener('click', () => {
-        const i = ideas[+b.dataset.addIdea];
-        canvas.addStickies([`${i.label}: ${i.text}`]);
-        toast('Added to canvas');
-      })
-    );
-    side.querySelector('#add-all').addEventListener('click', () => {
-      canvas.addStickies(ideas.map((i) => `${i.label}: ${i.text}`));
-      toast(`${ideas.length} stickies added`);
-    });
+}
+
+function renderStormResult(r) {
+  const box = stage.querySelector('#storm-result');
+  if (!box) return;
+  const wf = r.workflow;
+  box.innerHTML = `<div class="storm-result">
+      <div class="row between"><strong>${esc(wf.title)}</strong>${r.provider && r.provider.id === 'offline' ? '<span class="tag">Offline outline</span>' : ''}</div>
+      ${wf.summary ? `<p class="small muted mt-8">${esc(wf.summary)}</p>` : ''}
+      <ol class="storm-parts">${wf.items.map((it) => `<li><span>${esc(it.name)}</span><span class="tiny muted">${it.steps.length} steps${it.time ? ' · ' + esc(it.time) : ''}</span></li>`).join('')}</ol>
+      ${r.used_images ? `<p class="tiny muted">${icon('image', 'icon-sm')} Used ${r.used_images} reference image${r.used_images > 1 ? 's' : ''}</p>` : ''}
+      <div class="row gap-8 mt-8"><button type="button" class="btn btn-light btn-sm" id="storm-again">${icon('refresh', 'icon-sm')} Try again</button></div>
+    </div>`;
+  box.querySelector('#storm-again').addEventListener('click', () => stage.querySelector('#storm-form')?.requestSubmit());
+}
+
+let stormHistory = null;
+async function renderStormHistory() {
+  const box = stage.querySelector('#storm-history');
+  if (!box) return;
+  try {
+    if (!stormHistory) stormHistory = (await api.get('/storm')).sessions;
+  } catch {
+    return;
   }
+  const list = stormHistory.filter((s) => !stormLast || s.id !== stormLast.id).slice(0, 5);
+  if (!list.length) {
+    box.innerHTML = '';
+    return;
+  }
+  box.innerHTML = `<div class="storm-hist-head">Recent workflows</div>${list
+    .map((s) => `<button type="button" class="storm-hist" data-hist="${s.id}"><span class="truncate">${esc(s.workflow.title || s.goal)}</span><span class="tiny muted">${timeAgo(s.created_at)} · Add</span></button>`)
+    .join('')}`;
+  box.querySelectorAll('[data-hist]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const s = stormHistory.find((x) => x.id === +b.dataset.hist);
+      if (!s) return;
+      canvas.insertWorkflow(s.workflow, refNodes().map((n) => n.id));
+      toast('Workflow added to the canvas');
+    })
+  );
 }
 
 const toggle = (kind, fn) => () => {
@@ -670,9 +826,34 @@ window.addEventListener('beforeunload', (e) => {
   }
 });
 
+// Coming from the Storm page with a workflow to place on this task's canvas.
+async function placeStormFromUrl() {
+  const sid = Number(params().storm);
+  if (!sid) return;
+  history.replaceState(null, '', `?task=${taskId}`);
+  try {
+    if (!dossier.initialized) {
+      const { page_id, pages } = await api.post(`/tasks/${taskId}/dossier/init`, { template: 'blank' });
+      dossier.initialized = true;
+      dossier.pages = pages;
+      await openCanvas(page_id);
+    }
+    const { session } = await api.get(`/storm/${sid}`);
+    canvas.insertWorkflow(session.workflow);
+    stormLast = { ...session, used_images: 0 };
+    toast('Storm workflow added to the canvas');
+    showStorm();
+  } catch (e) {
+    handleError(e);
+  }
+}
+
 // First launch → initiation. Every launch after → straight to the canvas.
 if (dossier.initialized && dossier.pages.length) {
   await openCanvas();
+  await placeStormFromUrl();
+} else if (params().storm) {
+  await placeStormFromUrl();
 } else {
   showInitiation();
 }

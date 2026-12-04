@@ -82,8 +82,9 @@ async function render() {
             ${!d.upgrading && field.upgrade_error && !field.detailed && field.can_upgrade ? `<div class="notice-card mt-16">${icon('info')}<div class="grow"><strong>Spring couldn’t write a more detailed path yet</strong>
                 <p class="small muted">${esc(/quota|limit|429/i.test(field.upgrade_error) ? 'The AI’s free limit is used up for now. It resets within a day; adding a second free key (Groq) in .env avoids this.' : field.upgrade_error)}</p></div>
                 <button class="btn btn-light btn-sm" id="upgrade">Try again</button></div>` : ''}
-            ${d.upgrading ? `<div class="building-card mt-16">${icon('sparkles')}<div><strong>Writing a more detailed path…</strong><p class="small muted">Spring’s AI is expanding this path with more lessons, videos and stage deliverables. It updates here when it’s ready.</p></div></div>` : ''}
-            <div class="section-head mt-24" id="path"><h2 class="h3">Your path</h2><span class="small muted">${me.done}/${lessons.length} lessons · hand in each stage’s 3 deliverables to level up</span></div>
+            ${d.upgrading ? `<div class="building-card mt-16">${icon('sparkles')}<div><strong>${field.detailed ? 'Regenerating this path…' : 'Writing a more detailed path…'}</strong><p class="small muted">Spring’s AI is expanding this path with more lessons, videos and stage deliverables. It updates here when it’s ready.</p></div></div>` : ''}
+            <div class="section-head mt-24" id="path"><h2 class="h3">Your path</h2><span class="row gap-12"><span class="small muted">${me.done}/${lessons.length} lessons · hand in each stage’s 3 deliverables to level up</span>
+              ${field.can_regenerate && !d.upgrading ? `<button class="btn btn-light btn-sm" id="regenerate">${icon('refresh', 'icon-sm')} Regenerate path</button>` : ''}</span></div>
             <nav class="stage-tabs">${STAGES.map((lv) => `<a href="#stage-${lv}" class="${me.level === lv ? 'on' : ''}">${me.stages[lv].complete ? icon('checkCircle', 'icon-sm') : ''}${LEVEL_LABEL[lv]}<span>${me.stages[lv].done}/${me.stages[lv].of}</span></a>`).join('')}</nav>
             ${lessons.length ? STAGES.map((lv) => stageSection(lv, lessons, deliverables, me)).join('') : emptyState('cap', 'No lessons yet', 'This path is being written.')}
             <div class="section-head mt-24" id="roles"><h2 class="h3">Projects looking for you</h2><span class="small muted">Matched to this path and your level</span></div>
@@ -95,6 +96,27 @@ async function render() {
 
   clearTimeout(poll);
   if (building || d.upgrading) poll = setTimeout(() => render().catch(() => {}), building ? 2500 : 5000);
+  $('#regenerate')?.addEventListener('click', () =>
+    openModal({
+      title: `Regenerate the ${field.name} path?`,
+      subtitle: 'Spring’s AI writes the whole path again: new lessons, videos and outlines for each stage.',
+      confirm: 'Regenerate',
+      body: `<ul class="confirm-points">
+        <li>${icon('check', 'icon-sm')} The current path stays up until the new one is ready.</li>
+        <li>${icon('check', 'icon-sm')} Hand-ins are kept. If anyone has handed in work, the deliverables stay the same.</li>
+        <li>${icon('info', 'icon-sm')} Lessons marked complete on this path are reset for everyone.</li>
+        <li>${icon('info', 'icon-sm')} If the AI isn’t available (e.g. its free limit is used up), nothing changes.</li></ul>`,
+      onConfirm: async () => {
+        try {
+          await api.post(`/spring/fields/${field.slug}/upgrade`);
+          toast('Regenerating the path. It updates here when it’s ready.');
+        } catch (e) {
+          handleError(e);
+        }
+        render();
+      },
+    })
+  );
   $('#upgrade')?.addEventListener('click', async () => {
     try {
       await api.post(`/spring/fields/${field.slug}/upgrade`);

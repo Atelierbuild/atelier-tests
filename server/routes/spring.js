@@ -555,7 +555,11 @@ router.post(
     if (!f) throw httpError(404, 'Field not found.');
     if (!aiAvailable()) throw httpError(400, 'No AI is set up on this server.');
     if (isBuilding(f.id)) return res.json({ ok: true });
-    if (f.upgrade_at && !db.prepare("SELECT ? < datetime('now', '-1 minute') old").get(f.upgrade_at).old) throw httpError(429, 'It was just tried. Give it a minute.');
+    // A path can be regenerated at most every couple of minutes (each run is one big AI request).
+    const wait = f.detailed ? '-2 minutes' : '-1 minute';
+    if (f.upgrade_at && !db.prepare('SELECT ? < datetime(\'now\', ?) old').get(f.upgrade_at, wait).old) {
+      throw httpError(429, f.detailed ? 'This path was just regenerated. Try again in a couple of minutes.' : 'It was just tried. Give it a minute.');
+    }
     db.prepare("UPDATE spring_fields SET upgrade_at = datetime('now'), upgrade_error = '' WHERE id = ?").run(f.id);
     buildPath(f.id, { upgrade: true });
     res.json({ ok: true });
@@ -605,7 +609,7 @@ router.get(
       ? db.prepare('SELECT g.id, g.number FROM spring_groups g JOIN spring_group_members m ON m.group_id = g.id WHERE g.field_id = ? AND m.user_id = ?').get(f.id, uid)
       : null;
     res.json({
-      field: { ...fieldOut(db.prepare('SELECT * FROM spring_fields WHERE id = ?').get(f.id)), can_rebuild: !!(f.custom && uid === f.created_by), can_upgrade: !!uid && !f.detailed && aiAvailable(), started: !!(uid && db.prepare('SELECT 1 FROM user_fields WHERE user_id = ? AND field_id = ?').get(uid, f.id)), learners: learnerCount(f.id), aliases: db.prepare('SELECT name FROM spring_field_aliases WHERE field_id = ? LIMIT 4').all(f.id).map((r) => r.name) },
+      field: { ...fieldOut(db.prepare('SELECT * FROM spring_fields WHERE id = ?').get(f.id)), can_rebuild: !!(f.custom && uid === f.created_by), can_upgrade: !!uid && !f.detailed && aiAvailable(), can_regenerate: !!uid && aiAvailable() && f.status === 'ready', started: !!(uid && db.prepare('SELECT 1 FROM user_fields WHERE user_id = ? AND field_id = ?').get(uid, f.id)), learners: learnerCount(f.id), aliases: db.prepare('SELECT name FROM spring_field_aliases WHERE field_id = ? LIMIT 4').all(f.id).map((r) => r.name) },
       lessons,
       deliverables: deliverablesFor(f.id, uid),
       upgrading,

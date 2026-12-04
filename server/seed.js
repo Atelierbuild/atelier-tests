@@ -286,6 +286,19 @@ function seed() {
   addDeliv.run('Research board', 'https://www.figma.com/board/ivy-research', 'References, interviews and notes', ids.helena, ivy, 'Research');
   addDeliv.run('First draft (PDF)', 'https://drive.google.com/file/d/ivy-first-draft', 'v1 for review', ids.mario, ivy, 'First Draft');
 
+  // What each open role involves (shown when people apply).
+  const ROLE_DESC = {
+    'Visual Effects': 'Composite and clean up shots for six episodes: screen replacements, set extensions and two hero shots in episode 4. About 10 hours a week from March, in Nuke or After Effects. You work with the editor and report to the director.',
+    Cinematographer: 'Shape the look of Ivy with the director: lens and lighting plan, camera tests, then lead the camera department on a 24-day shoot in Lagos and Abuja. Paid shoot days plus the share.',
+    'Lead Actress': 'Play Ada, a neuroscientist pulled into a mind-control programme. Lead role across all six episodes; rehearsals in April, shooting May to June.',
+    'Sound Designer': 'Build the sound world: room tones, the “signal” motif and foley for key scenes, then a 5.1 mix with the editor. Remote-friendly; reviews every two weeks.',
+    'Frontend Developer': 'Build the web app’s screens from the Figma designs in React and TypeScript, with tests. About 15 hours a week; code review with the backend engineer.',
+    'Camera Assistant': 'Help the camera team on set: prep and check gear, pull focus on simple shots, keep camera reports. Great first set job; you’ll learn the whole camera workflow.',
+    Colourist: 'Grade six short episodes in DaVinci Resolve from a look the cinematographer sets. Beginners welcome: a supervisor reviews each episode with you.',
+    'Lighting Designer': 'Plan and run lighting for the haunted-city night scenes, working from storyboards with the cinematographer. Some practical lighting experience needed.',
+  };
+  for (const [t, d] of Object.entries(ROLE_DESC)) db.prepare('UPDATE open_roles SET description = ? WHERE title = ?').run(d, t);
+
   // Experience levels on every team role.
   db.prepare("UPDATE project_members SET level = 'intermediate' WHERE level = ''").run();
   db.prepare("UPDATE project_members SET level = 'expert' WHERE user_id IN (SELECT owner_id FROM projects WHERE id = project_members.project_id)").run();

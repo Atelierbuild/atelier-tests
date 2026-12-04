@@ -180,3 +180,51 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Phases step */
+.phase-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+}
+.phase-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.phase-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.phase-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.phase-list .input {
+  flex: 1;
+}
+.ph-num {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.ph-up .icon {
+  transform: rotate(-90deg);
+}
+.phase-edit > .btn {
+  align-self: flex-start;
+}

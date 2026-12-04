@@ -276,6 +276,16 @@ function newPhase() {
   });
 }
 
+async function movePhase(ph, move) {
+  try {
+    await api.patch(`/phases/${ph.id}`, { move });
+    await load();
+    render();
+  } catch (e) {
+    handleError(e);
+  }
+}
+
 function phaseMenu(anchor, ph) {
   openMenu(anchor, [
     { label: 'Add task here', icon: 'plus', onClick: () => newTask(ph.id) },
@@ -293,6 +303,9 @@ function phaseMenu(anchor, ph) {
           },
         }),
     },
+    ...(data.phases.findIndex((x) => x.id === ph.id) > 0 ? [{ label: 'Move earlier', icon: 'arrowLeft', onClick: () => movePhase(ph, 'up') }] : []),
+    ...(data.phases.findIndex((x) => x.id === ph.id) < data.phases.length - 1 ? [{ label: 'Move later', icon: 'arrowRight', onClick: () => movePhase(ph, 'down') }] : []),
+    { label: 'Add a phase', icon: 'plus', onClick: newPhase },
     'sep',
     {
       label: 'Delete phase',
@@ -553,7 +566,9 @@ function renderTeam() {
       </section>
       <section class="panel">
         <div class="section-head"><h2 class="h3">Open roles</h2><span class="tiny muted">Shown on your public preview</span></div>
-        <div id="roles">${data.roles.map((r) => `<div class="role-row"><div><strong class="small">${esc(r.title)}</strong> <span class="level-chip lv-${esc(r.level)}">${LEVEL_LABEL[r.level] || 'Beginner'}</span> <span class="tiny muted">${esc(r.terms)}</span></div>
+        <div id="roles">${data.roles.map((r) => `<div class="role-row"><div><strong class="small">${esc(r.title)}</strong> <span class="level-chip lv-${esc(r.level)}">${LEVEL_LABEL[r.level] || 'Beginner'}</span> <span class="tiny muted">${esc(r.terms)}</span>
+            ${r.description ? `<p class="role-desc">${esc(r.description)}</p>` : `<p class="role-desc faint">No description yet: applicants see this before they apply.</p>`}</div>
+          <button class="icon-btn" data-edit-role="${r.id}" aria-label="Edit description" title="Edit description">${icon('edit', 'icon-sm')}</button>
           <label class="spring-toggle" title="${isOwner() ? 'Let Spring learners join this role' : 'Set by the project lead'}"><input type="checkbox" class="switch" data-spring-role="${r.id}" ${r.spring ? 'checked' : ''} ${isOwner() ? '' : 'disabled'}><span>Spring</span></label>
           <button class="icon-btn" data-del-role="${r.id}" aria-label="Remove role">${icon('trash', 'icon-sm')}</button></div>`).join('') || '<p class="muted small">No open roles.</p>'}</div>
         <form class="role-form mt-16" id="role-form">
@@ -561,6 +576,7 @@ function renderTeam() {
           <select class="select" name="level" aria-label="Experience level">${LEVELS.map((l) => `<option value="${l}">${LEVEL_LABEL[l]}</option>`).join('')}</select>
           <label class="input-suffix"><input class="input" name="share" type="number" min="0" max="100" step="0.5" placeholder="Share" aria-label="Share in percent"><span>%</span></label>
           <input class="input" name="pay" placeholder="or pay, e.g. ₦50,000" aria-label="Payment">
+          <textarea class="textarea" name="description" rows="3" maxlength="1500" placeholder="What the role involves: the work, the time it takes, tools, who they’ll work with" aria-label="Role description"></textarea>
           <button class="btn btn-light">Add</button>
           ${isOwner() ? `<label class="row gap-8 small role-form-spring"><input type="checkbox" name="spring" checked> Open to Spring learners</label>` : ''}
         </form>
@@ -668,13 +684,30 @@ function renderTeam() {
     const f = e.currentTarget;
     if (!f.title.value.trim()) return;
     try {
-      await api.post(`/projects/${projectId}/roles`, { title: f.title.value, level: f.level.value, share_pct: f.share.value, pay: f.pay.value, spring: f.spring ? f.spring.checked : false });
+      await api.post(`/projects/${projectId}/roles`, { title: f.title.value, level: f.level.value, share_pct: f.share.value, pay: f.pay.value, description: f.description.value, spring: f.spring ? f.spring.checked : false });
       await load();
       render();
     } catch (err) {
       handleError(err);
     }
   });
+  $$('[data-edit-role]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const r = data.roles.find((x) => x.id === +b.dataset.editRole);
+      openModal({
+        title: `Describe the ${r.title} role`,
+        subtitle: 'Shown to people when they apply, on the public page and in Spring.',
+        confirm: 'Save',
+        body: `<textarea class="textarea" name="description" rows="6" maxlength="1500" placeholder="What the role involves: the work, the time it takes, tools, who they’ll work with">${esc(r.description || '')}</textarea>`,
+        onConfirm: async (_el, f) => {
+          await api.patch(`/roles/${r.id}`, { description: f.description.value });
+          toast('Role description saved');
+          await load();
+          render();
+        },
+      });
+    })
+  );
   $$('[data-spring-role]').forEach((c) =>
     c.addEventListener('change', async () => {
       try {

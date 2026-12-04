@@ -524,3 +524,9 @@ input.switch:checked {
   flex: none;
   color: var(--text-faint);
 }
+.role-form > textarea {
+  grid-column: 1 / -1;
+}
+.role-row {
+  align-items: flex-start;
+}

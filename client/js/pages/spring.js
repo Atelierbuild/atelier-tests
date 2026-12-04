@@ -3,13 +3,11 @@ import { icon } from '../icons.js';
 import { mountShell, currentUser } from '../layout.js';
 import { $, esc, handleError, attachMic, openModal } from '../ui.js';
 import { FIELD_ICON } from '../spring-shared.js';
-import { motionStages, startMotion } from '../spring-motion.js';
 
 await mountShell({ active: 'spring', publicPage: true, search: true });
 
 $('#content').innerHTML = `
   <section class="spring-hero">
-    <div class="tiles" aria-hidden="true">${motionStages()}</div>
     <div class="spring-hero-copy">
       <div class="crumb">Spring / <strong>Atelier</strong></div>
       <h1>Spring<br>by<br>Atelier</h1>
@@ -26,7 +24,6 @@ $('#content').innerHTML = `
   <div class="fields" id="fields"></div>`;
 
 attachMic($('#field-mic'), $('#field-q'));
-startMotion($('.spring-hero'));
 
 const card = (f) => `<a class="field-card${f.selected ? ' selected' : ''}" href="/spring-field.html?f=${esc(f.slug)}" data-slug="${esc(f.slug)}">
     <span class="thumb g-${esc(f.gradient)}">${icon(FIELD_ICON[f.icon] || 'sparkles', 'icon-lg')}</span>

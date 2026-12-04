@@ -26,9 +26,19 @@ const STEPS = [
   { key: 'description', title: 'Create your project', sub: 'Write your project description', placeholder: 'Enter project description', mic: true, multiline: true },
   { key: 'team_name', title: 'Create your project', sub: 'Name your team', placeholder: 'Enter team name', mic: true },
   { key: 'moodboard', title: 'Create your project', sub: 'Add inspirations to your mood board · max 5', custom: true },
+  { key: 'phases', title: 'Plan your phases', sub: 'Phases group your tasks. Rename them, remove any you don’t need or add your own.', custom: true },
   { key: 'finish', title: 'Invite your team', sub: 'Add collaborators by email. You can always invite more later.', custom: true },
 ];
 
+// Starting phases per kind of project; people can change them freely.
+const PHASE_PRESETS = {
+  Film: ['Pre Production Phase', 'Production Phase', 'Post Production Phase'],
+  'Visual Art': ['Concept', 'Sketches', 'Final Pieces'],
+  Technology: ['Plan', 'Design', 'Build', 'Test', 'Launch'],
+  Music: ['Writing', 'Recording', 'Mixing & Mastering', 'Release'],
+  Writing: ['Outline', 'Drafting', 'Editing', 'Publishing'],
+  Other: ['Plan', 'Make', 'Finish'],
+};
 const save = () => sessionStorage.setItem(draftKey, JSON.stringify(state));
 
 function dots() {
@@ -47,6 +57,21 @@ function stepBody(s) {
         <input type="file" accept="image/*" multiple class="sr-only" id="mood-file"></label>
       <div class="mood-grid">${slots}</div>`;
   }
+  if (s.key === 'phases') {
+    if (!Array.isArray(state.phases)) state.phases = [...(PHASE_PRESETS[state.category] || PHASE_PRESETS.Film)];
+    return `<div class="phase-edit">
+        <div class="phase-presets">${Object.keys(PHASE_PRESETS).map((k) => `<button type="button" class="chip${k === state.category ? ' active' : ''}" data-preset="${esc(k)}">${esc(k)}</button>`).join('')}</div>
+        <ol class="phase-list">${state.phases
+          .map(
+            (ph, i) => `<li><span class="ph-num">${i + 1}</span><input class="input" data-ph="${i}" value="${esc(ph)}" maxlength="80" aria-label="Phase ${i + 1} name">
+              <button type="button" class="icon-btn ph-up" data-ph-up="${i}" ${i ? '' : 'disabled'} aria-label="Move up">${icon('arrowRight', 'icon-sm')}</button>
+              <button type="button" class="icon-btn" data-ph-rm="${i}" aria-label="Remove phase">${icon('x', 'icon-sm')}</button></li>`
+          )
+          .join('')}</ol>
+        ${state.phases.length < 12 ? `<button type="button" class="btn btn-light btn-sm" id="ph-add">${icon('plus', 'icon-sm')} Add a phase</button>` : ''}
+        ${state.phases.length ? '' : '<p class="tiny muted">No phases: tasks will sit in one list. You can add phases later.</p>'}
+      </div>`;
+  }
   if (s.key === 'finish') {
     return `<div class="composer"><input type="email" id="invite-input" placeholder="teammate@studio.com, press Enter" aria-label="Invite by email">
         <div class="composer-actions"><span class="hint">Only people with an Atelier account can be added for now.</span><button class="send-btn" id="invite-add" aria-label="Add">${icon('plus', 'icon-sm')}</button></div></div>
@@ -59,6 +84,7 @@ function stepBody(s) {
         <div><dt>Project</dt><dd>${esc(state.name)}</dd></div>
         <div><dt>Type</dt><dd>${esc(state.type || state.category)}</dd></div>
         <div><dt>Team</dt><dd>${esc(state.team_name || 'Team ' + state.name.replace(/^project\s+/i, ''))}</dd></div>
+        <div><dt>Phases</dt><dd>${(state.phases || PHASE_PRESETS[state.category] || []).map(esc).join(' → ') || 'None'}</dd></div>
         <div><dt>Mood board</dt><dd>${state.moodboard.length} image${state.moodboard.length === 1 ? '' : 's'}</dd></div>
       </dl>`;
   }
@@ -144,7 +170,48 @@ function bind(s) {
   );
 
   if (s.key === 'moodboard') bindMood();
+  if (s.key === 'phases') bindPhases();
   if (s.key === 'finish') bindInvites();
+}
+
+function bindPhases() {
+  document.querySelectorAll('[data-ph]').forEach((inp) =>
+    inp.addEventListener('input', () => {
+      state.phases[+inp.dataset.ph] = inp.value;
+      save();
+    })
+  );
+  document.querySelectorAll('[data-ph-rm]').forEach((b) =>
+    b.addEventListener('click', () => {
+      state.phases.splice(+b.dataset.phRm, 1);
+      save();
+      render();
+    })
+  );
+  document.querySelectorAll('[data-ph-up]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const i = +b.dataset.phUp;
+      [state.phases[i - 1], state.phases[i]] = [state.phases[i], state.phases[i - 1]];
+      save();
+      render();
+    })
+  );
+  document.querySelectorAll('[data-preset]').forEach((b) =>
+    b.addEventListener('click', () => {
+      state.phases = [...PHASE_PRESETS[b.dataset.preset]];
+      save();
+      render();
+    })
+  );
+  $('#ph-add')?.addEventListener('click', () => {
+    state.phases.push(`Phase ${state.phases.length + 1}`);
+    save();
+    render();
+    const all = document.querySelectorAll('[data-ph]');
+    const last = all[all.length - 1];
+    last.focus();
+    last.select();
+  });
 }
 
 function bindMood() {

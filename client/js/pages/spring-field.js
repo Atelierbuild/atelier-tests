@@ -13,7 +13,8 @@ function roleCard(r) {
   return `<div class="match-row${r.fits ? '' : ' stretch'}">
     <span class="match-art ${r.project.cover_url ? '' : 'g-' + esc(r.project.gradient)}" ${r.project.cover_url ? `style="background-image:url('${esc(r.project.cover_url)}')"` : ''}>${icon('film', 'icon-sm')}</span>
     <div class="grow"><strong>${esc(r.title)}</strong> ${levelChip(r.level)}
-      <div class="small muted"><a href="/public.html?id=${r.project.id}">${esc(r.project.name)}</a> · ${esc(r.terms)}${r.fits ? '' : ' · a step above your level'}</div></div>
+      <div class="small muted"><a href="/public.html?id=${r.project.id}">${esc(r.project.name)}</a> · ${esc(r.terms)}${r.fits ? '' : ' · a step above your level'}</div>
+      ${r.description ? `<p class="small role-snippet">${esc(r.description)}</p>` : ''}</div>
     ${r.joined ? `<a class="btn btn-light btn-sm" href="/project.html?id=${r.project.id}">On the team</a>` : `<button class="btn btn-dark btn-sm" data-join="${r.id}">Join through Spring</button>`}
   </div>`;
 }
@@ -179,6 +180,7 @@ async function render() {
             <div><span class="tiny muted">Role</span><strong>${esc(r.title)}</strong></div>
             <div><span class="tiny muted">Level</span><strong>${LEVEL_LABEL[r.level]}</strong></div>
             <div><span class="tiny muted">You’re paid</span><strong>${esc(r.terms === 'Terms to be agreed' ? '2% share (Spring minimum)' : r.terms)}</strong></div></div>
+          <div class="role-brief mt-16"><strong class="small">About the role</strong><p>${r.description ? esc(r.description) : 'The team hasn’t described this role yet. Ask them in the team chat once you join.'}</p></div>
           <label class="field mt-16"><span class="label">A note to the team <span class="muted">(optional)</span></span>
             <textarea class="textarea" name="message" rows="3" placeholder="Say hi and what you’re hoping to learn"></textarea></label>`,
         onConfirm: async (_el, f) => {

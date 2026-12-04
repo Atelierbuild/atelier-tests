@@ -131,7 +131,7 @@ function render() {
       ${
         data.roles.length
           ? `<div class="tile-grid">${data.roles
-              .map((r) => `<div class="info-tile"><div><strong>${esc(r.title)}</strong><span>${esc({ beginner: 'Beginner', intermediate: 'Intermediate', expert: 'Expert' }[r.level] || 'Beginner')} · ${esc(r.terms || r.share || 'Terms to be agreed')}</span></div>${p.is_member ? '' : `<button class="btn btn-dark btn-sm" data-apply="${r.id}">Apply</button>`}</div>`)
+              .map((r) => `<div class="info-tile role-tile"><div><strong>${esc(r.title)}</strong><span>${esc({ beginner: 'Beginner', intermediate: 'Intermediate', expert: 'Expert' }[r.level] || 'Beginner')} · ${esc(r.terms || r.share || 'Terms to be agreed')}</span>${r.description ? `<p class="role-snippet">${esc(r.description)}</p>` : ''}</div>${p.is_member ? '' : `<button class="btn btn-dark btn-sm" data-apply="${r.id}">Apply</button>`}</div>`)
               .join('')}</div>`
           : '<p class="muted">No open roles right now.</p>'
       }
@@ -216,7 +216,10 @@ function bind() {
         title: `Apply for ${role.title}`,
         subtitle: `Your note goes to ${p.owner.name}, along with a link to your profile.`,
         confirm: 'Send application',
-        body: `<textarea class="textarea" name="message" rows="4" placeholder="Why you, and a link to relevant work"></textarea>`,
+        body: `<div class="role-brief">
+            <div class="role-brief-meta"><span>${esc({ beginner: 'Beginner', intermediate: 'Intermediate', expert: 'Expert' }[role.level] || 'Beginner')}</span><span>${esc(role.terms || 'Terms to be agreed')}</span></div>
+            <p>${role.description ? esc(role.description) : `${esc(p.owner.name.split(' ')[0])} hasn’t described this role yet. Ask about it in your note.`}</p></div>
+          <label class="field mt-16"><span class="label">Your note</span><textarea class="textarea" name="message" rows="4" placeholder="Why you, and a link to relevant work"></textarea></label>`,
         onConfirm: async (_el, form) => {
           await api.post(`/roles/${role.id}/apply`, { message: form.message.value });
           toast('Application sent');

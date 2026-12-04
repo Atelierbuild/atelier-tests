@@ -384,6 +384,9 @@ CREATE TABLE IF NOT EXISTS spring_supervisions (
 addColumn('spring_lessons', 'user_id', 'INTEGER REFERENCES users(id) ON DELETE CASCADE');
 addColumn('spring_deliverables', 'user_id', 'INTEGER REFERENCES users(id) ON DELETE CASCADE');
 
+// What the role involves, shown to people before they apply.
+addColumn('open_roles', 'description', "TEXT DEFAULT ''");
+
 // Hand-ins can be a work or a project. Rebuild the table once so work_id can be empty.
 if (!db.prepare('PRAGMA table_info(spring_submissions)').all().some((c) => c.name === 'project_id')) {
   db.exec(`

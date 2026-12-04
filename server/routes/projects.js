@@ -122,7 +122,9 @@ router.post(
         req.user.id,
         'Team Lead'
       );
-      DEFAULT_PHASES.forEach((ph, i) =>
+      // Phases chosen in the wizard (renamed, removed or added), or the film defaults.
+      const chosen = Array.isArray(req.body.phases) ? req.body.phases.map((x) => clean(x, 80)).filter(Boolean).slice(0, 12) : [];
+      (Array.isArray(req.body.phases) ? chosen : DEFAULT_PHASES).forEach((ph, i) =>
         db.prepare('INSERT INTO phases (project_id, name, position) VALUES (?, ?, ?)').run(pid, ph, i)
       );
       const mood = Array.isArray(req.body.moodboard) ? req.body.moodboard.slice(0, 5) : [];
@@ -262,6 +264,15 @@ router.patch(
     const ph = db.prepare('SELECT * FROM phases WHERE id = ?').get(req.params.id);
     if (!ph) throw httpError(404, 'Phase not found.');
     assertMember(ph.project_id, req.user);
+    // Move earlier/later: swap places with the neighbouring phase.
+    if (req.body.move === 'up' || req.body.move === 'down') {
+      const list = db.prepare('SELECT id FROM phases WHERE project_id = ? ORDER BY position, id').all(ph.project_id).map((x) => x.id);
+      const i = list.indexOf(ph.id);
+      const j = req.body.move === 'up' ? i - 1 : i + 1;
+      if (j >= 0 && j < list.length) [list[i], list[j]] = [list[j], list[i]];
+      list.forEach((id, k) => db.prepare('UPDATE phases SET position = ? WHERE id = ?').run(k, id));
+      return res.json({ ok: true });
+    }
     const name = clean(req.body.name, 80);
     if (!name) throw httpError(400, 'Name the phase.');
     db.prepare('UPDATE phases SET name = ? WHERE id = ?').run(name, ph.id);
@@ -385,6 +396,7 @@ router.post(
     if (!title) throw httpError(400, 'Name the role.');
     const level = LEVELS.includes(req.body.level) ? req.body.level : 'beginner';
     const pct = Math.round(Number(String(req.body.share_pct ?? req.body.share ?? '').replace(/[%\s]/g, '').replace(',', '.')) * 10) / 10 || 0;
+    const description = clean(req.body.description, 1500);
     const pay = clean(req.body.pay, 40);
     // Anyone can join through Spring without being turned down, so every role has to
     // pay something: at least a 2% share, or money.
@@ -393,8 +405,8 @@ router.post(
     // Only the project lead decides whether a role is open to Spring learners.
     const spring = p.owner_id === req.user.id ? (req.body.spring === false || req.body.spring === 0 ? 0 : 1) : 0;
     const info = db
-      .prepare('INSERT INTO open_roles (project_id, title, share, share_pct, pay, level, spring) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .run(p.id, title, pct ? `${pct}%` : '', pct, pay, level, spring);
+      .prepare('INSERT INTO open_roles (project_id, title, share, share_pct, pay, level, spring, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(p.id, title, pct ? `${pct}%` : '', pct, pay, level, spring, description);
     res.status(201).json({ role: roleOut(db.prepare('SELECT * FROM open_roles WHERE id = ?').get(info.lastInsertRowid)) });
   })
 );
@@ -407,7 +419,12 @@ router.patch(
     const r = db.prepare('SELECT * FROM open_roles WHERE id = ?').get(req.params.id);
     if (!r) throw httpError(404, 'Role not found.');
     const p = getProjectOr404(r.project_id);
-    if (p.owner_id !== req.user.id) throw httpError(403, 'Only the project lead can change this.');
+    const leadOnly = req.body.spring !== undefined || req.body.level !== undefined;
+    if (leadOnly && p.owner_id !== req.user.id) throw httpError(403, 'Only the project lead can change this.');
+    if (req.body.description !== undefined) {
+      assertMember(r.project_id, req.user);
+      db.prepare('UPDATE open_roles SET description = ? WHERE id = ?').run(clean(req.body.description, 1500), r.id);
+    }
     if (req.body.spring !== undefined) db.prepare('UPDATE open_roles SET spring = ? WHERE id = ?').run(req.body.spring ? 1 : 0, r.id);
     if (req.body.level !== undefined && LEVELS.includes(req.body.level)) db.prepare('UPDATE open_roles SET level = ? WHERE id = ?').run(req.body.level, r.id);
     res.json({ role: roleOut(db.prepare('SELECT * FROM open_roles WHERE id = ?').get(r.id)) });

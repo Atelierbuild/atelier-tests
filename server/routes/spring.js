@@ -11,11 +11,14 @@ const ai = require('../ai');
 const { requireAuth } = require('../auth');
 const { route, httpError, clean, notify } = require('../helpers');
 const { roleOut, MIN_SHARE } = require('./projects');
+const { termsText } = require('../terms');
 
 const router = express.Router();
 const GROUP_SIZE = 20;
 const GRADS = ['indigo', 'teal', 'plum', 'rose', 'sunset', 'ember', 'forest', 'aurora'];
 const LEVEL_RANK = { beginner: 0, intermediate: 1, expert: 2 };
+const STAGES = ['beginner', 'intermediate', 'expert'];
+const PER_STAGE = 3;
 
 // ---------- helpers ----------
 const STOP = new Set('the and for with from into your you how what that this are a an to of in on at by or is it as be its their our more than about using use basics introduction intro fundamentals core tools practice part'.split(' '));
@@ -61,14 +64,28 @@ function fieldOut(f) {
   return { ...f, custom: !!f.custom };
 }
 
+// A learner's level comes from the stage deliverables they've handed in:
+// finish Beginner's three and you're Intermediate, finish Intermediate's and you're Expert.
 function userLevel(userId, fieldId) {
-  if (!userId) return { level: 'beginner', done: 0, total: 0 };
   const total = db.prepare('SELECT COUNT(*) c FROM spring_lessons WHERE field_id = ?').get(fieldId).c;
+  const stages = {};
+  for (const lv of STAGES) {
+    const of = db.prepare('SELECT COUNT(*) c FROM spring_deliverables WHERE field_id = ? AND level = ?').get(fieldId, lv).c;
+    const done = userId
+      ? db.prepare('SELECT COUNT(*) c FROM spring_submissions s JOIN spring_deliverables d ON d.id = s.deliverable_id WHERE s.user_id = ? AND d.field_id = ? AND d.level = ?').get(userId, fieldId, lv).c
+      : 0;
+    const lessons = db.prepare('SELECT COUNT(*) c FROM spring_lessons WHERE field_id = ? AND level = ?').get(fieldId, lv).c;
+    const lessonsDone = userId
+      ? db.prepare('SELECT COUNT(*) c FROM spring_progress p JOIN spring_lessons l ON l.id = p.lesson_id WHERE p.user_id = ? AND l.field_id = ? AND l.level = ?').get(userId, fieldId, lv).c
+      : 0;
+    stages[lv] = { done, of, complete: of > 0 && done >= of, lessons, lessons_done: lessonsDone };
+  }
+  if (!userId) return { level: 'beginner', done: 0, total, stages, certified: false };
   const done = db
     .prepare('SELECT COUNT(*) c FROM spring_progress p JOIN spring_lessons l ON l.id = p.lesson_id WHERE p.user_id = ? AND l.field_id = ?')
     .get(userId, fieldId).c;
-  const pct = total ? done / total : 0;
-  return { level: pct >= 1 ? 'expert' : pct >= 0.5 ? 'intermediate' : 'beginner', done, total };
+  const level = stages.intermediate.complete && stages.beginner.complete ? 'expert' : stages.beginner.complete ? 'intermediate' : 'beginner';
+  return { level, done, total, stages, certified: STAGES.every((lv) => stages[lv].complete) };
 }
 
 // ---------- free videos ----------
@@ -176,72 +193,140 @@ for (const r of db
 }
 
 // ---------- AI path builder ----------
-const PATH_SYSTEM = `You design practical, free learning paths for creative and technical careers.
+const PATH_SYSTEM = `You design detailed, practical, free learning paths for creative and technical careers.
 Reply with JSON only, no prose. Shape:
 {"summary": "one sentence on what this path gets you to",
- "lessons": [
-   {"title": "short lesson name (2-5 words)",
-    "summary": "what you learn and why, one sentence",
-    "level": "beginner|intermediate|expert",
-    "topics": ["3-6 concrete keywords, e.g. tools, techniques, deliverables"],
-    "videos": [{"title": "what the video teaches", "query": "a YouTube search that finds a good free tutorial on exactly this"}],
-    "project": "a small hands-on project to finish this lesson"}
+ "stages": [
+   {"level": "beginner|intermediate|expert",
+    "summary": "what someone can do by the end of this stage",
+    "lessons": [
+      {"title": "short lesson name (2-5 words)",
+       "summary": "what you learn and why, one or two sentences",
+       "topics": ["4-6 concrete keywords: tools, techniques, terms"],
+       "outcomes": ["3-5 specific things you can do after this lesson, each starting with a verb"],
+       "videos": [{"title": "what the video teaches", "query": "a YouTube search that finds a good free tutorial on exactly this"}],
+       "project": "a small hands-on exercise for this lesson"}
+    ],
+    "deliverables": [
+      {"title": "short name of a finished piece", "brief": "exactly what to make and what it must show, 1-2 sentences", "kind": "Digital art|Painting|Illustration|Photography|3D|Animation|Film & video|Graphic design|UI/UX|Music|Writing|Other"}
+    ]}
  ]}
-Rules: 6 lessons ordered from first steps to professional level (2 beginner, 2 intermediate, 2 expert).
-3 videos per lesson. Queries name real tools and techniques (e.g. "DaVinci Resolve color wheels tutorial"), never vague phrases.
-Prefer topics people learn by making things and that map to roles on real creative projects.`;
+Rules: exactly 3 stages in order beginner, intermediate, expert. 3 lessons per stage (9 total), ordered.
+4 videos per lesson. Queries name real tools and techniques (e.g. "DaVinci Resolve color wheels tutorial"), never vague phrases.
+Exactly 3 deliverables per stage: finished pieces a learner can show in a portfolio, harder at each stage. At expert level at least one is made with a team.
+Be concrete and microscopic: name the actual software, settings, file formats and industry practices of this field.`;
 
 function fallbackPath(name) {
-  const L = (title, summary, level, topics, vids) => ({ title, summary, level, topics, videos: vids.map((v) => ({ title: v, query: `${name} ${v}` })), project: '' });
+  const L = (title, summary, topics, vids) => ({ title, summary, topics, outcomes: [], videos: vids.map((v) => ({ title: `${name}: ${v}`, query: `${name} ${v}` })), project: '' });
   return {
     summary: `From first steps to professional work in ${name}.`,
-    lessons: [
-      L(`What ${name} involves`, 'The roles, the workflow and what good work looks like.', 'beginner', ['overview', 'workflow', 'careers'], ['for beginners', 'workflow explained', 'career guide']),
-      L('Tools and setup', 'The tools professionals use and how to set them up.', 'beginner', ['tools', 'software', 'setup'], ['tools for beginners', 'software tutorial', 'setup guide']),
-      L('Core techniques', 'The techniques you will use on every project.', 'intermediate', ['techniques', 'fundamentals'], ['techniques tutorial', 'fundamentals course', 'tips and tricks']),
-      L('Your first project', 'Make a complete small piece from start to finish.', 'intermediate', ['project', 'portfolio'], ['beginner project', 'step by step project', 'project walkthrough']),
-      L('Working with a team', 'How this work fits into larger creative projects.', 'expert', ['collaboration', 'feedback', 'production'], ['team workflow', 'professional workflow', 'industry practices']),
-      L('Professional portfolio', 'Present your work and find paid projects.', 'expert', ['portfolio', 'clients', 'freelance'], ['portfolio tips', 'freelancing guide', 'how to get clients']),
+    stages: [
+      { level: 'beginner', lessons: [L(`What ${name} involves`, 'The roles, the workflow and what good work looks like.', ['overview', 'workflow', 'careers'], ['for beginners', 'workflow explained', 'career guide']), L('Tools and setup', 'The tools professionals use and how to set them up.', ['tools', 'software', 'setup'], ['tools for beginners', 'software tutorial', 'setup guide']), L('First techniques', 'The basic techniques you will use on every piece.', ['basics', 'techniques'], ['basics tutorial', 'beginner techniques', 'common mistakes'])] },
+      { level: 'intermediate', lessons: [L('Core techniques', 'The techniques that separate good work from okay work.', ['techniques', 'fundamentals'], ['intermediate tutorial', 'techniques course', 'tips and tricks']), L('Your first full project', 'Make a complete piece from start to finish.', ['project', 'process'], ['project walkthrough', 'step by step project', 'process breakdown']), L('Working with a team', 'How this work fits into larger creative projects.', ['collaboration', 'feedback', 'production'], ['team workflow', 'professional workflow', 'giving and taking feedback'])] },
+      { level: 'expert', lessons: [L('Advanced craft', 'Advanced techniques used by professionals.', ['advanced', 'professional'], ['advanced tutorial', 'professional techniques', 'masterclass']), L('Leading the work', 'Directing others and owning the result.', ['leadership', 'direction'], ['leading a team', 'creative direction', 'project management']), L('Professional portfolio', 'Present your work and find paid projects.', ['portfolio', 'clients', 'freelance'], ['portfolio tips', 'freelancing guide', 'how to get clients'])] },
     ],
   };
 }
 
+// Three deliverables per stage. Used for fields whose path hasn't been written by the AI.
+function defaultDeliverables(name) {
+  return {
+    beginner: [
+      ['Study piece', `Recreate a short piece of ${name} you admire, and note what you learned from doing it.`],
+      ['Tool test', 'A small piece that shows you can use the core tools of the field from start to finish.'],
+      ['First original piece', 'A short, complete piece of your own, however simple.'],
+    ],
+    intermediate: [
+      ['Answer a brief', 'Pick or write a short client-style brief and deliver it within a week.'],
+      ['Process breakdown', 'A finished piece with its drafts, versions and the choices you made along the way.'],
+      ['Team contribution', 'Your part of a project made with other people on Atelier.'],
+    ],
+    expert: [
+      ['Portfolio centrepiece', 'Your strongest complete piece, made to lead your portfolio.'],
+      ['Lead a piece', 'A piece where you led other people or the whole process.'],
+      ['Teach it', 'A tutorial or guide that teaches one technique from this path to beginners.'],
+    ],
+  };
+}
+function ensureDeliverables(fieldId) {
+  if (db.prepare('SELECT 1 FROM spring_deliverables WHERE field_id = ?').get(fieldId)) return;
+  const f = db.prepare('SELECT name FROM spring_fields WHERE id = ?').get(fieldId);
+  const add = db.prepare('INSERT INTO spring_deliverables (field_id, level, position, title, brief) VALUES (?, ?, ?, ?, ?)');
+  for (const [lv, list] of Object.entries(defaultDeliverables(f.name))) list.forEach(([t, b], i) => add.run(fieldId, lv, i, t, b));
+}
+for (const f of db.prepare('SELECT id FROM spring_fields').all()) ensureDeliverables(f.id);
+
+// Older AI replies (and the template) may come back as a flat lesson list: put them in stages.
+function normalisePlan(plan) {
+  if (Array.isArray(plan.stages) && plan.stages.length) return plan;
+  const lessons = Array.isArray(plan.lessons) ? plan.lessons : [];
+  const stageOf = (l, i) => (STAGES.includes(l.level) ? l.level : STAGES[Math.min(2, Math.floor((i * 3) / Math.max(1, lessons.length)))]);
+  return { summary: plan.summary, stages: STAGES.map((lv) => ({ level: lv, lessons: lessons.filter((l, i) => stageOf(l, i) === lv) })) };
+}
+
 const building = new Set();
-async function buildPath(fieldId) {
-  if (building.has(fieldId)) return;
+const isBuilding = (id) => building.has(id);
+const aiAvailable = () => ai.providers().length > 0;
+
+// Writes a field's path. opts.upgrade: a field that already has lessons. If the AI isn't
+// available we keep what's there instead of swapping in the template.
+async function buildPath(fieldId, opts = {}) {
+  if (building.has(fieldId)) return 'busy';
   building.add(fieldId);
   const f = db.prepare('SELECT * FROM spring_fields WHERE id = ?').get(fieldId);
   let plan;
   let note = '';
   try {
-    const { data } = await ai.generateJSON({ system: PATH_SYSTEM, prompt: `Field: ${f.name}\nWrite the learning path.`, images: [] });
-    if (!Array.isArray(data.lessons) || !data.lessons.length) throw new Error('The AI returned no lessons');
-    plan = data;
+    const { data } = await ai.generateJSON({ system: PATH_SYSTEM, prompt: `Field: ${f.name}\nWrite the full learning path.`, images: [] }, { onWait: opts.onWait });
+    plan = normalisePlan(data);
+    if (!plan.stages.some((st) => Array.isArray(st.lessons) && st.lessons.length)) throw new Error('The AI returned no lessons');
   } catch (e) {
+    if (opts.upgrade) {
+      db.prepare("UPDATE spring_fields SET status = 'ready', upgrade_tried = 1, error = ? WHERE id = ?").run('', f.id);
+      building.delete(fieldId);
+      return `kept (${e.message})`;
+    }
     note = `Built from a template because the AI wasn’t available (${e.message}).`;
     plan = fallbackPath(f.name);
   }
   try {
     db.exec('BEGIN');
     db.prepare('DELETE FROM spring_lessons WHERE field_id = ?').run(f.id);
-    const addL = db.prepare('INSERT INTO spring_lessons (field_id, title, summary, video_count, project_count, gradient, position, topics, level) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    const addL = db.prepare('INSERT INTO spring_lessons (field_id, title, summary, video_count, project_count, gradient, position, topics, level, outcomes, project) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
     const addR = db.prepare('INSERT INTO spring_resources (lesson_id, title, author, gradient, query) VALUES (?, ?, ?, ?, ?)');
-    plan.lessons.slice(0, 8).forEach((l, i) => {
-      const vids = (Array.isArray(l.videos) ? l.videos : []).slice(0, 4).filter((v) => v && (v.query || v.title));
-      const level = LEVEL_RANK[l.level] !== undefined ? l.level : i < 2 ? 'beginner' : i < 4 ? 'intermediate' : 'expert';
-      const topics = (Array.isArray(l.topics) ? l.topics : []).map((t) => clean(String(t), 40)).filter(Boolean).slice(0, 8);
-      const lid = addL.run(f.id, clean(l.title, 80) || `Step ${i + 1}`, clean(l.summary, 300), vids.length, l.project ? 1 : 0, ['teal', 'plum', 'rose'][i % 3], i, JSON.stringify(topics), level).lastInsertRowid;
-      vids.forEach((v, j) => addR.run(lid, clean(v.title || v.query, 120), 'Free on YouTube', ['teal', 'plum', 'rose'][j % 3], clean(v.query || v.title, 160)));
-    });
-    db.prepare("UPDATE spring_fields SET status = 'ready', summary = ?, error = ? WHERE id = ?").run(clean(plan.summary, 300), note, f.id);
+    const list = (x, n, len = 160) => (Array.isArray(x) ? x : []).map((t) => clean(String(t), len)).filter(Boolean).slice(0, n);
+    let pos = 0;
+    const byLevel = {};
+    for (const st of plan.stages) {
+      const lv = STAGES.includes(st.level) ? st.level : STAGES[Math.min(2, plan.stages.indexOf(st))];
+      byLevel[lv] = st;
+      for (const l of (st.lessons || []).slice(0, 5)) {
+        const vids = (Array.isArray(l.videos) ? l.videos : []).filter((v) => v && (v.query || v.title)).slice(0, 5);
+        const lid = addL.run(f.id, clean(l.title, 80) || `Step ${pos + 1}`, clean(l.summary, 400), vids.length, l.project ? 1 : 0, ['teal', 'plum', 'rose'][pos % 3], pos, JSON.stringify(list(l.topics, 8, 40)), lv, JSON.stringify(list(l.outcomes, 6)), clean(l.project || '', 400)).lastInsertRowid;
+        vids.forEach((v, j) => addR.run(lid, clean(v.title || v.query, 120), 'Free on YouTube', ['teal', 'plum', 'rose'][j % 3], clean(v.query || v.title, 160)));
+        pos++;
+      }
+    }
+    // Deliverables: replace them only if nobody has handed anything in yet.
+    const submitted = db.prepare('SELECT 1 FROM spring_submissions s JOIN spring_deliverables d ON d.id = s.deliverable_id WHERE d.field_id = ? LIMIT 1').get(f.id);
+    const aiDeliv = STAGES.every((lv) => byLevel[lv] && Array.isArray(byLevel[lv].deliverables) && byLevel[lv].deliverables.length >= PER_STAGE);
+    if (!submitted && aiDeliv) {
+      db.prepare('DELETE FROM spring_deliverables WHERE field_id = ?').run(f.id);
+      const add = db.prepare('INSERT INTO spring_deliverables (field_id, level, position, title, brief, kind) VALUES (?, ?, ?, ?, ?, ?)');
+      for (const lv of STAGES) byLevel[lv].deliverables.slice(0, PER_STAGE).forEach((d, i) => add.run(f.id, lv, i, clean(d.title, 80) || `Deliverable ${i + 1}`, clean(d.brief, 400), clean(d.kind, 30) || 'Other'));
+    }
+    ensureDeliverables(f.id);
+    db.prepare("UPDATE spring_fields SET status = 'ready', summary = ?, error = ?, detailed = ?, upgrade_tried = 1 WHERE id = ?").run(clean(plan.summary, 300), note, note ? 0 : 1, f.id);
     db.exec('COMMIT');
+    return note ? 'template' : 'ai';
   } catch (e) {
     try {
       db.exec('ROLLBACK');
     } catch {
       /* nothing open */
     }
-    db.prepare("UPDATE spring_fields SET status = 'failed', error = ? WHERE id = ?").run(e.message, f.id);
+    db.prepare("UPDATE spring_fields SET status = ?, error = ? WHERE id = ?").run(opts.upgrade ? 'ready' : 'failed', e.message, f.id);
+    return `failed (${e.message})`;
   } finally {
     building.delete(fieldId);
   }
@@ -250,6 +335,18 @@ async function buildPath(fieldId) {
 setTimeout(() => {
   for (const f of db.prepare("SELECT id FROM spring_fields WHERE status = 'generating'").all()) buildPath(f.id);
 }, 1500).unref();
+
+function deliverablesFor(fieldId, userId) {
+  return db
+    .prepare("SELECT * FROM spring_deliverables WHERE field_id = ? ORDER BY CASE level WHEN 'beginner' THEN 0 WHEN 'intermediate' THEN 1 ELSE 2 END, position, id")
+    .all(fieldId)
+    .map((d) => {
+      const sub = userId
+        ? db.prepare('SELECT s.id, s.created_at, w.id AS work_id, w.title, w.cover_url, w.gradient FROM spring_submissions s JOIN works w ON w.id = s.work_id WHERE s.deliverable_id = ? AND s.user_id = ?').get(d.id, userId)
+        : null;
+      return { ...d, submission: sub || null };
+    });
+}
 
 // ---------- matching ----------
 function fieldKeywords(f, lesson) {
@@ -294,7 +391,7 @@ function matchingRoles(f, userId) {
   const rows = db
     .prepare(
       `SELECT r.*, p.name AS project_name, p.gradient, p.cover_url, p.category, p.type, p.owner_id FROM open_roles r
-       JOIN projects p ON p.id = r.project_id WHERE p.is_public = 1 AND p.finished = 0`
+       JOIN projects p ON p.id = r.project_id WHERE p.is_public = 1 AND p.finished = 0 AND r.spring = 1`
     )
     .all();
   const joined = new Set(userId ? db.prepare('SELECT project_id FROM project_members WHERE user_id = ?').all(userId).map((x) => x.project_id) : []);
@@ -382,6 +479,13 @@ router.get(
     const f = db.prepare('SELECT * FROM spring_fields WHERE slug = ?').get(req.params.slug);
     if (!f) throw httpError(404, 'Field not found.');
     const uid = req.user && req.user.id;
+    // Built-in fields get a detailed AI-written path the first time someone opens them.
+    let upgrading = isBuilding(f.id) && f.status === 'ready';
+    if (!f.detailed && !f.upgrade_tried && f.status === 'ready' && aiAvailable()) {
+      db.prepare('UPDATE spring_fields SET upgrade_tried = 1 WHERE id = ?').run(f.id);
+      buildPath(f.id, { upgrade: true });
+      upgrading = true;
+    }
     const done = uid ? db.prepare('SELECT lesson_id FROM spring_progress WHERE user_id = ?').all(uid).map((r) => r.lesson_id) : [];
     const lessons = db
       .prepare('SELECT * FROM spring_lessons WHERE field_id = ? ORDER BY position, id')
@@ -389,6 +493,7 @@ router.get(
       .map((l) => ({
         ...l,
         topics: parse(l.topics, []),
+        outcomes: parse(l.outcomes, []),
         completed: done.includes(l.id),
         video_count: db.prepare('SELECT COUNT(*) c FROM spring_resources WHERE lesson_id = ?').get(l.id).c,
       }));
@@ -398,6 +503,8 @@ router.get(
     res.json({
       field: { ...fieldOut(f), can_rebuild: !!(f.custom && uid === f.created_by) },
       lessons,
+      deliverables: deliverablesFor(f.id, uid),
+      upgrading,
       me: userLevel(uid, f.id),
       group: group || null,
       matches: f.status === 'ready' ? matchingRoles(f, uid).roles : [],
@@ -418,7 +525,7 @@ router.get(
     const completed = req.user ? !!db.prepare('SELECT 1 FROM spring_progress WHERE user_id = ? AND lesson_id = ?').get(req.user.id, l.id) : false;
     const topics = parse(l.topics, []);
     res.json({
-      lesson: { ...l, topics, completed },
+      lesson: { ...l, topics, outcomes: parse(l.outcomes, []), completed },
       field: fieldOut(f),
       siblings,
       resources,
@@ -467,12 +574,13 @@ router.post(
     const p = db.prepare('SELECT * FROM projects WHERE id = ?').get(r.project_id);
     if (!p || !p.is_public) throw httpError(404, 'This project isn’t open to Spring.');
     if (p.finished) throw httpError(400, 'This project is finished.');
+    if (!r.spring) throw httpError(403, 'The team hasn’t opened this role to Spring learners.');
     if (db.prepare('SELECT 1 FROM project_members WHERE project_id = ? AND user_id = ?').get(p.id, req.user.id)) {
       throw httpError(400, 'You’re already on this project.');
     }
     const pct = Math.max(r.share_pct || 0, r.pay ? 0 : MIN_SHARE);
-    const terms = [pct ? `${pct}% share` : '', r.pay].filter(Boolean).join(' + ');
-    db.prepare('INSERT INTO project_members (project_id, user_id, role, level, terms) VALUES (?, ?, ?, ?, ?)').run(p.id, req.user.id, r.title, r.level || 'beginner', terms);
+    const terms = termsText(pct, r.pay);
+    db.prepare('INSERT INTO project_members (project_id, user_id, role, level, terms, spring_pct, spring_pay) VALUES (?, ?, ?, ?, ?, ?, ?)').run(p.id, req.user.id, r.title, r.level || 'beginner', terms, pct, r.pay || '');
     db.prepare(
       `INSERT INTO role_applications (role_id, user_id, message, via_spring, status) VALUES (?, ?, ?, 1, 'accepted')
        ON CONFLICT(role_id, user_id) DO UPDATE SET via_spring = 1, status = 'accepted'`
@@ -554,4 +662,41 @@ router.delete(
   })
 );
 
+// ---------- stage deliverables ----------
+// Hand in a work (one you own or are credited on) for a deliverable.
+router.post(
+  '/spring/deliverables/:id/submit',
+  requireAuth,
+  route((req, res) => {
+    const d = db.prepare('SELECT * FROM spring_deliverables WHERE id = ?').get(req.params.id);
+    if (!d) throw httpError(404, 'Deliverable not found.');
+    const w = db.prepare('SELECT * FROM works WHERE id = ?').get(Number(req.body.work_id));
+    const mine = w && (w.owner_id === req.user.id || db.prepare('SELECT 1 FROM work_credits WHERE work_id = ? AND user_id = ?').get(w.id, req.user.id));
+    if (!mine) throw httpError(400, 'Pick a work from your gallery.');
+    const before = userLevel(req.user.id, d.field_id).level;
+    db.prepare(
+      `INSERT INTO spring_submissions (deliverable_id, user_id, work_id) VALUES (?, ?, ?)
+       ON CONFLICT(deliverable_id, user_id) DO UPDATE SET work_id = excluded.work_id, created_at = datetime('now')`
+    ).run(d.id, req.user.id, w.id);
+    db.prepare('INSERT OR IGNORE INTO user_fields (user_id, field_id) VALUES (?, ?)').run(req.user.id, d.field_id);
+    const me = userLevel(req.user.id, d.field_id);
+    const f = db.prepare('SELECT * FROM spring_fields WHERE id = ?').get(d.field_id);
+    if (me.level !== before) notify(req.user.id, `You reached ${me.level[0].toUpperCase() + me.level.slice(1)} in ${f.name}`, `/spring-field.html?f=${f.slug}`);
+    res.json({ me, levelled_up: me.level !== before });
+  })
+);
+
+router.delete(
+  '/spring/deliverables/:id/submit',
+  requireAuth,
+  route((req, res) => {
+    const d = db.prepare('SELECT * FROM spring_deliverables WHERE id = ?').get(req.params.id);
+    if (!d) throw httpError(404, 'Deliverable not found.');
+    db.prepare('DELETE FROM spring_submissions WHERE deliverable_id = ? AND user_id = ?').run(d.id, req.user.id);
+    res.json({ me: userLevel(req.user.id, d.field_id) });
+  })
+);
+
 module.exports = router;
+module.exports.buildPath = buildPath;
+module.exports.STAGES = STAGES;

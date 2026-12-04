@@ -397,6 +397,73 @@ async function renderApprovals() {
 }
 
 // ---------- Team & settings ----------
+function memberSpring(m) {
+  if (m.supervision)
+    return `<div class="tiny muted">${icon('cap', 'icon-sm')} Spring hire · ${esc(m.supervision.student_terms)} · supervised by <a href="/profile.html?u=${esc(m.supervision.supervisor.handle)}">${esc(m.supervision.supervisor.name)}</a></div>`;
+  const sup = m.supervising ? `<div class="tiny muted">${icon('users', 'icon-sm')} Supervising ${m.supervising.map((x) => esc(x.student.name)).join(', ')} · ${esc(m.supervising.map((x) => x.terms).join('; '))}</div>` : '';
+  return (m.spring ? `<div class="tiny muted">${icon('cap', 'icon-sm')} Joined through Spring · ${esc(m.terms)}</div>` : '') + sup;
+}
+
+// Put a supervisor on a Spring hire who needs support: the hire keeps half of the role's pay,
+// the supervisor gets the other half plus whatever supervision fee the lead adds.
+function openSupervisor(m) {
+  const pr = p();
+  const sv = m.supervision;
+  const others = pr.members.filter((x) => x.id !== m.id);
+  openModal({
+    title: `Supervisor for ${m.name}`,
+    subtitle: `${m.name.split(' ')[0]} joined through Spring as ${m.role}. A supervisor takes half of their pay as a flat fee; you can add a supervision fee on top.`,
+    confirm: sv ? 'Update supervision' : 'Add supervisor',
+    wide: true,
+    body: `
+      <label class="field"><span class="label">Supervisor</span>
+        <input class="input" name="supervisor" list="sup-people" placeholder="@handle of someone on Atelier" value="${sv ? '@' + esc(sv.supervisor.handle) : ''}" required>
+        <datalist id="sup-people">${others.map((x) => `<option value="@${esc(x.handle)}">${esc(x.name)} · ${esc(x.role || '')}</option>`).join('')}</datalist>
+        <span class="tiny muted">Pick someone on the team, or any @handle; they’re added to the project.</span></label>
+      <div class="field"><span class="label">Supervision fee <span class="muted">(added on top, paid by the project)</span></span>
+        <div class="row gap-8"><label class="input-suffix" style="width:120px"><input class="input" name="extra_pct" type="number" min="0" max="100" step="0.5" placeholder="Share" value="${sv && sv.extra_pct ? sv.extra_pct : ''}"><span>%</span></label>
+          <input class="input grow" name="extra_pay" placeholder="and/or money, e.g. ₦30,000" value="${sv ? esc(sv.extra_pay || '') : ''}"></div></div>
+      <div class="split-preview" id="split-preview"></div>
+      ${sv ? '<button type="button" class="btn btn-ghost btn-sm mt-8" id="end-sup">End supervision</button>' : ''}`,
+    onOpen: (el, close) => {
+      const pct = m.spring_pct || 0;
+      const pay = m.spring_pay || '';
+      const halfPay = (x) => {
+        const mm = String(x).match(/^(\D*?)(\d[\d,]*(?:\.\d+)?)([\s\S]*)$/);
+        return !x ? '' : mm ? `${mm[1]}${(Number(mm[2].replace(/,/g, '')) / 2).toLocaleString('en-US', { maximumFractionDigits: 2 })}${mm[3]}` : `half of ${x}`;
+      };
+      const t = (a, b) => [a ? `${Math.round(a * 100) / 100}% share` : '', b].filter(Boolean).join(' + ');
+      const paint = () => {
+        const ep = Number(el.querySelector('[name=extra_pct]').value) || 0;
+        const ey = el.querySelector('[name=extra_pay]').value.trim();
+        const flat = t(pct / 2, halfPay(pay));
+        el.querySelector('#split-preview').innerHTML = `
+          <div><span class="tiny muted">Role paid</span><strong>${esc(t(pct, pay) || '—')}</strong></div>
+          <div><span class="tiny muted">${esc(m.name.split(' ')[0])} gets</span><strong>${esc(flat || 'Nothing')}</strong></div>
+          <div><span class="tiny muted">Supervisor gets</span><strong>${esc([flat ? flat + ' flat' : '', t(ep, ey) ? t(ep, ey) + ' fee' : ''].filter(Boolean).join(' + ') || 'Nothing')}</strong></div>`;
+      };
+      el.querySelectorAll('[name=extra_pct],[name=extra_pay]').forEach((i) => i.addEventListener('input', paint));
+      paint();
+      el.querySelector('#end-sup')?.addEventListener('click', async () => {
+        try {
+          await api.del(`/projects/${projectId}/members/${m.id}/supervisor`);
+          toast(`${m.name.split(' ')[0]} is back on their full terms`);
+          close();
+          await load();
+          render();
+        } catch (err) {
+          handleError(err);
+        }
+      });
+    },
+    onConfirm: async (_el, f) => {
+      await api.post(`/projects/${projectId}/members/${m.id}/supervisor`, { supervisor: f.supervisor.value, extra_pct: f.extra_pct.value, extra_pay: f.extra_pay.value });
+      toast('Supervisor added');
+      await load();
+      render();
+    },
+  });
+}
 const LEVELS = ['beginner', 'intermediate', 'expert'];
 const LEVEL_LABEL = { beginner: 'Beginner', intermediate: 'Intermediate', expert: 'Expert' };
 const GRADS = ['indigo', 'sunset', 'teal', 'plum', 'rose', 'ember', 'forest'];
@@ -411,8 +478,9 @@ function renderTeam() {
         <form class="row gap-8" id="invite-form"><input class="input" name="who" placeholder="Invite by email or @handle" aria-label="Invite by email or handle"><input class="input" name="role" placeholder="Role (optional)" style="max-width:180px" aria-label="Role"><button class="btn btn-dark">Invite</button></form>
         <div class="mt-16">${pr.members
           .map(
-            (m) => `<div class="member-row">${avatar(m)}<div class="grow"><a class="h3" href="/profile.html?u=${esc(m.handle)}">${esc(m.name)}</a>${isOwner() || m.id === currentUser.id ? `<input class="role-input" data-role-of="${m.id}" value="${esc(m.role || '')}" placeholder="Add a role, e.g. UI Designer" maxlength="60" aria-label="${esc(m.name)}’s role">` : `<div class="tiny muted">${esc(m.role)}</div>`}${m.terms ? `<div class="tiny muted">${icon('cap', 'icon-sm')} Joined through Spring · ${esc(m.terms)}</div>` : ''}</div>
+            (m) => `<div class="member-row">${avatar(m)}<div class="grow"><a class="h3" href="/profile.html?u=${esc(m.handle)}">${esc(m.name)}</a>${isOwner() || m.id === currentUser.id ? `<input class="role-input" data-role-of="${m.id}" value="${esc(m.role || '')}" placeholder="Add a role, e.g. UI Designer" maxlength="60" aria-label="${esc(m.name)}’s role">` : `<div class="tiny muted">${esc(m.role)}</div>`}${memberSpring(m)}</div>
               ${isOwner() || m.id === currentUser.id ? `<select class="level-select" data-level-of="${m.id}" aria-label="${esc(m.name)}’s experience level"><option value="">Level</option>${LEVELS.map((l) => `<option value="${l}" ${m.level === l ? 'selected' : ''}>${LEVEL_LABEL[l]}</option>`).join('')}</select>` : m.level ? `<span class="level-chip lv-${esc(m.level)}">${LEVEL_LABEL[m.level]}</span>` : ''}
+              ${m.spring && isOwner() ? `<button class="btn btn-light btn-sm" data-supervise="${m.id}">${icon('users', 'icon-sm')} ${m.supervision ? 'Supervision' : 'Add supervisor'}</button>` : ''}
               ${m.id === pr.owner_id ? '<span class="tag">Lead</span>' : isOwner() || m.id === currentUser.id ? `<button class="btn btn-ghost btn-sm" data-remove="${m.id}">${m.id === currentUser.id ? 'Leave' : 'Remove'}</button>` : ''}</div>`
           )
           .join('')}</div>
@@ -427,15 +495,18 @@ function renderTeam() {
       </section>
       <section class="panel">
         <div class="section-head"><h2 class="h3">Open roles</h2><span class="tiny muted">Shown on your public preview</span></div>
-        <div id="roles">${data.roles.map((r) => `<div class="role-row"><div><strong class="small">${esc(r.title)}</strong> <span class="level-chip lv-${esc(r.level)}">${LEVEL_LABEL[r.level] || 'Beginner'}</span> <span class="tiny muted">${esc(r.terms)}</span></div><button class="icon-btn" data-del-role="${r.id}" aria-label="Remove role">${icon('trash', 'icon-sm')}</button></div>`).join('') || '<p class="muted small">No open roles.</p>'}</div>
+        <div id="roles">${data.roles.map((r) => `<div class="role-row"><div><strong class="small">${esc(r.title)}</strong> <span class="level-chip lv-${esc(r.level)}">${LEVEL_LABEL[r.level] || 'Beginner'}</span> <span class="tiny muted">${esc(r.terms)}</span></div>
+          <label class="spring-toggle" title="${isOwner() ? 'Let Spring learners join this role' : 'Set by the project lead'}"><input type="checkbox" class="switch" data-spring-role="${r.id}" ${r.spring ? 'checked' : ''} ${isOwner() ? '' : 'disabled'}><span>Spring</span></label>
+          <button class="icon-btn" data-del-role="${r.id}" aria-label="Remove role">${icon('trash', 'icon-sm')}</button></div>`).join('') || '<p class="muted small">No open roles.</p>'}</div>
         <form class="role-form mt-16" id="role-form">
           <input class="input" name="title" placeholder="e.g. Cinematographer" aria-label="Role title">
           <select class="select" name="level" aria-label="Experience level">${LEVELS.map((l) => `<option value="${l}">${LEVEL_LABEL[l]}</option>`).join('')}</select>
           <label class="input-suffix"><input class="input" name="share" type="number" min="0" max="100" step="0.5" placeholder="Share" aria-label="Share in percent"><span>%</span></label>
           <input class="input" name="pay" placeholder="or pay, e.g. ₦50,000" aria-label="Payment">
           <button class="btn btn-light">Add</button>
+          ${isOwner() ? `<label class="row gap-8 small role-form-spring"><input type="checkbox" name="spring" checked> Open to Spring learners</label>` : ''}
         </form>
-        <p class="tiny muted mt-8">Spring learners can join open roles without being turned down, so every role offers at least a 2% share or a payment.</p>
+        <p class="tiny muted mt-8">Spring learners join roles that are open to them without being turned down, so every role offers at least a 2% share or a payment. Switch Spring off on a role to keep it to normal applications only.</p>
       </section>
     </div>
     <section class="panel">
@@ -539,13 +610,25 @@ function renderTeam() {
     const f = e.currentTarget;
     if (!f.title.value.trim()) return;
     try {
-      await api.post(`/projects/${projectId}/roles`, { title: f.title.value, level: f.level.value, share_pct: f.share.value, pay: f.pay.value });
+      await api.post(`/projects/${projectId}/roles`, { title: f.title.value, level: f.level.value, share_pct: f.share.value, pay: f.pay.value, spring: f.spring ? f.spring.checked : false });
       await load();
       render();
     } catch (err) {
       handleError(err);
     }
   });
+  $$('[data-spring-role]').forEach((c) =>
+    c.addEventListener('change', async () => {
+      try {
+        await api.patch(`/roles/${c.dataset.springRole}`, { spring: c.checked });
+        toast(c.checked ? 'Open to Spring learners' : 'Closed to Spring: normal applications only');
+      } catch (err) {
+        c.checked = !c.checked;
+        handleError(err);
+      }
+    })
+  );
+  $$('[data-supervise]').forEach((b) => b.addEventListener('click', () => openSupervisor(pr.members.find((m) => m.id === +b.dataset.supervise))));
   $$('[data-del-role]').forEach((b) =>
     b.addEventListener('click', async () => {
       await api.del(`/roles/${b.dataset.delRole}`).catch(handleError);

@@ -302,6 +302,25 @@ function seed() {
     ['sandra', 'We should shoot a one-minute scene together for the Composition project. Who’s in?'],
   ]) db.prepare('INSERT INTO messages (conversation_id, user_id, body) VALUES (?, ?, ?)').run(gconv, ids[h], body);
 
+  // Cinematography's stage deliverables (other fields get general ones when the server starts).
+  const addDel = db.prepare('INSERT INTO spring_deliverables (field_id, level, position, title, brief, kind) VALUES (?, ?, ?, ?, ?, ?)');
+  [
+    ['beginner', 'Exposure test', 'Shoot the same scene at three exposures and show which one you chose and why.', 'Photography'],
+    ['beginner', 'Shot sizes sheet', 'Six stills of one subject: wide, medium, close-up, extreme close-up, over-the-shoulder and insert.', 'Photography'],
+    ['beginner', 'One-minute silent scene', 'A one-minute scene told only with pictures: no dialogue, at least eight shots.', 'Film & video'],
+    ['intermediate', 'Lighting breakdown', 'Light one scene three ways (high key, low key, motivated) with diagrams of each setup.', 'Film & video'],
+    ['intermediate', 'Colour grade', 'Grade the same clip in two moods and show the before and after.', 'Film & video'],
+    ['intermediate', 'Shot list to screen', 'A shot list and storyboard for a short scene, then the finished scene shot from it.', 'Film & video'],
+    ['expert', 'Short film as DP', 'Be the director of photography on a short film made with a team on Atelier.', 'Film & video'],
+    ['expert', 'Look book', 'A visual treatment for a film: references, palette, lenses and lighting plan.', 'Graphic design'],
+    ['expert', 'Teach a technique', 'A tutorial that teaches one camera or lighting technique to beginners.', 'Film & video'],
+  ].forEach(([lv, t, b, k], i) => addDel.run(cineId, lv, i % 3, t, b, k));
+
+  // Daniel joined Ivy through Spring (the demo lead can put a supervisor on him);
+  // casting the lead actress is kept off Spring.
+  db.prepare("INSERT INTO project_members (project_id, user_id, role, level, terms, spring_pct) VALUES (?, ?, 'Sound Designer', 'beginner', '6% share', 6)").run(ivy, ids.daniel);
+  db.prepare("UPDATE open_roles SET spring = 0 WHERE project_id = ? AND title = 'Lead Actress'").run(ivy);
+
   // Roles on Carlo's series that Spring learners can join.
   for (const [t, pct, pay, lvl] of [['Camera Assistant', 0, '₦80,000 per episode', 'beginner'], ['Colourist', 3, '', 'beginner'], ['Lighting Designer', 4, '', 'intermediate']]) {
     db.prepare('INSERT INTO open_roles (project_id, title, share, share_pct, pay, level) VALUES (?, ?, ?, ?, ?, ?)').run(gheist, t, pct ? `${pct}%` : '', pct, pay, lvl);

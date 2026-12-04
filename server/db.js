@@ -339,6 +339,53 @@ CREATE TABLE IF NOT EXISTS spring_group_members (
   PRIMARY KEY (group_id, user_id)
 );
 `);
+// Paths split into Beginner / Intermediate / Expert stages, each with three deliverables
+// that learners submit as works. Finishing a stage's deliverables moves them up a level.
+addColumn('spring_fields', 'detailed', 'INTEGER DEFAULT 0');
+addColumn('spring_fields', 'upgrade_tried', 'INTEGER DEFAULT 0');
+addColumn('spring_lessons', 'outcomes', "TEXT DEFAULT '[]'");
+addColumn('spring_lessons', 'project', "TEXT DEFAULT ''");
+// Owners choose whether each role is open to Spring learners.
+addColumn('open_roles', 'spring', 'INTEGER DEFAULT 1');
+// What a Spring hire was promised when they joined (before any supervision split).
+addColumn('project_members', 'spring_pct', 'REAL DEFAULT 0');
+addColumn('project_members', 'spring_pay', "TEXT DEFAULT ''");
+db.exec(`
+CREATE TABLE IF NOT EXISTS spring_deliverables (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  field_id INTEGER NOT NULL REFERENCES spring_fields(id) ON DELETE CASCADE,
+  level TEXT NOT NULL,
+  position INTEGER DEFAULT 0,
+  title TEXT NOT NULL,
+  brief TEXT DEFAULT '',
+  kind TEXT DEFAULT 'Other'
+);
+CREATE TABLE IF NOT EXISTS spring_submissions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  deliverable_id INTEGER NOT NULL REFERENCES spring_deliverables(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  work_id INTEGER NOT NULL REFERENCES works(id) ON DELETE CASCADE,
+  created_at TEXT DEFAULT (datetime('now')),
+  UNIQUE(deliverable_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS spring_supervisions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  supervisor_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  extra_pct REAL DEFAULT 0,
+  extra_pay TEXT DEFAULT '',
+  created_at TEXT DEFAULT (datetime('now')),
+  UNIQUE(project_id, student_id)
+);
+`);
+// Spring hires from before these columns: read the share back out of the terms text.
+for (const m of db.prepare("SELECT project_id, user_id, terms FROM project_members WHERE terms != '' AND spring_pct = 0 AND spring_pay = ''").all()) {
+  const pct = parseFloat((m.terms.match(/([\d.]+)%/) || [])[1]) || 0;
+  const pay = m.terms.replace(/[\d.]+% share/, '').replace(/^\s*\+\s*/, '').trim();
+  db.prepare('UPDATE project_members SET spring_pct = ?, spring_pay = ? WHERE project_id = ? AND user_id = ?').run(pct, pay, m.project_id, m.user_id);
+}
+
 // Older roles stored their share as text ("5%"): copy the number across once.
 for (const r of db.prepare("SELECT id, share FROM open_roles WHERE share_pct = 0 AND share != ''").all()) {
   const n = parseFloat(String(r.share).replace(',', '.'));

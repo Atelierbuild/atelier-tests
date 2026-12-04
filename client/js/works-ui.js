@@ -13,15 +13,16 @@ function creditRow(c = {}) {
     <button type="button" class="icon-btn" data-rm-credit aria-label="Remove collaborator">${icon('x', 'icon-sm')}</button></div>`;
 }
 
-export function openWorkEditor(work = null, onSaved = () => {}) {
+export function openWorkEditor(work = null, onSaved = () => {}, opts = {}) {
+  const isNew = opts.isNew || !work || !work.id;
   const w = work || { title: '', kind: 'Digital art', year: String(new Date().getFullYear()), role: '', description: '', tools: '', link: '', cover_url: '', images: [], credits: [], is_public: true };
   let cover = w.cover_url || '';
   let images = [...(w.images || [])].filter((u) => u !== cover);
   openModal({
-    title: work ? 'Edit work' : 'Share your work',
+    title: opts.title || (isNew ? 'Share your work' : 'Edit work'),
     subtitle: 'A finished piece for your gallery: made in Atelier or anywhere else, solo or with others.',
     wide: true,
-    confirm: work ? 'Save changes' : 'Add to gallery',
+    confirm: opts.confirm || (isNew ? 'Add to gallery' : 'Save changes'),
     body: `
       <div class="work-form">
         <div class="wf-cover-pick" id="wf-cover">
@@ -124,8 +125,8 @@ export function openWorkEditor(work = null, onSaved = () => {}) {
         credits: creditsOut,
         is_public: f.is_public.checked,
       };
-      const { work: saved } = work ? await api.patch(`/works/${work.id}`, body) : await api.post('/works', body);
-      toast(work ? 'Work updated' : 'Added to your gallery');
+      const { work: saved } = isNew ? await api.post('/works', body) : await api.patch(`/works/${work.id}`, body);
+      if (!opts.confirm) toast(isNew ? 'Added to your gallery' : 'Work updated');
       onSaved(saved);
     },
   });

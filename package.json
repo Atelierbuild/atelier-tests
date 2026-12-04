@@ -9,6 +9,7 @@
     "dev": "node --watch server/index.js",
     "seed": "node server/seed.js --reset",
     "seed:works": "node server/seed-works.js",
+    "spring:build": "node scripts/spring-build.js",
     "test": "node --test server/tests/*.test.js"
   },
   "engines": {

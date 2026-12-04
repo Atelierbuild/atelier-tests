@@ -3,6 +3,7 @@ import { icon } from '../icons.js';
 import { mountShell, currentUser } from '../layout.js';
 import { $, $$, esc, params, emptyState, openModal, toast, handleError } from '../ui.js';
 import { lessonCard, academyNav, levelChip, LEVEL_LABEL } from '../spring-shared.js';
+import { openWorkEditor } from '../works-ui.js';
 
 await mountShell({ active: 'spring', publicPage: true, rail: true });
 const slug = params().f;
@@ -17,9 +18,42 @@ function roleCard(r) {
   </div>`;
 }
 
+const STAGES = ['beginner', 'intermediate', 'expert'];
+const STAGE_NOTE = {
+  beginner: 'Learn the tools and make your first complete pieces.',
+  intermediate: 'Work to briefs, show your process and make things with others.',
+  expert: 'Lead work, build your portfolio and teach what you know.',
+};
+
+function deliverableCard(dv, n) {
+  const sub = dv.submission;
+  return `<div class="deliv${sub ? ' done' : ''}">
+    <span class="deliv-num">${sub ? icon('check', 'icon-sm') : n}</span>
+    <div class="grow"><strong>${esc(dv.title)}</strong><p class="small muted">${esc(dv.brief)}</p>
+      ${sub ? `<a class="deliv-work" href="/work.html?id=${sub.work_id}"><span class="${sub.cover_url ? '' : 'g-' + esc(sub.gradient || 'plum')}" ${sub.cover_url ? `style="background-image:url('${esc(sub.cover_url)}')"` : ''}></span>${esc(sub.title)}</a>` : ''}</div>
+    ${currentUser ? (sub ? `<button class="btn btn-ghost btn-sm" data-deliv="${dv.id}">Change</button>` : `<button class="btn btn-dark btn-sm" data-deliv="${dv.id}">${icon('upload', 'icon-sm')} Hand in</button>`) : ''}
+  </div>`;
+}
+
+function stageSection(lv, lessons, deliverables, me) {
+  const st = me.stages[lv];
+  const mine = lessons.filter((l) => l.level === lv);
+  const dels = deliverables.filter((x) => x.level === lv);
+  return `<section class="stage${st.complete ? ' complete' : ''}${me.level === lv ? ' current' : ''}" id="stage-${lv}">
+    <header class="stage-head">
+      <div><h2 class="h3">${LEVEL_LABEL[lv]}</h2><p class="small muted">${esc(STAGE_NOTE[lv])}</p></div>
+      <div class="stage-meter"><span>${st.lessons_done}/${st.lessons} lessons</span><span>${st.done}/${st.of} deliverables</span>
+        <i><b style="width:${st.of ? Math.round((st.done / st.of) * 100) : 0}%"></b></i></div>
+    </header>
+    ${mine.length ? `<div class="lesson-grid">${mine.map(lessonCard).join('')}</div>` : '<p class="small muted">No lessons in this stage yet.</p>'}
+    <div class="deliv-head"><strong class="small">Stage deliverables</strong><span class="tiny muted">${st.complete ? (lv === 'expert' ? 'Path complete' : `Done: you’re ${LEVEL_LABEL[STAGES[STAGES.indexOf(lv) + 1]]}`) : `Hand in all ${st.of} as works to ${lv === 'expert' ? 'complete the path' : `reach ${LEVEL_LABEL[STAGES[STAGES.indexOf(lv) + 1]]}`}`}</span></div>
+    <div class="deliv-list">${dels.map((x, i) => deliverableCard(x, i + 1)).join('')}</div>
+  </section>`;
+}
+
 async function render() {
   const d = await api.get(`/spring/fields/${encodeURIComponent(slug)}`);
-  const { field, lessons, me, matches } = d;
+  const { field, lessons, me, matches, deliverables } = d;
   document.title = `${field.name} · Spring · Atelier`;
   $('#topbar .crumbs').innerHTML = `<a href="/spring.html">Spring</a>${icon('chevronRight')}<span class="current">${esc(field.name)}</span>`;
   const building = field.status === 'generating';
@@ -35,7 +69,7 @@ async function render() {
           <a class="chip" href="#roles">${icon('book', 'icon-sm')} Projects</a>
           <a class="chip" href="#path">${icon('play', 'icon-sm')} Tutorials</a>
           <a class="chip" href="/spring-group.html?f=${esc(field.slug)}">${icon('users', 'icon-sm')} ${d.group ? `Group ${d.group.number}` : 'Join a group'}</a>
-          ${currentUser && !building ? `<span class="chip chip-static">Your level: <strong>${LEVEL_LABEL[me.level]}</strong> · ${me.done}/${me.total}</span>` : ''}
+          ${currentUser && !building ? `<span class="chip chip-static">Your level: <strong>${LEVEL_LABEL[me.level]}</strong>${me.certified ? ' · Path complete' : ''}</span>` : ''}
         </div>
       </section>
       ${
@@ -44,8 +78,10 @@ async function render() {
               <p class="small muted">Spring is planning the lessons, from first steps to professional work, and finding free videos for each. This takes up to a minute.</p></div></div>
              <div class="lesson-grid mt-16">${'<div class="skeleton" style="height:200px"></div>'.repeat(6)}</div>`
           : `${field.error ? `<p class="tiny muted mt-16">${esc(field.error)}${field.can_rebuild ? ' <button class="link-btn" id="rebuild">Try the AI again</button>' : ''}</p>` : field.can_rebuild ? `<p class="tiny muted mt-16">Not quite right? <button class="link-btn" id="rebuild">Rebuild this path</button></p>` : ''}
-            <div class="section-head mt-24" id="path"><h2 class="h3">Your path</h2><span class="small muted">${me.done}/${lessons.length} complete</span></div>
-            ${lessons.length ? `<div class="lesson-grid">${lessons.map(lessonCard).join('')}</div>` : emptyState('cap', 'No lessons yet', 'This path is being written.')}
+            ${d.upgrading ? `<div class="building-card mt-16">${icon('sparkles')}<div><strong>Writing a more detailed path…</strong><p class="small muted">Spring’s AI is expanding this path with more lessons, videos and stage deliverables. It updates here when it’s ready.</p></div></div>` : ''}
+            <div class="section-head mt-24" id="path"><h2 class="h3">Your path</h2><span class="small muted">${me.done}/${lessons.length} lessons · hand in each stage’s 3 deliverables to level up</span></div>
+            <nav class="stage-tabs">${STAGES.map((lv) => `<a href="#stage-${lv}" class="${me.level === lv ? 'on' : ''}">${me.stages[lv].complete ? icon('checkCircle', 'icon-sm') : ''}${LEVEL_LABEL[lv]}<span>${me.stages[lv].done}/${me.stages[lv].of}</span></a>`).join('')}</nav>
+            ${lessons.length ? STAGES.map((lv) => stageSection(lv, lessons, deliverables, me)).join('') : emptyState('cap', 'No lessons yet', 'This path is being written.')}
             <div class="section-head mt-24" id="roles"><h2 class="h3">Projects looking for you</h2><span class="small muted">Matched to this path and your level</span></div>
             <p class="small muted" style="margin:-6px 0 12px">Joining through Spring can’t be turned down. Every role pays at least a 2% share of the project, or money.</p>
             ${matches.length ? `<div class="match-list">${matches.map(roleCard).join('')}</div>` : emptyState('folder', 'No matching roles right now', 'As teams post roles for this field, they show up here.')}`
@@ -54,7 +90,8 @@ async function render() {
   </div>`;
 
   clearTimeout(poll);
-  if (building) poll = setTimeout(() => render().catch(() => {}), 2500);
+  if (building || d.upgrading) poll = setTimeout(() => render().catch(() => {}), building ? 2500 : 5000);
+  $$('[data-deliv]').forEach((b) => b.addEventListener('click', () => handIn(deliverables.find((x) => x.id === +b.dataset.deliv), field)));
   $('#rebuild')?.addEventListener('click', async () => {
     await api.post(`/spring/fields/${field.slug}/rebuild`).catch(handleError);
     render();
@@ -81,6 +118,59 @@ async function render() {
       });
     })
   );
+}
+
+// Hand in a deliverable: make a new work for it, or pick one already in your gallery.
+async function handIn(dv, field) {
+  let works = [];
+  try {
+    works = (await api.get(`/users/${encodeURIComponent(currentUser.handle)}`)).works;
+  } catch {
+    /* new work only */
+  }
+  const submit = async (workId) => {
+    const { me, levelled_up } = await api.post(`/spring/deliverables/${dv.id}/submit`, { work_id: workId });
+    toast(levelled_up ? `Stage complete! You’re now ${LEVEL_LABEL[me.level]} in ${field.name}` : 'Handed in');
+    render();
+  };
+  const fresh = () =>
+    openWorkEditor(
+      { title: dv.title, kind: dv.kind && dv.kind !== 'Other' ? dv.kind : 'Other', year: String(new Date().getFullYear()), role: '', description: dv.brief, tools: '', link: '', cover_url: '', images: [], credits: [], is_public: true },
+      (w) => w && submit(w.id).catch(handleError),
+      { title: `Hand in: ${dv.title}`, confirm: 'Save and hand in', isNew: true }
+    );
+  if (!works.length) return fresh();
+  openModal({
+    title: `Hand in: ${dv.title}`,
+    subtitle: dv.brief,
+    confirm: 'Hand in this work',
+    body: `<div class="pick-works">${works
+      .map((w) => `<label class="pick-work"><input type="radio" name="work" value="${w.id}" ${dv.submission && dv.submission.work_id === w.id ? 'checked' : ''}>
+        <span class="pw-cover ${w.cover_url ? '' : 'g-' + esc(w.gradient)}" ${w.cover_url ? `style="background-image:url('${esc(w.cover_url)}')"` : ''}></span>
+        <span class="grow"><strong>${esc(w.title)}</strong><span class="tiny muted">${esc(w.kind)}${w.year ? ' · ' + esc(w.year) : ''}</span></span></label>`)
+      .join('')}</div>
+      <button type="button" class="btn btn-light btn-sm mt-16" id="new-work">${icon('plus', 'icon-sm')} Make a new work for this instead</button>
+      ${dv.submission ? `<button type="button" class="btn btn-ghost btn-sm mt-16" id="unsubmit">Take back my hand-in</button>` : ''}`,
+    onOpen: (el, close) => {
+      el.querySelector('#new-work').addEventListener('click', () => {
+        close();
+        fresh();
+      });
+      el.querySelector('#unsubmit')?.addEventListener('click', async () => {
+        await api.del(`/spring/deliverables/${dv.id}/submit`).catch(handleError);
+        close();
+        render();
+      });
+    },
+    onConfirm: async (_el, f) => {
+      const pick = f.querySelector('input[name=work]:checked');
+      if (!pick) {
+        toast('Pick a work, or make a new one', 'error');
+        return false;
+      }
+      await submit(Number(pick.value));
+    },
+  });
 }
 
 render().catch(() => {

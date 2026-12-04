@@ -50,6 +50,14 @@ async function render() {
         </div>
       </section>
 
+      ${
+        lesson.outcomes.length || lesson.project
+          ? `<div class="lesson-brief mt-24">
+              ${lesson.outcomes.length ? `<div><h2 class="h3">By the end you can</h2><ul class="outcomes">${lesson.outcomes.map((o) => `<li>${icon('check', 'icon-sm')}<span>${esc(o)}</span></li>`).join('')}</ul></div>` : ''}
+              ${lesson.project ? `<div class="exercise"><span class="eyebrow">Practice</span><p>${esc(lesson.project)}</p><a class="small" href="/spring-field.html?f=${esc(field.slug)}#stage-${esc(lesson.level)}">See this stage’s deliverables ${icon('arrowRight', 'icon-sm')}</a></div>` : ''}
+            </div>`
+          : ''
+      }
       <div class="section-head mt-24" id="resources"><h2 class="h3">Videos</h2><span class="small muted">${resources.length} free video${resources.length === 1 ? '' : 's'}</span></div>
       ${videos === 'search' ? `<p class="tiny muted" style="margin:-6px 0 12px">These open a YouTube search for each topic. Add a free YouTube API key to the server to load the videos here and play them in Atelier.</p>` : ''}
       <div class="lesson-grid">${resources.map(videoCard).join('')}</div>

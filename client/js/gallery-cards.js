@@ -33,7 +33,8 @@ export function workCard(w, opts = {}) {
   const collab = w.credits.length ? `${w.credits.length + 1} collaborators` : 'Solo';
   const role = w.credit_role || (opts.showRole && w.role) || '';
   return `<a class="work-card" href="/work.html?id=${w.id}" data-work="${w.id}">
-    <div class="work-cover ${c.cls}" ${c.style}>
+    <div class="work-cover ${w.cover_url ? 'has-img' : c.cls}">
+      ${w.cover_url ? `<img src="${esc(w.cover_url)}" alt="${esc(w.title)}" loading="lazy">` : ''}
       ${role ? `<span class="role-badge">${esc(role)}</span>` : ''}
       ${w.is_public ? '' : `<span class="tag tag-glass">${icon('lock', 'icon-sm')} Private</span>`}
       ${opts.owner ? `<button class="icon-btn work-menu" data-work-menu="${w.id}" aria-label="Edit or delete">${icon('more', 'icon-sm')}</button>` : ''}

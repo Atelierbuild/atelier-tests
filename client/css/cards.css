@@ -424,3 +424,12 @@
   background: transparent;
   border: 1px dashed var(--border-strong);
 }
+/* Real images keep their own shape on the wall; gradients use the varied tile shapes */
+.work-wall > * .work-cover.has-img {
+  aspect-ratio: auto;
+}
+.work-cover > img {
+  display: block;
+  width: 100%;
+  height: auto;
+}

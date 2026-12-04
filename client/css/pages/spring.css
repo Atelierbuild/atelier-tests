@@ -1142,3 +1142,174 @@ html[data-theme='dark'] .stage-tabs a:hover {
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------- Header: two large morphing stages spilling over the box ---------- */
+.spring-hero {
+  overflow: visible;
+  min-height: 280px;
+}
+.spring-hero .tiles {
+  overflow: visible;
+}
+.mg-stage {
+  position: absolute;
+  top: 50%;
+  width: 300px;
+  height: 260px;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.mg-stage.mg-left {
+  left: -56px;
+}
+.mg-stage.mg-right {
+  right: -56px;
+}
+.mg-slot {
+  position: absolute;
+  inset: 0 0 34px;
+  display: grid;
+  place-items: center;
+  color: var(--c);
+  opacity: 0;
+  transform: scale(0.55) rotate(-18deg);
+  filter: blur(12px) drop-shadow(0 0 30px color-mix(in srgb, var(--c) 60%, transparent));
+  transition: opacity 0.8s var(--ease), transform 0.9s cubic-bezier(0.2, 0.9, 0.25, 1.2), filter 0.8s var(--ease);
+}
+.mg-slot.on {
+  opacity: 1;
+  transform: scale(1) rotate(0deg);
+  filter: blur(0) drop-shadow(0 0 30px color-mix(in srgb, var(--c) 55%, transparent));
+}
+.mg-slot.out {
+  opacity: 0;
+  transform: scale(1.5) rotate(16deg);
+  filter: blur(14px) drop-shadow(0 0 30px color-mix(in srgb, var(--c) 60%, transparent));
+}
+html:not([data-theme='dark']) .mg-slot.on {
+  filter: drop-shadow(0 12px 22px color-mix(in srgb, var(--c) 40%, transparent));
+}
+.mg-slot .mg-art {
+  transform: scale(2.5);
+  animation: mg-bob 6s ease-in-out infinite;
+}
+.mg-right .mg-slot .mg-art {
+  animation-delay: -3s;
+}
+@keyframes mg-bob {
+  0%, 100% { translate: 0 0; rotate: -3deg; }
+  50% { translate: 0 -5px; rotate: 3deg; }
+}
+.mg-caption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 20px;
+  text-align: center;
+}
+.mg-caption span {
+  position: absolute;
+  inset: 0;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--c);
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 0.6s, transform 0.6s;
+}
+.mg-caption span.on {
+  opacity: 0.9;
+  transform: none;
+}
+.mg-stage .mg-rec {
+  top: -6px;
+  right: -30px;
+}
+@media (max-width: 1100px) {
+  .mg-stage {
+    width: 220px;
+  }
+  .mg-slot .mg-art {
+    transform: scale(1.8);
+  }
+}
+@media (max-width: 800px) {
+  .mg-stage {
+    opacity: 0.35;
+  }
+  .mg-stage.mg-right {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mg-slot, .mg-slot * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Confirmations */
+.choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  cursor: pointer;
+}
+.choice:has(input:checked) {
+  border-color: var(--pink);
+  background: var(--pink-soft, rgba(244, 49, 127, 0.08));
+}
+.choice .thumb {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  color: #fff;
+  flex: none;
+}
+.choice strong {
+  display: block;
+  font-size: 14px;
+}
+.confirm-points {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+}
+.confirm-points li {
+  display: flex;
+  gap: 8px;
+  font-size: 14px;
+}
+.confirm-points .icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--pink);
+}
+.notice-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.notice-card > .icon {
+  flex: none;
+  color: #f59e0b;
+}

@@ -1,15 +1,15 @@
 import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { mountShell, currentUser } from '../layout.js';
-import { $, esc, handleError, attachMic } from '../ui.js';
+import { $, esc, handleError, attachMic, openModal } from '../ui.js';
 import { FIELD_ICON } from '../spring-shared.js';
-import { motionCards } from '../spring-motion.js';
+import { motionStages, startMotion } from '../spring-motion.js';
 
 await mountShell({ active: 'spring', publicPage: true, search: true });
 
 $('#content').innerHTML = `
   <section class="spring-hero">
-    <div class="tiles" aria-hidden="true">${motionCards()}</div>
+    <div class="tiles" aria-hidden="true">${motionStages()}</div>
     <div class="spring-hero-copy">
       <div class="crumb">Spring / <strong>Atelier</strong></div>
       <h1>Spring<br>by<br>Atelier</h1>
@@ -26,6 +26,7 @@ $('#content').innerHTML = `
   <div class="fields" id="fields"></div>`;
 
 attachMic($('#field-mic'), $('#field-q'));
+startMotion($('.spring-hero'));
 
 const card = (f) => `<a class="field-card${f.selected ? ' selected' : ''}" href="/spring-field.html?f=${esc(f.slug)}" data-slug="${esc(f.slug)}">
     <span class="thumb g-${esc(f.gradient)}">${icon(FIELD_ICON[f.icon] || 'sparkles', 'icon-lg')}</span>
@@ -43,24 +44,69 @@ try {
   handleError(e);
 }
 
+// Before building anything: if the field already exists under another name, offer to join
+// it (so "fashion designer" ends up with the "Fashion" learners); otherwise confirm the build.
 $('#field-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const name = $('#field-q').value.trim();
   if (!name) return $('#field-q').focus();
   if (!currentUser) return (location.href = `/login.html?mode=signup&next=${encodeURIComponent('/spring.html')}`);
-  const btn = $('#field-go');
-  btn.disabled = true;
-  btn.innerHTML = `${icon('sparkles', 'icon-sm')} Building…`;
+  let similar = [];
+  let aiOn = true;
   try {
-    const { field } = await api.post('/spring/fields', { name });
-    location.href = `/spring-field.html?f=${encodeURIComponent(field.slug)}`;
-  } catch (err) {
-    handleError(err);
-    btn.disabled = false;
-    btn.innerHTML = `${icon('sparkles', 'icon-sm')} Build my path`;
+    ({ similar, ai: aiOn } = await api.get(`/spring/fields/similar?name=${encodeURIComponent(name)}`));
+  } catch {
+    /* fall through to building */
   }
+  const go = (slug) => (location.href = `/spring-field.html?f=${encodeURIComponent(slug)}`);
+  const build = async (separate) => {
+    const { field } = await api.post('/spring/fields', { name, separate });
+    go(field.slug);
+  };
+  const join = async (f) => {
+    await api.post(`/spring/fields/${f.slug}/select`, { focus: name });
+    go(f.slug);
+  };
+  if (similar.length) {
+    openModal({
+      title: similar.length > 1 ? 'There are paths for this already' : `There’s a path for this: ${similar[0].name}`,
+      subtitle: 'Joining an existing path puts you in groups with people learning the same thing.',
+      confirm: `Join ${similar[0].name}`,
+      body: `<div class="choice-list">${similar
+        .map(
+          (f, i) => `<label class="choice"><input type="radio" name="pick" value="${i}" ${i ? '' : 'checked'}>
+            <span class="thumb g-${esc(f.gradient)}">${icon(FIELD_ICON[f.icon] || 'sparkles')}</span>
+            <span class="grow"><strong>${esc(f.name)}</strong><span class="tiny muted">${f.learners} learner${f.learners === 1 ? '' : 's'}${f.custom ? ' · added by a learner' : ''}</span></span></label>`
+        )
+        .join('')}</div>
+        <button type="button" class="btn btn-ghost btn-sm mt-16" id="separate">${icon('sparkles', 'icon-sm')} No, “${esc(name)}” is different: build a new path</button>`,
+      onOpen: (el, close) => {
+        el.querySelectorAll('input[name=pick]').forEach((r) =>
+          r.addEventListener('change', () => (el.querySelector('[type=submit]').textContent = `Join ${similar[+r.value].name}`))
+        );
+        el.querySelector('#separate').addEventListener('click', async () => {
+          close();
+          confirmBuild(name, aiOn, () => build(true));
+        });
+      },
+      onConfirm: async (_el, f) => join(similar[+f.querySelector('input[name=pick]:checked').value]),
+    });
+  } else confirmBuild(name, aiOn, () => build(false));
 });
-document.addEventListener('click', (e) => {
-  const c = e.target.closest('.field-card');
-  if (c && currentUser) api.post(`/spring/fields/${c.dataset.slug}/select`).catch(() => {});
-});
+
+function confirmBuild(name, aiOn, run) {
+  openModal({
+    title: `Build a path for “${name}”?`,
+    subtitle: aiOn
+      ? 'Spring’s AI writes a full path for it: Beginner, Intermediate and Expert stages with lessons, free videos and three deliverables per stage. It takes up to a minute.'
+      : 'No AI is set up on this server, so Spring starts you with a general path you can rebuild later.',
+    confirm: 'Build my path',
+    body: `<ul class="confirm-points">
+      <li>${icon('check', 'icon-sm')} It becomes your path and other learners can find it.</li>
+      <li>${icon('check', 'icon-sm')} You’ll be grouped with up to 19 people learning the same thing.</li>
+      <li>${icon('check', 'icon-sm')} Hand in each stage’s deliverables to level up.</li></ul>`,
+    onConfirm: async () => {
+      await run();
+    },
+  });
+}

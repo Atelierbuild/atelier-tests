@@ -38,7 +38,7 @@ async function load() {
       ? projects
           .map(
             (p) => `<div class="open-card">${projectCard(p)}
-              <div class="roles">${p.roles.length ? p.roles.map((r) => `<span class="tag${score({ roles: [r] }) ? ' role-match' : ''}">${esc(r.title)}${r.terms ? ' · ' + esc(r.terms) : ''}${r.level ? ' · ' + esc(r.level[0].toUpperCase() + r.level.slice(1)) : ''}</span>`).join('') : '<span class="tiny muted">No open roles right now</span>'}</div></div>`
+              <div class="roles">${p.roles.length ? p.roles.map((r) => `<span class="tag role-tag${score({ roles: [r] }) ? ' role-match' : ''}"><strong>${esc(r.title)}</strong><span>${[r.terms, r.level ? r.level[0].toUpperCase() + r.level.slice(1) : ''].filter(Boolean).map(esc).join(' · ')}</span></span>`).join('') : '<span class="tiny muted">No open roles right now</span>'}</div></div>`
           )
           .join('')
       : `<div style="grid-column:1/-1">${emptyState('compass', q ? 'No matches' : 'Nothing here yet', q ? 'Try a different search.' : 'No public projects in this category yet.')}</div>`;

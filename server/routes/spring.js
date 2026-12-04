@@ -43,6 +43,41 @@ const slugify = (s) =>
     .replace(/^-|-$/g, '')
     .slice(0, 48) || 'field';
 
+// ---------- matching similar fields ----------
+// "Fashion", "fashion designer" and "Fashion design" are the same path: drop role words,
+// stem the rest and compare.
+const ROLE_WORDS = new Set('designer designers artist artists specialist creator creators maker makers making professional pro expert beginner career careers basics course courses learning learn the and of for in a an'.split(' '));
+function stem(w) {
+  if (w.length <= 4) return w;
+  return w.replace(/(ings|ing|ers|er|ors|or|ists|ist|ions|ion|ies|y|s)$/, '') || w;
+}
+function nameTokens(name) {
+  return [...new Set(String(name || '').toLowerCase().replace(/&/g, ' ').replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w && !ROLE_WORDS.has(w)).map(stem).filter(Boolean))];
+}
+function nameScore(a, b) {
+  const A = nameTokens(a);
+  const B = nameTokens(b);
+  if (!A.length || !B.length) return 0;
+  const inter = A.filter((x) => B.includes(x)).length;
+  const jac = inter / new Set([...A, ...B]).size;
+  const subset = inter === Math.min(A.length, B.length) && Math.abs(A.length - B.length) <= 1;
+  return subset ? Math.max(jac, 0.8) : jac;
+}
+const learnerCount = (fid) => db.prepare('SELECT COUNT(*) c FROM user_fields WHERE field_id = ?').get(fid).c;
+// Best existing fields for a typed name (by name or by names people typed before).
+function similarFields(name) {
+  const out = [];
+  for (const f of db.prepare("SELECT * FROM spring_fields WHERE status != 'failed'").all()) {
+    const names = [f.name, ...db.prepare('SELECT name FROM spring_field_aliases WHERE field_id = ?').all(f.id).map((r) => r.name)];
+    const score = Math.max(...names.map((n) => nameScore(name, n)));
+    if (score >= 0.5) out.push({ ...fieldOut(f), score: Math.round(score * 100) / 100, learners: learnerCount(f.id) });
+  }
+  return out.sort((a, b) => b.score - a.score || b.learners - a.learners).slice(0, 3);
+}
+function joinField(userId, fieldId, focus) {
+  db.prepare('INSERT INTO user_fields (user_id, field_id, focus) VALUES (?, ?, ?) ON CONFLICT(user_id, field_id) DO UPDATE SET focus = excluded.focus').run(userId, fieldId, clean(focus, 60));
+}
+
 function guessIcon(name) {
   const n = name.toLowerCase();
   const map = [
@@ -282,7 +317,7 @@ async function buildPath(fieldId, opts = {}) {
     if (!plan.stages.some((st) => Array.isArray(st.lessons) && st.lessons.length)) throw new Error('The AI returned no lessons');
   } catch (e) {
     if (opts.upgrade) {
-      db.prepare("UPDATE spring_fields SET status = 'ready', upgrade_tried = 1, error = ? WHERE id = ?").run('', f.id);
+      db.prepare("UPDATE spring_fields SET status = 'ready', upgrade_tried = 1, upgrade_error = ?, upgrade_at = datetime('now') WHERE id = ?").run(e.message, f.id);
       building.delete(fieldId);
       return `kept (${e.message})`;
     }
@@ -316,7 +351,7 @@ async function buildPath(fieldId, opts = {}) {
       for (const lv of STAGES) byLevel[lv].deliverables.slice(0, PER_STAGE).forEach((d, i) => add.run(f.id, lv, i, clean(d.title, 80) || `Deliverable ${i + 1}`, clean(d.brief, 400), clean(d.kind, 30) || 'Other'));
     }
     ensureDeliverables(f.id);
-    db.prepare("UPDATE spring_fields SET status = 'ready', summary = ?, error = ?, detailed = ?, upgrade_tried = 1 WHERE id = ?").run(clean(plan.summary, 300), note, note ? 0 : 1, f.id);
+    db.prepare("UPDATE spring_fields SET status = 'ready', summary = ?, error = ?, detailed = ?, upgrade_tried = 1, upgrade_error = ?, upgrade_at = datetime('now') WHERE id = ?").run(clean(plan.summary, 300), note, note ? 0 : 1, note, f.id);
     db.exec('COMMIT');
     return note ? 'template' : 'ai';
   } catch (e) {
@@ -420,6 +455,15 @@ router.get(
   })
 );
 
+// What would this name join? Used to confirm before building a new path.
+router.get(
+  '/spring/fields/similar',
+  route((req, res) => {
+    const name = clean(req.query.name, 60);
+    res.json({ similar: name.length >= 2 ? similarFields(name) : [], ai: aiAvailable() });
+  })
+);
+
 // Add a field that isn't listed: the AI writes its learning path in the background.
 router.post(
   '/spring/fields',
@@ -427,10 +471,12 @@ router.post(
   route((req, res) => {
     const name = clean(req.body.name, 60).replace(/\s+/g, ' ');
     if (name.length < 2) throw httpError(400, 'Type the field you want to learn, e.g. “Motion design”.');
-    const existing = db.prepare('SELECT * FROM spring_fields WHERE lower(name) = lower(?)').get(name);
-    if (existing) {
-      db.prepare('INSERT OR IGNORE INTO user_fields (user_id, field_id) VALUES (?, ?)').run(req.user.id, existing.id);
-      return res.json({ field: fieldOut(existing), existing: true });
+    // Join a path that's the same thing under another name, unless they chose to make a separate one.
+    const match = similarFields(name)[0];
+    if (match && (match.score >= 0.99 || (match.score >= 0.75 && !req.body.separate))) {
+      joinField(req.user.id, match.id, name);
+      if (match.name.toLowerCase() !== name.toLowerCase()) db.prepare('INSERT OR IGNORE INTO spring_field_aliases (field_id, name) VALUES (?, ?)').run(match.id, name);
+      return res.json({ field: match, existing: true });
     }
     const building = db.prepare("SELECT COUNT(*) c FROM spring_fields WHERE created_by = ? AND status = 'generating'").get(req.user.id).c;
     if (building >= 2) throw httpError(429, 'Your other paths are still being written. Give them a moment.');
@@ -442,7 +488,7 @@ router.post(
     const id = db
       .prepare("INSERT INTO spring_fields (slug, name, gradient, icon, custom, created_by, status) VALUES (?, ?, ?, ?, 1, ?, 'generating')")
       .run(slug, name, grad, guessIcon(name), req.user.id).lastInsertRowid;
-    db.prepare('INSERT OR IGNORE INTO user_fields (user_id, field_id) VALUES (?, ?)').run(req.user.id, id);
+    joinField(req.user.id, id, name);
     buildPath(id);
     res.status(201).json({ field: fieldOut(db.prepare('SELECT * FROM spring_fields WHERE id = ?').get(id)) });
   })
@@ -461,13 +507,30 @@ router.post(
   })
 );
 
+// Ask the AI for a detailed path again (after it failed, e.g. on a used-up free quota).
+router.post(
+  '/spring/fields/:slug/upgrade',
+  requireAuth,
+  route((req, res) => {
+    const f = db.prepare('SELECT * FROM spring_fields WHERE slug = ?').get(req.params.slug);
+    if (!f) throw httpError(404, 'Field not found.');
+    if (!aiAvailable()) throw httpError(400, 'No AI is set up on this server.');
+    if (isBuilding(f.id)) return res.json({ ok: true });
+    if (f.upgrade_at && !db.prepare("SELECT ? < datetime('now', '-1 minute') old").get(f.upgrade_at).old) throw httpError(429, 'It was just tried. Give it a minute.');
+    db.prepare("UPDATE spring_fields SET upgrade_at = datetime('now'), upgrade_error = '' WHERE id = ?").run(f.id);
+    buildPath(f.id, { upgrade: true });
+    res.json({ ok: true });
+  })
+);
+
 router.post(
   '/spring/fields/:slug/select',
   requireAuth,
   route((req, res) => {
     const f = db.prepare('SELECT * FROM spring_fields WHERE slug = ?').get(req.params.slug);
     if (!f) throw httpError(404, 'Field not found.');
-    db.prepare('INSERT OR IGNORE INTO user_fields (user_id, field_id) VALUES (?, ?)').run(req.user.id, f.id);
+    const had = db.prepare('SELECT focus FROM user_fields WHERE user_id = ? AND field_id = ?').get(req.user.id, f.id);
+    joinField(req.user.id, f.id, clean(req.body.focus, 60) || (had && had.focus) || f.name);
     db.prepare("UPDATE users SET role_field = ? WHERE id = ? AND (role_field IS NULL OR role_field = '')").run(f.name, req.user.id);
     res.json({ ok: true });
   })
@@ -480,9 +543,11 @@ router.get(
     if (!f) throw httpError(404, 'Field not found.');
     const uid = req.user && req.user.id;
     // Built-in fields get a detailed AI-written path the first time someone opens them.
+    // After a failure (often a used-up free quota) it tries again on a later visit, six hours on.
     let upgrading = isBuilding(f.id) && f.status === 'ready';
-    if (!f.detailed && !f.upgrade_tried && f.status === 'ready' && aiAvailable()) {
-      db.prepare('UPDATE spring_fields SET upgrade_tried = 1 WHERE id = ?').run(f.id);
+    const stale = !f.upgrade_at || db.prepare("SELECT ? < datetime('now', '-6 hours') old").get(f.upgrade_at).old;
+    if (!f.detailed && !upgrading && f.status === 'ready' && stale && aiAvailable()) {
+      db.prepare("UPDATE spring_fields SET upgrade_at = datetime('now') WHERE id = ?").run(f.id);
       buildPath(f.id, { upgrade: true });
       upgrading = true;
     }
@@ -501,7 +566,7 @@ router.get(
       ? db.prepare('SELECT g.id, g.number FROM spring_groups g JOIN spring_group_members m ON m.group_id = g.id WHERE g.field_id = ? AND m.user_id = ?').get(f.id, uid)
       : null;
     res.json({
-      field: { ...fieldOut(f), can_rebuild: !!(f.custom && uid === f.created_by) },
+      field: { ...fieldOut(db.prepare('SELECT * FROM spring_fields WHERE id = ?').get(f.id)), can_rebuild: !!(f.custom && uid === f.created_by), can_upgrade: !!uid && !f.detailed && aiAvailable(), started: !!(uid && db.prepare('SELECT 1 FROM user_fields WHERE user_id = ? AND field_id = ?').get(uid, f.id)), learners: learnerCount(f.id), aliases: db.prepare('SELECT name FROM spring_field_aliases WHERE field_id = ? LIMIT 4').all(f.id).map((r) => r.name) },
       lessons,
       deliverables: deliverablesFor(f.id, uid),
       upgrading,
@@ -597,10 +662,10 @@ function groupOut(g, uid) {
   const f = db.prepare('SELECT * FROM spring_fields WHERE id = ?').get(g.field_id);
   const members = db
     .prepare(
-      `SELECT u.id, u.name, u.handle, u.title, u.avatar_url, u.avatar_color, m.joined_at FROM spring_group_members m
-       JOIN users u ON u.id = m.user_id WHERE m.group_id = ? ORDER BY m.joined_at`
+      `SELECT u.id, u.name, u.handle, u.title, u.avatar_url, u.avatar_color, u.location, uf.focus, m.joined_at FROM spring_group_members m
+       JOIN users u ON u.id = m.user_id LEFT JOIN user_fields uf ON uf.user_id = u.id AND uf.field_id = ? WHERE m.group_id = ? ORDER BY m.joined_at`
     )
-    .all(g.id)
+    .all(g.field_id, g.id)
     .map((u) => ({ ...u, ...userLevel(u.id, f.id) }));
   return { id: g.id, number: g.number, name: `${f.name} · Group ${g.number}`, conversation_id: g.conversation_id, size: GROUP_SIZE, members, is_member: members.some((m) => m.id === uid) };
 }
@@ -618,7 +683,53 @@ router.get(
   })
 );
 
-// Put the learner in the first group on this path with a free seat, or start a new one.
+// Place the learner in the group of people most like them: what they typed when they
+// picked the path ("fashion designer" vs "fashion stylist"), their level, and where they are.
+function placeInGroup(f, user) {
+  const me = db.prepare('SELECT focus FROM user_fields WHERE user_id = ? AND field_id = ?').get(user.id, f.id);
+  const myFocus = nameTokens((me && me.focus) || '');
+  const myLevel = userLevel(user.id, f.id).level;
+  const myPlace = String(user.location || '').toLowerCase().split(',').map((x) => x.trim()).filter(Boolean);
+  const groups = db
+    .prepare('SELECT g.*, (SELECT COUNT(*) FROM spring_group_members m WHERE m.group_id = g.id) n FROM spring_groups g WHERE g.field_id = ?')
+    .all(f.id)
+    .filter((g) => g.n < GROUP_SIZE);
+  let best = null;
+  for (const g of groups) {
+    const people = db
+      .prepare('SELECT u.id, u.location, uf.focus FROM spring_group_members m JOIN users u ON u.id = m.user_id LEFT JOIN user_fields uf ON uf.user_id = u.id AND uf.field_id = ? WHERE m.group_id = ?')
+      .all(f.id, g.id);
+    if (!people.length) {
+      if (!best) best = { g, score: 0.2, why: [] };
+      continue;
+    }
+    let focus = 0;
+    let level = 0;
+    let place = 0;
+    for (const p of people) {
+      const t = nameTokens(p.focus || '');
+      if (myFocus.length && t.length) focus += t.filter((x) => myFocus.includes(x)).length / new Set([...t, ...myFocus]).size;
+      if (userLevel(p.id, f.id).level === myLevel) level++;
+      const loc = String(p.location || '').toLowerCase().split(',').map((x) => x.trim());
+      if (myPlace.length && myPlace.some((x) => loc.includes(x))) place++;
+    }
+    focus /= people.length;
+    level /= people.length;
+    place /= people.length;
+    const score = 2 * focus + level + place + 0.3 * (g.n / GROUP_SIZE);
+    const why = [focus >= 0.5 ? 'what you’re focusing on' : '', level >= 0.5 ? 'your level' : '', place >= 0.3 ? 'where you are' : ''].filter(Boolean);
+    if (!best || score > best.score) best = { g, score, why };
+  }
+  // Nobody alike in groups that are already well under way: start a fresh group instead.
+  if (!best || (best.score < 0.35 && best.g.n >= 8)) {
+    const n = db.prepare('SELECT COALESCE(MAX(number), 0) + 1 n FROM spring_groups WHERE field_id = ?').get(f.id).n;
+    const conv = db.prepare('INSERT INTO conversations (title) VALUES (?)').run(`${f.name} · Group ${n}`).lastInsertRowid;
+    const gid = db.prepare('INSERT INTO spring_groups (field_id, number, conversation_id) VALUES (?, ?, ?)').run(f.id, n, conv).lastInsertRowid;
+    return { g: db.prepare('SELECT * FROM spring_groups WHERE id = ?').get(gid), why: [] };
+  }
+  return best;
+}
+
 router.post(
   '/spring/fields/:slug/group',
   requireAuth,
@@ -626,27 +737,19 @@ router.post(
     const f = db.prepare('SELECT * FROM spring_fields WHERE slug = ?').get(req.params.slug);
     if (!f) throw httpError(404, 'Field not found.');
     let g = db.prepare('SELECT g.* FROM spring_groups g JOIN spring_group_members m ON m.group_id = g.id WHERE g.field_id = ? AND m.user_id = ?').get(f.id, req.user.id);
+    let why = [];
     if (!g) {
-      g = db
-        .prepare(
-          `SELECT g.* FROM spring_groups g WHERE g.field_id = ?
-           AND (SELECT COUNT(*) FROM spring_group_members m WHERE m.group_id = g.id) < ? ORDER BY g.number LIMIT 1`
-        )
-        .get(f.id, GROUP_SIZE);
-      if (!g) {
-        const n = db.prepare('SELECT COALESCE(MAX(number), 0) + 1 n FROM spring_groups WHERE field_id = ?').get(f.id).n;
-        const conv = db.prepare('INSERT INTO conversations (title) VALUES (?)').run(`${f.name} · Group ${n}`).lastInsertRowid;
-        const gid = db.prepare('INSERT INTO spring_groups (field_id, number, conversation_id) VALUES (?, ?, ?)').run(f.id, n, conv).lastInsertRowid;
-        g = db.prepare('SELECT * FROM spring_groups WHERE id = ?').get(gid);
-      }
+      if (!db.prepare('SELECT 1 FROM user_fields WHERE user_id = ? AND field_id = ?').get(req.user.id, f.id)) joinField(req.user.id, f.id, f.name);
+      const placed = placeInGroup(f, req.user);
+      g = placed.g;
+      why = placed.why;
       db.prepare('INSERT OR IGNORE INTO spring_group_members (group_id, user_id) VALUES (?, ?)').run(g.id, req.user.id);
-      db.prepare('INSERT OR IGNORE INTO user_fields (user_id, field_id) VALUES (?, ?)').run(req.user.id, f.id);
       if (g.conversation_id) {
         db.prepare('INSERT OR IGNORE INTO conversation_members (conversation_id, user_id) VALUES (?, ?)').run(g.conversation_id, req.user.id);
         db.prepare('INSERT INTO messages (conversation_id, user_id, body) VALUES (?, ?, ?)').run(g.conversation_id, req.user.id, `👋 ${req.user.name.split(' ')[0]} joined the group.`);
       }
     }
-    res.json({ group: groupOut(g, req.user.id) });
+    res.json({ group: groupOut(g, req.user.id), matched_on: why });
   })
 );
 

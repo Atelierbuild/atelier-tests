@@ -66,6 +66,7 @@ async function render() {
         <h1>Learn to create with Spring</h1>
         <p class="learn-sub">${esc(field.summary || 'Courses, tutorials and practical experience from selected projects in your field.')}</p>
         <div class="chips">
+          ${currentUser && !field.started && !building ? `<button class="chip chip-solid" id="start-path">${icon('play', 'icon-sm')} Start this path</button>` : ''}
           <a class="chip" href="#roles">${icon('book', 'icon-sm')} Projects</a>
           <a class="chip" href="#path">${icon('play', 'icon-sm')} Tutorials</a>
           <a class="chip" href="/spring-group.html?f=${esc(field.slug)}">${icon('users', 'icon-sm')} ${d.group ? `Group ${d.group.number}` : 'Join a group'}</a>
@@ -78,6 +79,9 @@ async function render() {
               <p class="small muted">Spring is planning the lessons, from first steps to professional work, and finding free videos for each. This takes up to a minute.</p></div></div>
              <div class="lesson-grid mt-16">${'<div class="skeleton" style="height:200px"></div>'.repeat(6)}</div>`
           : `${field.error ? `<p class="tiny muted mt-16">${esc(field.error)}${field.can_rebuild ? ' <button class="link-btn" id="rebuild">Try the AI again</button>' : ''}</p>` : field.can_rebuild ? `<p class="tiny muted mt-16">Not quite right? <button class="link-btn" id="rebuild">Rebuild this path</button></p>` : ''}
+            ${!d.upgrading && field.upgrade_error && !field.detailed && field.can_upgrade ? `<div class="notice-card mt-16">${icon('info')}<div class="grow"><strong>Spring couldn’t write a more detailed path yet</strong>
+                <p class="small muted">${esc(/quota|limit|429/i.test(field.upgrade_error) ? 'The AI’s free limit is used up for now. It resets within a day; adding a second free key (Groq) in .env avoids this.' : field.upgrade_error)}</p></div>
+                <button class="btn btn-light btn-sm" id="upgrade">Try again</button></div>` : ''}
             ${d.upgrading ? `<div class="building-card mt-16">${icon('sparkles')}<div><strong>Writing a more detailed path…</strong><p class="small muted">Spring’s AI is expanding this path with more lessons, videos and stage deliverables. It updates here when it’s ready.</p></div></div>` : ''}
             <div class="section-head mt-24" id="path"><h2 class="h3">Your path</h2><span class="small muted">${me.done}/${lessons.length} lessons · hand in each stage’s 3 deliverables to level up</span></div>
             <nav class="stage-tabs">${STAGES.map((lv) => `<a href="#stage-${lv}" class="${me.level === lv ? 'on' : ''}">${me.stages[lv].complete ? icon('checkCircle', 'icon-sm') : ''}${LEVEL_LABEL[lv]}<span>${me.stages[lv].done}/${me.stages[lv].of}</span></a>`).join('')}</nav>
@@ -91,6 +95,34 @@ async function render() {
 
   clearTimeout(poll);
   if (building || d.upgrading) poll = setTimeout(() => render().catch(() => {}), building ? 2500 : 5000);
+  $('#upgrade')?.addEventListener('click', async () => {
+    try {
+      await api.post(`/spring/fields/${field.slug}/upgrade`);
+      render();
+    } catch (e) {
+      handleError(e);
+    }
+  });
+  $('#start-path')?.addEventListener('click', () =>
+    openModal({
+      title: `Start the ${field.name} path?`,
+      subtitle: `${field.learners ? `${field.learners} ${field.learners === 1 ? 'person is' : 'people are'} on this path.` : 'You’ll be the first on this path.'} You can follow more than one path.`,
+      confirm: 'Start this path',
+      body: `<ul class="confirm-points">
+        <li>${icon('check', 'icon-sm')} It’s added to your paths and your progress is saved.</li>
+        <li>${icon('check', 'icon-sm')} You start at Beginner; hand in each stage’s 3 deliverables to move up.</li>
+        <li>${icon('check', 'icon-sm')} Teams looking for ${esc(field.name)} learners can find you.</li></ul>
+        <label class="row gap-8 small mt-16"><input type="checkbox" name="group" checked> Also put me in a group of up to 20 people like me</label>`,
+      onConfirm: async (_el, f) => {
+        await api.post(`/spring/fields/${field.slug}/select`);
+        if (f.group.checked) {
+          const { group, matched_on } = await api.post(`/spring/fields/${field.slug}/group`);
+          toast(`You’re on the path and in ${group.name}${matched_on.length ? `, matched on ${matched_on.join(' and ')}` : ''}`);
+        } else toast(`You’re on the ${field.name} path`);
+        render();
+      },
+    })
+  );
   $$('[data-deliv]').forEach((b) => b.addEventListener('click', () => handIn(deliverables.find((x) => x.id === +b.dataset.deliv), field)));
   $('#rebuild')?.addEventListener('click', async () => {
     await api.post(`/spring/fields/${field.slug}/rebuild`).catch(handleError);

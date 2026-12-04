@@ -386,6 +386,19 @@ for (const m of db.prepare("SELECT project_id, user_id, terms FROM project_membe
   db.prepare('UPDATE project_members SET spring_pct = ?, spring_pay = ? WHERE project_id = ? AND user_id = ?').run(pct, pay, m.project_id, m.user_id);
 }
 
+// Retrying the AI upgrade of a built-in path after a failure (e.g. a used-up free quota).
+addColumn('spring_fields', 'upgrade_error', "TEXT DEFAULT ''");
+addColumn('spring_fields', 'upgrade_at', "TEXT DEFAULT ''");
+// What the learner actually typed ("fashion designer"), used to group similar people together.
+addColumn('user_fields', 'focus', "TEXT DEFAULT ''");
+db.exec(`
+CREATE TABLE IF NOT EXISTS spring_field_aliases (
+  field_id INTEGER NOT NULL REFERENCES spring_fields(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  PRIMARY KEY (field_id, name)
+);
+`);
+
 // Older roles stored their share as text ("5%"): copy the number across once.
 for (const r of db.prepare("SELECT id, share FROM open_roles WHERE share_pct = 0 AND share != ''").all()) {
   const n = parseFloat(String(r.share).replace(',', '.'));

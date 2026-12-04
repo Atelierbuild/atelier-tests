@@ -44,9 +44,43 @@ const ICONS = [
   { art: cube, c: '#fbbf24', pos: 'right:6%;top:58%', r: 4, d: -5, label: '3D' },
 ];
 
+// Two large stages that spill over the edges of the header. Each shows one craft's
+// animation, then morphs into the next field's.
+export function motionStages() {
+  const stage = (side) => `<div class="mg-stage mg-${side}" data-stage="${side}">
+    ${ICONS.map((c, i) => `<div class="mg-slot" data-i="${i}" style="--c:${c.c}"><span class="mg-art">${c.art}</span></div>`).join('')}
+    <div class="mg-caption">${ICONS.map((c, i) => `<span data-i="${i}" style="--c:${c.c}">${c.label}</span>`).join('')}</div>
+  </div>`;
+  return stage('left') + stage('right');
+}
+
+export function startMotion(root = document) {
+  const stages = [...root.querySelectorAll('[data-stage]')];
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const show = (st, i) => {
+    st.querySelectorAll('[data-i]').forEach((el) => {
+      const on = +el.dataset.i === i;
+      if (el.classList.contains('on') && !on) {
+        el.classList.remove('on');
+        el.classList.add('out');
+        setTimeout(() => el.classList.remove('out'), 900);
+      } else if (on) el.classList.add('on');
+    });
+  };
+  // Left shows even entries, right shows odd ones, half a beat apart.
+  const pos = [0, 1];
+  stages.forEach((st, k) => show(st, pos[k]));
+  if (reduce) return;
+  stages.forEach((st, k) =>
+    setTimeout(() => {
+      setInterval(() => {
+        pos[k] = (pos[k] + 2) % ICONS.length;
+        show(st, pos[k]);
+      }, 4200);
+    }, k * 2100)
+  );
+}
+
 export function motionCards() {
-  return ICONS.map(
-    (c) => `<span class="mg-float" style="${c.pos};--r:${c.r}deg;--c:${c.c};animation-delay:${c.d}s" title="${c.label}">
-      <span class="mg-art">${c.art}</span><span class="mg-label">${c.label}</span></span>`
-  ).join('');
+  return motionStages();
 }

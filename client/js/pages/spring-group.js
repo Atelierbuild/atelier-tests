@@ -56,7 +56,7 @@ async function render() {
           ${group.members
             .map(
               (m) => `<a class="gp-row" href="/profile.html?u=${esc(m.handle)}">${avatar(m, 'sm')}<span class="grow"><strong>${esc(m.name)}${m.id === currentUser.id ? ' <span class="faint">(you)</span>' : ''}</strong>
-                <span class="tiny muted">${m.done}/${m.total} lessons</span></span>${levelChip(m.level)}</a>`
+                <span class="tiny muted">${m.focus && m.focus.toLowerCase() !== field.name.toLowerCase() ? esc(m.focus) + ' · ' : ''}${m.location ? esc(m.location) + ' · ' : ''}${m.done}/${m.total} lessons</span></span>${levelChip(m.level)}</a>`
             )
             .join('')}
           <button class="btn btn-ghost btn-sm mt-8" id="leave">Leave group</button>
@@ -65,15 +65,15 @@ async function render() {
     : `<section class="learn-hero">
         <div class="eyebrow">Spring · ${esc(field.name)}</div>
         <h1>Learn alongside 19 others</h1>
-        <p class="learn-sub">Spring puts people on the same path in groups of 20, with their own discussion. ${learners ? `${learners} ${learners === 1 ? 'person is' : 'people are'} already in ${groups} ${field.name} group${groups === 1 ? '' : 's'}.` : 'Be the first in this path’s first group.'}</p>
+        <p class="learn-sub">Spring puts people on the same path in groups of 20, matched on what they’re focusing on, their level and where they are. ${learners ? `${learners} ${learners === 1 ? 'person is' : 'people are'} already in ${groups} ${field.name} group${groups === 1 ? '' : 's'}.` : 'Be the first in this path’s first group.'}</p>
         <div class="chips"><button class="chip chip-solid" id="join">${icon('users', 'icon-sm')} Join a group</button></div>
       </section>`;
   $('#content').innerHTML = `<div class="academy">${academyNav(field, lessons, 'group')}<div class="academy-main">${main}</div></div>`;
 
   $('#join')?.addEventListener('click', async () => {
     try {
-      const { group: g } = await api.post(`/spring/fields/${encodeURIComponent(slug)}/group`);
-      toast(`You’re in ${g.name}`);
+      const { group: g, matched_on } = await api.post(`/spring/fields/${encodeURIComponent(slug)}/group`);
+      toast(`You’re in ${g.name}${matched_on.length ? `, matched on ${matched_on.join(' and ')}` : ''}`);
       render();
     } catch (e) {
       handleError(e);

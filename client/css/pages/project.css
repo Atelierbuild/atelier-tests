@@ -428,3 +428,99 @@ input.switch:checked {
 .role-form > [name='pay'] {
   grid-column: 1 / -1;
 }
+
+/* Deliverable links on the Approvals tab */
+.deliv-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.deliv-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.deliv-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.deliv-chip:hover {
+  border-color: var(--pink);
+  color: var(--text);
+}
+.deliv-chip .icon:last-child {
+  color: var(--text-faint);
+}
+.deliv-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 12px;
+}
+.deliv-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  background: var(--surface);
+}
+.deliv-group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+.deliv-group-head a:hover strong {
+  text-decoration: underline;
+}
+.deliv-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  transition: background 0.15s;
+}
+.deliv-link:hover {
+  background: var(--surface-3);
+}
+.deliv-link strong {
+  display: block;
+  font-size: 13.5px;
+}
+.deliv-link .grow {
+  min-width: 0;
+}
+.deliv-link .grow > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dl-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--pink);
+}
+.deliv-link > .icon:last-child {
+  flex: none;
+  color: var(--text-faint);
+}

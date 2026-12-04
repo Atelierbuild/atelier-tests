@@ -336,7 +336,22 @@ async function renderApprovals() {
   const body = $('#tab-body');
   body.innerHTML = '<div class="skeleton" style="height:140px"></div>';
   try {
-    const { tasks, can_approve } = await api.get(`/projects/${projectId}/approvals`);
+    const [{ tasks, can_approve }, { deliverables }] = await Promise.all([api.get(`/projects/${projectId}/approvals`), api.get(`/projects/${projectId}/deliverables`)]);
+    const host = (u) => {
+      try {
+        return new URL(u).hostname.replace(/^www\./, '');
+      } catch {
+        return u;
+      }
+    };
+    const chip = (d) => `<a class="deliv-chip" href="${esc(d.url)}" target="_blank" rel="noopener" title="${esc(d.note || d.url)}">${icon('link', 'icon-sm')}<span>${esc(d.title)}</span>${icon('external', 'icon-sm')}</a>`;
+    // Deliverables grouped by task, newest task activity first.
+    const byTask = [];
+    deliverables.forEach((d) => {
+      let g = byTask.find((x) => x.id === d.task_id);
+      if (!g) byTask.push((g = { id: d.task_id, title: d.task_title, phase: d.phase_name, approval: d.task_approval, items: [] }));
+      g.items.push(d);
+    });
     const requestable = allTasks().filter((t) => t.approval === 'none' && t.status !== 'done');
     body.innerHTML = `
       <div class="section-head"><p class="muted small">${can_approve ? 'You lead this project, so you approve work or send it back.' : 'Send finished work to the project lead for approval.'}</p>
@@ -348,7 +363,8 @@ async function renderApprovals() {
                 (t) => `<div class="appr-row">
                 <div class="appr-thumb g-${esc(t.gradient)}"></div>
                 <div class="grow"><a class="h3" href="/dossier.html?task=${t.id}">${esc(t.title)}</a>
-                  <div class="tiny muted">${esc(t.phase ? t.phase.name : '')} · updated ${timeAgo(t.updated_at)}</div></div>
+                  <div class="tiny muted">${esc(t.phase ? t.phase.name : '')} · updated ${timeAgo(t.updated_at)}</div>
+                  ${t.deliverables.length ? `<div class="deliv-chips">${t.deliverables.map(chip).join('')}</div>` : `<div class="tiny faint mt-8">No deliverable link yet</div>`}</div>
                 <span class="appr-state appr-${t.approval}">${esc(APPROVAL_LABEL[t.approval])}</span>
                 <div class="row gap-8">
                   ${
@@ -362,7 +378,49 @@ async function renderApprovals() {
               )
               .join('')}</div>`
           : emptyState('approve', 'No approvals yet', 'When a task is ready, request approval and the project lead can sign it off.')
-      }`;
+      }
+      <section class="deliv-section mt-24">
+        <div class="section-head"><div><h2 class="h3">Deliverables</h2><p class="tiny muted">Links to the finished work for each task. Everyone on the team can open them.</p></div>
+          <button class="btn btn-light btn-sm" id="add-deliv">${icon('plus', 'icon-sm')} Add a deliverable</button></div>
+        ${
+          byTask.length
+            ? `<div class="deliv-groups">${byTask
+                .map(
+                  (g) => `<div class="deliv-group">
+                    <div class="deliv-group-head"><a class="small" href="/dossier.html?task=${g.id}"><strong>${esc(g.title)}</strong></a>
+                      <span class="tiny muted">${esc(g.phase || 'No phase')}${g.approval && g.approval !== 'none' ? ` · ${esc(APPROVAL_LABEL[g.approval])}` : ''}</span></div>
+                    ${g.items
+                      .map(
+                        (d) => `<a class="deliv-link" href="${esc(d.url)}" target="_blank" rel="noopener">
+                          <span class="dl-icon">${icon('link', 'icon-sm')}</span>
+                          <span class="grow"><strong>${esc(d.title)}</strong><span class="tiny muted">${esc(host(d.url))}${d.note ? ' · ' + esc(d.note) : ''}</span></span>
+                          ${d.user ? `<span class="tiny muted">${esc(d.user.name.split(' ')[0])} · ${timeAgo(d.created_at)}</span>` : ''}
+                          ${icon('external', 'icon-sm')}</a>`
+                      )
+                      .join('')}</div>`
+                )
+                .join('')}</div>`
+            : emptyState('link', 'No deliverables yet', 'Add a link to finished work from a task’s dossier, or with “Add a deliverable”.')
+        }
+      </section>`;
+    $('#add-deliv').addEventListener('click', () => {
+      const tasks = allTasks();
+      if (!tasks.length) return toast('Add a task first', 'error');
+      openModal({
+        title: 'Add a deliverable',
+        subtitle: 'A link to the finished work: a Drive folder, a Figma file, a video, a repo…',
+        confirm: 'Add link',
+        body: `<label class="field"><span class="label">Task</span><select class="select" name="task">${tasks.map((t) => `<option value="${t.id}">${esc(t.title)}</option>`).join('')}</select></label>
+          <label class="field"><span class="label">Link</span><input class="input" name="url" placeholder="https://" required></label>
+          <label class="field"><span class="label">Title <span class="muted">(optional)</span></span><input class="input" name="title" maxlength="120" placeholder="e.g. Final cut v3"></label>
+          <label class="field"><span class="label">Note <span class="muted">(optional)</span></span><input class="input" name="note" maxlength="500"></label>`,
+        onConfirm: async (_el, f) => {
+          await api.post(`/tasks/${f.task.value}/deliverables`, { url: f.url.value, title: f.title.value, note: f.note.value });
+          toast('Deliverable added');
+          renderApprovals();
+        },
+      });
+    });
     body.querySelectorAll('[data-appr]').forEach((b) =>
       b.addEventListener('click', async () => {
         try {

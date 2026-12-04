@@ -198,7 +198,26 @@ router.get(
     const rows = db
       .prepare("SELECT * FROM tasks WHERE project_id = ? AND approval != 'none' ORDER BY updated_at DESC")
       .all(p.id);
-    res.json({ tasks: rows.map(taskWithContext), can_approve: p.owner_id === req.user.id });
+    const links = (taskId) => db.prepare('SELECT * FROM deliverables WHERE task_id = ? ORDER BY id DESC').all(taskId).map(deliverableRow);
+    res.json({ tasks: rows.map((t) => ({ ...taskWithContext(t), deliverables: links(t.id) })), can_approve: p.owner_id === req.user.id });
+  })
+);
+
+// Every deliverable link in a project, newest first, with its task.
+router.get(
+  '/projects/:id/deliverables',
+  requireAuth,
+  route((req, res) => {
+    const p = getProjectOr404(req.params.id);
+    assertMember(p.id, req.user);
+    const rows = db
+      .prepare(
+        `SELECT d.*, t.title AS task_title, t.status AS task_status, t.approval AS task_approval, ph.name AS phase_name
+         FROM deliverables d JOIN tasks t ON t.id = d.task_id LEFT JOIN phases ph ON ph.id = t.phase_id
+         WHERE t.project_id = ? ORDER BY d.id DESC`
+      )
+      .all(p.id);
+    res.json({ deliverables: rows.map(deliverableRow) });
   })
 );
 

@@ -281,6 +281,11 @@ function seed() {
   }
   ['Camera', 'Composition'].forEach((t) => db.prepare("UPDATE spring_lessons SET level = 'beginner' WHERE title = ?").run(t));
   ['Lighting', 'Colour'].forEach((t) => db.prepare("UPDATE spring_lessons SET level = 'intermediate' WHERE title = ?").run(t));
+  // Deliverable links on Ivy's tasks (shown on the Approvals tab).
+  const addDeliv = db.prepare('INSERT INTO deliverables (task_id, title, url, note, created_by) SELECT id, ?, ?, ?, ? FROM tasks WHERE project_id = ? AND title = ?');
+  addDeliv.run('Research board', 'https://www.figma.com/board/ivy-research', 'References, interviews and notes', ids.helena, ivy, 'Research');
+  addDeliv.run('First draft (PDF)', 'https://drive.google.com/file/d/ivy-first-draft', 'v1 for review', ids.mario, ivy, 'First Draft');
+
   // Experience levels on every team role.
   db.prepare("UPDATE project_members SET level = 'intermediate' WHERE level = ''").run();
   db.prepare("UPDATE project_members SET level = 'expert' WHERE user_id IN (SELECT owner_id FROM projects WHERE id = project_members.project_id)").run();

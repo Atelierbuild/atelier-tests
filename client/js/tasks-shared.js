@@ -74,9 +74,21 @@ export function openTaskMenu(anchor, task, { phases = [], onChange } = {}) {
       handleError(e);
     }
   };
+  const approval = async (action, msg) => {
+    try {
+      const { task: t } = await api.post(`/tasks/${task.id}/approval`, { action });
+      onChange && onChange(t);
+      toast(msg);
+    } catch (e) {
+      handleError(e);
+    }
+  };
   openMenu(anchor, [
     { label: 'Open dossier', icon: 'layers', onClick: () => (location.href = `/dossier.html?task=${task.id}`) },
     { label: 'Edit details', icon: 'edit', onClick: () => openTaskModal({ task, phases, onSaved: onChange }) },
+    task.approval === 'pending'
+      ? { label: 'Withdraw approval request', icon: 'approve', onClick: () => approval('clear', 'Approval request withdrawn') }
+      : { label: task.approval === 'approved' ? 'Request approval again' : 'Request approval', icon: 'approve', onClick: () => approval('request', 'Approval requested from the project lead') },
     { heading: 'Status' },
     ...statusItems,
     ...(phases.length > 1

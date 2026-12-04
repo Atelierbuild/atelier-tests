@@ -323,3 +323,39 @@ input.switch:focus-visible {
   background: var(--surface);
   color: var(--text);
 }
+.role-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) 130px 92px minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.input-suffix {
+  position: relative;
+  display: block;
+}
+.input-suffix .input {
+  width: 100%;
+  padding-right: 24px;
+}
+.input-suffix span {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 13px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.level-select {
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 12px;
+}
+@media (max-width: 720px) {
+  .role-form {
+    grid-template-columns: 1fr 1fr;
+  }
+}

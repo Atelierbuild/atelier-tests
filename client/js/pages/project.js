@@ -397,6 +397,8 @@ async function renderApprovals() {
 }
 
 // ---------- Team & settings ----------
+const LEVELS = ['beginner', 'intermediate', 'expert'];
+const LEVEL_LABEL = { beginner: 'Beginner', intermediate: 'Intermediate', expert: 'Expert' };
 const GRADS = ['indigo', 'sunset', 'teal', 'plum', 'rose', 'ember', 'forest'];
 
 function renderTeam() {
@@ -409,7 +411,8 @@ function renderTeam() {
         <form class="row gap-8" id="invite-form"><input class="input" name="who" placeholder="Invite by email or @handle" aria-label="Invite by email or handle"><input class="input" name="role" placeholder="Role (optional)" style="max-width:180px" aria-label="Role"><button class="btn btn-dark">Invite</button></form>
         <div class="mt-16">${pr.members
           .map(
-            (m) => `<div class="member-row">${avatar(m)}<div class="grow"><a class="h3" href="/profile.html?u=${esc(m.handle)}">${esc(m.name)}</a>${isOwner() || m.id === currentUser.id ? `<input class="role-input" data-role-of="${m.id}" value="${esc(m.role || '')}" placeholder="Add a role, e.g. UI Designer" maxlength="60" aria-label="${esc(m.name)}’s role">` : `<div class="tiny muted">${esc(m.role)}</div>`}</div>
+            (m) => `<div class="member-row">${avatar(m)}<div class="grow"><a class="h3" href="/profile.html?u=${esc(m.handle)}">${esc(m.name)}</a>${isOwner() || m.id === currentUser.id ? `<input class="role-input" data-role-of="${m.id}" value="${esc(m.role || '')}" placeholder="Add a role, e.g. UI Designer" maxlength="60" aria-label="${esc(m.name)}’s role">` : `<div class="tiny muted">${esc(m.role)}</div>`}${m.terms ? `<div class="tiny muted">${icon('cap', 'icon-sm')} Joined through Spring · ${esc(m.terms)}</div>` : ''}</div>
+              ${isOwner() || m.id === currentUser.id ? `<select class="level-select" data-level-of="${m.id}" aria-label="${esc(m.name)}’s experience level"><option value="">Level</option>${LEVELS.map((l) => `<option value="${l}" ${m.level === l ? 'selected' : ''}>${LEVEL_LABEL[l]}</option>`).join('')}</select>` : m.level ? `<span class="level-chip lv-${esc(m.level)}">${LEVEL_LABEL[m.level]}</span>` : ''}
               ${m.id === pr.owner_id ? '<span class="tag">Lead</span>' : isOwner() || m.id === currentUser.id ? `<button class="btn btn-ghost btn-sm" data-remove="${m.id}">${m.id === currentUser.id ? 'Leave' : 'Remove'}</button>` : ''}</div>`
           )
           .join('')}</div>
@@ -424,8 +427,15 @@ function renderTeam() {
       </section>
       <section class="panel">
         <div class="section-head"><h2 class="h3">Open roles</h2><span class="tiny muted">Shown on your public preview</span></div>
-        <div id="roles">${data.roles.map((r) => `<div class="role-row"><div><strong class="small">${esc(r.title)}</strong> <span class="tiny muted">${esc(r.share)}</span></div><button class="icon-btn" data-del-role="${r.id}" aria-label="Remove role">${icon('trash', 'icon-sm')}</button></div>`).join('') || '<p class="muted small">No open roles.</p>'}</div>
-        <form class="row gap-8 mt-16" id="role-form"><input class="input" name="title" placeholder="e.g. Cinematographer" aria-label="Role title"><input class="input" name="share" placeholder="Share, e.g. 5%" style="max-width:130px" aria-label="Share"><button class="btn btn-light">Add</button></form>
+        <div id="roles">${data.roles.map((r) => `<div class="role-row"><div><strong class="small">${esc(r.title)}</strong> <span class="level-chip lv-${esc(r.level)}">${LEVEL_LABEL[r.level] || 'Beginner'}</span> <span class="tiny muted">${esc(r.terms)}</span></div><button class="icon-btn" data-del-role="${r.id}" aria-label="Remove role">${icon('trash', 'icon-sm')}</button></div>`).join('') || '<p class="muted small">No open roles.</p>'}</div>
+        <form class="role-form mt-16" id="role-form">
+          <input class="input" name="title" placeholder="e.g. Cinematographer" aria-label="Role title">
+          <select class="select" name="level" aria-label="Experience level">${LEVELS.map((l) => `<option value="${l}">${LEVEL_LABEL[l]}</option>`).join('')}</select>
+          <label class="input-suffix"><input class="input" name="share" type="number" min="0" max="100" step="0.5" placeholder="Share" aria-label="Share in percent"><span>%</span></label>
+          <input class="input" name="pay" placeholder="or pay, e.g. ₦50,000" aria-label="Payment">
+          <button class="btn btn-light">Add</button>
+        </form>
+        <p class="tiny muted mt-8">Spring learners can join open roles without being turned down, so every role offers at least a 2% share or a payment.</p>
       </section>
     </div>
     <section class="panel">
@@ -499,6 +509,16 @@ function renderTeam() {
     inp.addEventListener('change', save);
     inp.addEventListener('keydown', (e) => e.key === 'Enter' && (e.preventDefault(), inp.blur()));
   });
+  $$('[data-level-of]').forEach((sel) =>
+    sel.addEventListener('change', async () => {
+      try {
+        await api.patch(`/projects/${projectId}/members/${sel.dataset.levelOf}`, { level: sel.value });
+        toast('Experience level updated');
+      } catch (err) {
+        handleError(err);
+      }
+    })
+  );
   [
     ['#set-finished', 'finished', 'Marked as finished', 'Back in progress'],
     ['#set-showcase', 'showcase_tasks', 'Tasks are now on the public page', 'Tasks hidden from the public page'],
@@ -519,7 +539,7 @@ function renderTeam() {
     const f = e.currentTarget;
     if (!f.title.value.trim()) return;
     try {
-      await api.post(`/projects/${projectId}/roles`, { title: f.title.value, share: f.share.value });
+      await api.post(`/projects/${projectId}/roles`, { title: f.title.value, level: f.level.value, share_pct: f.share.value, pay: f.pay.value });
       await load();
       render();
     } catch (err) {

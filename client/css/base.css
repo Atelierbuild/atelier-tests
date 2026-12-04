@@ -1226,3 +1226,35 @@ html[data-theme='dark'] .task-card .thumb.canvas-thumb {
   width: 15px;
   height: 15px;
 }
+
+/* Experience levels (roles across the app) */
+.level-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--r-pill);
+  font-size: 11px;
+  font-weight: 600;
+  vertical-align: middle;
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+.level-chip.lv-beginner {
+  background: rgba(16, 185, 129, 0.14);
+  color: #0f9f6e;
+}
+.level-chip.lv-intermediate {
+  background: rgba(245, 158, 11, 0.16);
+  color: #b7791f;
+}
+.level-chip.lv-expert {
+  background: rgba(244, 49, 127, 0.14);
+  color: var(--pink);
+}
+html[data-theme='dark'] .level-chip.lv-beginner {
+  color: #4ade80;
+}
+html[data-theme='dark'] .level-chip.lv-intermediate {
+  color: #fbbf24;
+}

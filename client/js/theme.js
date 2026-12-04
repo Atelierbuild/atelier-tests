@@ -1,4 +1,4 @@
-// Theme: light, dark or system. Loaded as a plain script in <head> so the
+// Theme: light, dark or system (dark by default). Loaded as a plain script in <head> so the
 // right theme is set before the page paints (no white flash).
 (function () {
   var KEY = 'atelier.theme';
@@ -6,9 +6,9 @@
 
   function pref() {
     try {
-      return localStorage.getItem(KEY) || 'system';
+      return localStorage.getItem(KEY) || 'dark';
     } catch (e) {
-      return 'system';
+      return 'dark';
     }
   }
   function resolved(p) {
@@ -38,8 +38,7 @@
     },
     set: function (p) {
       try {
-        if (p === 'system') localStorage.removeItem(KEY);
-        else localStorage.setItem(KEY, p);
+        localStorage.setItem(KEY, p);
       } catch (e) {
         /* storage blocked: still switch for this page */
       }

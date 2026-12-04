@@ -25,8 +25,8 @@ content.innerHTML = `
   <div class="dm">
     <aside class="dm-list">
       <div class="dm-list-head">
-        <a class="dm-handle" href="/profile.html?u=${esc(currentUser.handle)}">${esc(currentUser.handle)} ${icon('chevronDown', 'icon-sm')}</a>
-        <button class="dm-icon" id="new-chat" aria-label="New message" title="New message">${icon('edit')}</button>
+        <div><h1 class="dm-title">Messages</h1><span class="dm-title-sub">People and team chats</span></div>
+        <button class="btn btn-dark btn-sm" id="new-chat" aria-label="New message" title="New message">${icon('edit', 'icon-sm')} New</button>
       </div>
       <div class="dm-tabs" role="tablist">
         <button class="dm-tab active" data-tab="primary" role="tab">Primary</button>

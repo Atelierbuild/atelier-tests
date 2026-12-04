@@ -780,3 +780,244 @@ html[data-theme='dark'] .dm-switch-ui::after {
 html[data-theme='dark'] .dm-info {
   background: var(--surface);
 }
+
+/* ===================================================================
+   Atelier design layer: the chat uses the same panels, tokens, tabs,
+   inputs and ink accents as the rest of the app.
+   =================================================================== */
+.page.chat-page {
+  padding: 8px 32px 28px;
+}
+.dm,
+html[data-theme='dark'] .dm {
+  --dm-blue: var(--text);
+  --dm-me: var(--ink);
+  --dm-grey: var(--surface-2);
+  --dm-line: var(--border);
+  gap: 16px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+}
+.dm-list,
+.dm-main,
+.dm-info {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  overflow: hidden;
+}
+.dm-list {
+  border-right: 1px solid var(--border);
+}
+.dm-list-head {
+  padding: 20px 18px 4px 20px;
+}
+.dm-title {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+.dm-title-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+/* Tabs: the app's segmented control */
+.dm-tabs {
+  display: flex;
+  gap: 2px;
+  margin: 14px 16px 0;
+  padding: 3px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+}
+.dm-tab {
+  flex: 1;
+  height: 32px;
+  margin: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.dm-tab.active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+}
+html[data-theme='dark'] .dm-tab.active {
+  background: var(--surface-4, #34343a);
+}
+.dm-search {
+  height: 38px;
+  margin: 12px 16px 4px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  border: 1px solid transparent;
+}
+.dm-search:focus-within {
+  border-color: var(--pink-2, var(--pink));
+  box-shadow: var(--focus);
+  background: var(--surface);
+}
+/* "Your note": a compact row instead of the big story bubble */
+.dm-note {
+  padding: 10px 16px 6px;
+}
+.dm-note-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px;
+  border-radius: var(--r-md);
+}
+.dm-note-btn:hover {
+  background: var(--surface-2);
+}
+.avatar-note {
+  --size: 34px;
+  font-size: 12px;
+}
+.dm-note-btn .avatar {
+  order: -1;
+}
+.dm-note-bubble,
+html[data-theme='dark'] .dm-note-bubble {
+  position: static;
+  max-width: none;
+  flex: 1;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+  font-size: 13px;
+  text-align: left;
+}
+.dm-note-bubble::after,
+.dm-note-label {
+  display: none;
+}
+/* Conversation rows look like the sidebar's links */
+.dm-items {
+  padding: 4px 8px 12px;
+}
+.dm-item {
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: var(--r-md);
+}
+.dm-item.active,
+html[data-theme='dark'] .dm-item.active {
+  background: var(--surface-2);
+}
+.dm-item .avatar-lg {
+  --size: 42px;
+  font-size: 14px;
+}
+.dm-item strong {
+  font-size: 14px;
+}
+.dm-unread,
+.dm-blue,
+html[data-theme='dark'] .dm-unread,
+html[data-theme='dark'] .dm-blue {
+  background: var(--pink);
+}
+/* Thread */
+.dm-head {
+  height: 68px;
+  border-bottom: 1px solid var(--border);
+}
+.dm-head .avatar-md {
+  --size: 38px;
+}
+.dm-head-actions .dm-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-md);
+}
+.dm-head-actions .dm-icon .icon {
+  width: 19px;
+  height: 19px;
+}
+.dm-icon:hover {
+  background: var(--surface-2);
+}
+.dm-icon.on {
+  color: var(--pink);
+}
+.dm-intro .avatar-xl {
+  --size: 80px;
+  font-size: 26px;
+}
+.dm-pill {
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.dm-bubble {
+  border-radius: 18px;
+  background: var(--surface-2);
+  font-size: 14px;
+}
+.dm-row.me .dm-bubble {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+.dm-heart {
+  background: var(--surface);
+}
+/* Composer: the app's composer field */
+.dm-compose {
+  padding: 8px 16px 16px;
+}
+.dm-form {
+  min-height: 50px;
+  border-radius: var(--r-lg);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+}
+.dm-form:focus-within {
+  background: var(--surface);
+  border-color: var(--pink-2, var(--pink));
+  box-shadow: var(--focus);
+}
+.dm-send,
+html[data-theme='dark'] .dm-send {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: 13px;
+}
+.dm-send:hover,
+html[data-theme='dark'] .dm-send:hover {
+  color: var(--on-ink);
+  opacity: 0.88;
+}
+.dm-empty-ring {
+  border: 0;
+  background: var(--surface-2);
+  color: var(--text-muted);
+}
+.dm-info {
+  padding: 0;
+}
+@media (max-width: 1320px) {
+  .dm-info {
+    box-shadow: var(--shadow-lg);
+  }
+}
+@media (max-width: 900px) {
+  .page.chat-page {
+    padding: 0 10px 10px;
+  }
+}

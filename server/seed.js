@@ -71,8 +71,8 @@ function seed() {
   addMember.run(ivy, ids.marina, 'AI visuals, editor and sound design');
   addMember.run(ivy, ids.sandra, 'Producer');
   addMember.run(ivy, ids.helena, 'Script supervisor');
-  for (const [t, s] of [['Visual Effects', '5%'], ['Cinematographer', '10%'], ['Lead Actress', '7%'], ['Sound Designer', '6%']]) {
-    db.prepare('INSERT INTO open_roles (project_id, title, share) VALUES (?, ?, ?)').run(ivy, t, s);
+  for (const [t, s, lvl] of [['Visual Effects', 5, 'intermediate'], ['Cinematographer', 10, 'expert'], ['Lead Actress', 7, 'intermediate'], ['Sound Designer', 6, 'beginner']]) {
+    db.prepare('INSERT INTO open_roles (project_id, title, share, share_pct, level) VALUES (?, ?, ?, ?, ?)').run(ivy, t, `${s}%`, s, lvl);
   }
   ['Setting', 'Characters', 'Outfits', 'Story'].forEach((label, i) =>
     db.prepare('INSERT INTO moodboard_items (project_id, label, gradient, position) VALUES (?, ?, ?, ?)').run(ivy, label, ['forest', 'rose', 'ember', 'teal'][i], i)
@@ -143,7 +143,7 @@ function seed() {
     const id = addTask.run(diurnal, ph, title, '', status, 'none', due, g[(i + 2) % g.length], i, ids.emmanuel).lastInsertRowid;
     who.forEach((u) => assign.run(id, u));
   });
-  db.prepare('INSERT INTO open_roles (project_id, title, share) VALUES (?, ?, ?)').run(diurnal, 'Frontend Developer', '8%');
+  db.prepare("INSERT INTO open_roles (project_id, title, share, share_pct, level) VALUES (?, ?, '8%', 8, 'intermediate')").run(diurnal, 'Frontend Developer');
 
   // ---- Public projects by others ----
   const td = addProject.run({
@@ -256,12 +256,56 @@ function seed() {
         : [[`Introduction to ${name}`, 'Fundamentals and mindset shifts', 6, 1], [`${name}: core tools`, 'The tools professionals use every day', 10, 2], [`${name} in practice`, 'Build a portfolio piece with a team', 14, 2]];
     lessons.forEach(([title, summary, v, p], i) => {
       const lid = addLesson.run(fid, title, summary, v, p, ['teal', 'plum', 'rose'][i % 3], i).lastInsertRowid;
-      [['How to set ISO', 'Atelier Academy'], ['Introspect on film', 'Atelier Academy'], ['Film processes and phases', 'Atelier Academy']].forEach(([t, a], j) =>
-        addRes.run(lid, slug === 'cinematography' ? t : `${title} · part ${j + 1}`, a, ['teal', 'plum', 'rose'][j])
-      );
+      const CINE = [
+        ['What a cinematographer does', 'The language of film', 'Film production phases explained'],
+        ['How to set ISO', 'Shutter speed and the 180 degree rule', 'Choosing lenses for film'],
+        ['Rule of thirds and beyond', 'Leading lines and depth in film', 'Shot sizes explained'],
+        ['Three point lighting', 'Motivated lighting for film', 'Lighting on a budget'],
+        ['Colour theory for film', 'Colour grading in DaVinci Resolve', 'Building a film look with LUTs'],
+      ];
+      const titles = slug === 'cinematography' ? CINE[i] : [`${name} for beginners`, `${title} step by step`, `${title}: tips from professionals`];
+      titles.forEach((t, j) => addRes.run(lid, t, 'Free on YouTube', ['teal', 'plum', 'rose'][j]));
     });
   }
   db.prepare('INSERT INTO user_fields (user_id, field_id) SELECT ?, id FROM spring_fields WHERE slug = ?').run(ids.emmanuel, 'cinematography');
+  // Topics help Spring match lessons to projects and roles.
+  const topics = {
+    'Introduction to film making': ['film', 'production', 'storytelling', 'crew'],
+    Camera: ['camera', 'lens', 'exposure', 'shutter', 'photography', 'shoot'],
+    Composition: ['composition', 'framing', 'storyboard', 'shot'],
+    Lighting: ['lighting', 'light', 'contrast', 'gaffer'],
+    Colour: ['colour', 'color', 'grading', 'palette', 'lut'],
+  };
+  for (const [t, list] of Object.entries(topics)) {
+    db.prepare("UPDATE spring_lessons SET topics = ? WHERE title = ? AND field_id = (SELECT id FROM spring_fields WHERE slug = 'cinematography')").run(JSON.stringify(list), t);
+  }
+  ['Camera', 'Composition'].forEach((t) => db.prepare("UPDATE spring_lessons SET level = 'beginner' WHERE title = ?").run(t));
+  ['Lighting', 'Colour'].forEach((t) => db.prepare("UPDATE spring_lessons SET level = 'intermediate' WHERE title = ?").run(t));
+  // Experience levels on every team role.
+  db.prepare("UPDATE project_members SET level = 'intermediate' WHERE level = ''").run();
+  db.prepare("UPDATE project_members SET level = 'expert' WHERE user_id IN (SELECT owner_id FROM projects WHERE id = project_members.project_id)").run();
+
+  // A Cinematography group (groups hold up to 20 people on the same path).
+  const cineId = db.prepare("SELECT id FROM spring_fields WHERE slug = 'cinematography'").get().id;
+  const gconv = db.prepare('INSERT INTO conversations (title) VALUES (?)').run('Cinematography · Group 1').lastInsertRowid;
+  const gid = db.prepare('INSERT INTO spring_groups (field_id, number, conversation_id) VALUES (?, 1, ?)').run(cineId, gconv).lastInsertRowid;
+  for (const h of ['carlo', 'mario', 'marina', 'sandra', 'daniel']) {
+    db.prepare('INSERT INTO spring_group_members (group_id, user_id) VALUES (?, ?)').run(gid, ids[h]);
+    db.prepare('INSERT INTO conversation_members (conversation_id, user_id) VALUES (?, ?)').run(gconv, ids[h]);
+  }
+  const cineLessons = db.prepare('SELECT id FROM spring_lessons WHERE field_id = ? ORDER BY position').all(cineId).map((l) => l.id);
+  [['carlo', 4], ['mario', 2], ['marina', 1]].forEach(([h, n]) => cineLessons.slice(0, n).forEach((lid) => db.prepare('INSERT INTO spring_progress (user_id, lesson_id) VALUES (?, ?)').run(ids[h], lid)));
+  for (const [h, body] of [
+    ['mario', 'Anyone else finding the exposure triangle confusing? ISO vs shutter is clicking slowly.'],
+    ['carlo', 'Think of shutter as motion and ISO as noise. Keep shutter at double your frame rate and fix exposure with light first.'],
+    ['marina', 'That 180 degree rule video in the Camera lesson helped me a lot.'],
+    ['sandra', 'We should shoot a one-minute scene together for the Composition project. Who’s in?'],
+  ]) db.prepare('INSERT INTO messages (conversation_id, user_id, body) VALUES (?, ?, ?)').run(gconv, ids[h], body);
+
+  // Roles on Carlo's series that Spring learners can join.
+  for (const [t, pct, pay, lvl] of [['Camera Assistant', 0, '₦80,000 per episode', 'beginner'], ['Colourist', 3, '', 'beginner'], ['Lighting Designer', 4, '', 'intermediate']]) {
+    db.prepare('INSERT INTO open_roles (project_id, title, share, share_pct, pay, level) VALUES (?, ?, ?, ?, ?, ?)').run(gheist, t, pct ? `${pct}%` : '', pct, pay, lvl);
+  }
   db.prepare('INSERT INTO follows (follower_id, followee_id) VALUES (?, ?)').run(ids.carlo, ids.emmanuel);
 }
 

@@ -25,7 +25,7 @@ const DEFAULT_PHASES = ['Pre Production Phase', 'Production Phase', 'Post Produc
 function members(projectId) {
   return db
     .prepare(
-      `SELECT u.id, u.name, u.handle, u.title, u.avatar_url, u.avatar_color, m.role
+      `SELECT u.id, u.name, u.handle, u.title, u.avatar_url, u.avatar_color, m.role, m.level, m.terms
        FROM project_members m JOIN users u ON u.id = m.user_id
        WHERE m.project_id = ? ORDER BY m.rowid`
     )
@@ -170,7 +170,7 @@ router.get(
       project: { ...projectSummary(p, uid), members: members(p.id) },
       phases: phases.map((ph) => ({ ...ph, tasks: tasks.filter((t) => t.phase_id === ph.id) })),
       unphased: tasks.filter((t) => !t.phase_id),
-      roles: db.prepare('SELECT * FROM open_roles WHERE project_id = ?').all(p.id),
+      roles: db.prepare('SELECT * FROM open_roles WHERE project_id = ?').all(p.id).map(roleOut),
       moodboard: db.prepare('SELECT * FROM moodboard_items WHERE project_id = ? ORDER BY position').all(p.id),
     });
   })
@@ -292,9 +292,15 @@ router.patch(
     assertMember(p.id, req.user);
     const target = Number(req.params.userId);
     if (p.owner_id !== req.user.id && target !== req.user.id) throw httpError(403, 'Only the project lead can change other people’s roles.');
-    const role = clean(req.body.role, 60);
-    if (!role) throw httpError(400, 'Add a role, e.g. UI Designer.');
-    db.prepare('UPDATE project_members SET role = ? WHERE project_id = ? AND user_id = ?').run(role, p.id, target);
+    if (req.body.role !== undefined) {
+      const role = clean(req.body.role, 60);
+      if (!role) throw httpError(400, 'Add a role, e.g. UI Designer.');
+      db.prepare('UPDATE project_members SET role = ? WHERE project_id = ? AND user_id = ?').run(role, p.id, target);
+    }
+    if (req.body.level !== undefined) {
+      const level = LEVELS.includes(req.body.level) ? req.body.level : '';
+      db.prepare('UPDATE project_members SET level = ? WHERE project_id = ? AND user_id = ?').run(level, p.id, target);
+    }
     res.json({ members: members(p.id) });
   })
 );
@@ -334,6 +340,12 @@ router.delete(
 );
 
 // ---- Open roles ----
+const LEVELS = ['beginner', 'intermediate', 'expert'];
+const MIN_SHARE = 2;
+function roleOut(r) {
+  const terms = [r.share_pct ? `${r.share_pct}% share` : '', r.pay].filter(Boolean).join(' + ');
+  return { ...r, level: r.level || 'beginner', terms: terms || r.share || 'Terms to be agreed' };
+}
 router.post(
   '/projects/:id/roles',
   requireAuth,
@@ -342,10 +354,17 @@ router.post(
     assertMember(p.id, req.user);
     const title = clean(req.body.title, 80);
     if (!title) throw httpError(400, 'Name the role.');
+    const level = LEVELS.includes(req.body.level) ? req.body.level : 'beginner';
+    const pct = Math.round(Number(String(req.body.share_pct ?? req.body.share ?? '').replace(/[%\s]/g, '').replace(',', '.')) * 10) / 10 || 0;
+    const pay = clean(req.body.pay, 40);
+    // Anyone can join through Spring without being turned down, so every role has to
+    // pay something: at least a 2% share, or money.
+    if (!pay && pct < MIN_SHARE) throw httpError(400, `Offer at least a ${MIN_SHARE}% share, or a payment, for this role.`);
+    if (pct > 100) throw httpError(400, 'A share can’t be more than 100%.');
     const info = db
-      .prepare('INSERT INTO open_roles (project_id, title, share) VALUES (?, ?, ?)')
-      .run(p.id, title, clean(req.body.share, 20));
-    res.status(201).json({ role: db.prepare('SELECT * FROM open_roles WHERE id = ?').get(info.lastInsertRowid) });
+      .prepare('INSERT INTO open_roles (project_id, title, share, share_pct, pay, level) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(p.id, title, pct ? `${pct}%` : '', pct, pay, level);
+    res.status(201).json({ role: roleOut(db.prepare('SELECT * FROM open_roles WHERE id = ?').get(info.lastInsertRowid)) });
   })
 );
 
@@ -427,7 +446,7 @@ router.get(
     res.json({
       projects: rows.map((p) => ({
         ...projectSummary(p, uid),
-        roles: db.prepare('SELECT * FROM open_roles WHERE project_id = ?').all(p.id),
+        roles: db.prepare('SELECT * FROM open_roles WHERE project_id = ?').all(p.id).map(roleOut),
       })),
     });
   })
@@ -446,3 +465,6 @@ router.post(
 );
 
 module.exports = router;
+module.exports.roleOut = roleOut;
+module.exports.LEVELS = LEVELS;
+module.exports.MIN_SHARE = MIN_SHARE;

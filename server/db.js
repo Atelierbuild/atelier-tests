@@ -303,4 +303,46 @@ addColumn('projects', 'views', 'INTEGER DEFAULT 0');
 addColumn('projects', 'finished', 'INTEGER DEFAULT 0');
 addColumn('projects', 'showcase_tasks', 'INTEGER DEFAULT 0');
 
+// ---- Spring: AI-built paths, real videos, groups, experience levels ----
+addColumn('spring_fields', 'custom', 'INTEGER DEFAULT 0');
+addColumn('spring_fields', 'created_by', 'INTEGER');
+addColumn('spring_fields', 'summary', "TEXT DEFAULT ''");
+addColumn('spring_fields', 'status', "TEXT DEFAULT 'ready'"); // ready | generating | failed
+addColumn('spring_fields', 'error', "TEXT DEFAULT ''");
+addColumn('spring_lessons', 'topics', "TEXT DEFAULT '[]'");
+addColumn('spring_lessons', 'level', "TEXT DEFAULT 'beginner'");
+addColumn('spring_resources', 'query', "TEXT DEFAULT ''");
+addColumn('spring_resources', 'video_id', "TEXT DEFAULT ''");
+addColumn('spring_resources', 'channel', "TEXT DEFAULT ''");
+addColumn('spring_resources', 'thumb', "TEXT DEFAULT ''");
+addColumn('spring_resources', 'looked_up', 'INTEGER DEFAULT 0');
+// Experience level on every role: open roles and team members.
+addColumn('open_roles', 'level', "TEXT DEFAULT 'beginner'");
+addColumn('open_roles', 'share_pct', 'REAL DEFAULT 0');
+addColumn('open_roles', 'pay', "TEXT DEFAULT ''");
+addColumn('project_members', 'level', "TEXT DEFAULT ''");
+addColumn('project_members', 'terms', "TEXT DEFAULT ''");
+addColumn('role_applications', 'via_spring', 'INTEGER DEFAULT 0');
+addColumn('role_applications', 'status', "TEXT DEFAULT 'pending'");
+db.exec(`
+CREATE TABLE IF NOT EXISTS spring_groups (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  field_id INTEGER NOT NULL REFERENCES spring_fields(id) ON DELETE CASCADE,
+  number INTEGER NOT NULL,
+  conversation_id INTEGER REFERENCES conversations(id) ON DELETE SET NULL,
+  created_at TEXT DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS spring_group_members (
+  group_id INTEGER NOT NULL REFERENCES spring_groups(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  joined_at TEXT DEFAULT (datetime('now')),
+  PRIMARY KEY (group_id, user_id)
+);
+`);
+// Older roles stored their share as text ("5%"): copy the number across once.
+for (const r of db.prepare("SELECT id, share FROM open_roles WHERE share_pct = 0 AND share != ''").all()) {
+  const n = parseFloat(String(r.share).replace(',', '.'));
+  if (n > 0) db.prepare('UPDATE open_roles SET share_pct = ? WHERE id = ?').run(n, r.id);
+}
+
 module.exports = db;

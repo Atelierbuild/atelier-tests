@@ -131,7 +131,7 @@ function render() {
       ${
         data.roles.length
           ? `<div class="tile-grid">${data.roles
-              .map((r) => `<div class="info-tile"><div><strong>${esc(r.title)}</strong><span>${esc(r.share || 'Share to be agreed')}</span></div>${p.is_member ? '' : `<button class="btn btn-dark btn-sm" data-apply="${r.id}">Apply</button>`}</div>`)
+              .map((r) => `<div class="info-tile"><div><strong>${esc(r.title)}</strong><span>${esc({ beginner: 'Beginner', intermediate: 'Intermediate', expert: 'Expert' }[r.level] || 'Beginner')} · ${esc(r.terms || r.share || 'Terms to be agreed')}</span></div>${p.is_member ? '' : `<button class="btn btn-dark btn-sm" data-apply="${r.id}">Apply</button>`}</div>`)
               .join('')}</div>`
           : '<p class="muted">No open roles right now.</p>'
       }

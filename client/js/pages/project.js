@@ -178,7 +178,14 @@ function renderPhases() {
     return;
   }
   const filtering = filters.status.size || filters.mine || filters.text;
-  body.innerHTML = data.phases
+  const loose = data.unphased.filter(matches);
+  body.innerHTML = (data.unphased.length
+    ? `<section class="phase" data-phase="none">
+        <div class="section-head"><div class="row gap-8"><span class="phase-toggle" style="cursor:default">No phase</span><span class="phase-count">${data.unphased.filter((t) => t.status === 'done').length}/${data.unphased.length}</span></div>
+          <span class="tiny muted">Move these into a phase from the task’s ⋯ menu</span></div>
+        <div class="phase-body">${loose.length ? `<div class="rail-wrap"><div class="rail">${loose.map((t) => taskCard(t)).join('')}</div></div>` : '<p class="muted small">No tasks match your filters here.</p>'}</div>
+      </section>`
+    : '') + data.phases
     .map((ph) => {
       const tasks = ph.tasks.filter(matches);
       const isCollapsed = collapsed.has(ph.id);

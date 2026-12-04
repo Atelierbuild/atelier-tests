@@ -17,79 +17,236 @@ const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image
 const lastCall = new Map();
 
 const SYSTEM = `You are Storm, the production planner inside Atelier, a creative collaboration tool.
-You turn a creative goal into a practical build workflow.
-1. Break the goal into the distinct parts the person must create, in the order they should make them (blockout and foundations first, polish, lighting and export last).
-2. For every part, write concrete step-by-step instructions for the tools they named: real menu paths, panels, shortcuts, modifiers, settings and values where they help. Pitch it at a motivated intermediate. One action per step.
-3. If references are attached or described, study them and tie the parts and steps to what is in them (shapes, proportions, materials, colour, lighting, mood, composition). Say what you took from them.
-4. Keep it achievable. No filler, no motivational talk.
+You turn a creative goal into a practical, deeply detailed build workflow that someone can follow click by click.
+Rules:
+- Break the goal into the distinct parts the person must create, in the order they should make them (blockout and foundations first; polish, lighting and export last).
+- Write for the tools they named. Use real menu paths (e.g. Add > Mesh > Cube), panels and tabs, keyboard shortcuts, modifier and node names, and concrete numbers (sizes, values, strengths, units, frame rates, export settings).
+- Every step is one focused activity. Explain how to do it AND why it matters, then say how to check it worked.
+- If references are attached or described, study them and tie the parts and steps to what is in them (shapes, proportions, materials, colour, lighting, mood, composition, camera). Name the specific things you see.
+- Pitch it at a motivated intermediate. No filler, no motivational talk, no "consider" or "you may want to": give the instruction.
 Reply with JSON only, no markdown.`;
 
-function schemaPrompt({ goal, tools, refs }) {
+const STEP_SHAPE = `{
+          "title": "the action, imperative, max 90 characters",
+          "detail": "3 to 6 sentences: exactly how to do it in the tool (mode, selection, menu path, shortcut, panel, setting names and the values to type), plus why it matters for the result",
+          "check": "one short sentence: what you should see when it's right"
+        }`;
+
+function contextBlock({ goal, tools, refs }) {
   return `Goal: ${goal}
 Tools: ${tools.length ? tools.join(', ') : 'not specified (pick the most common free tool for this job and say so in "tools")'}
-${refs.length ? `References from the canvas:\n${refs.map((r, i) => `  ${i + 1}. ${r}`).join('\n')}` : 'References: none'}
+${refs.length ? `References from the canvas:\n${refs.map((r, i) => `  ${i + 1}. ${r}`).join('\n')}` : 'References: none'}`;
+}
+
+// Quick mode: one call, the whole workflow with detailed steps.
+function quickPrompt(ctx) {
+  return `${contextBlock(ctx)}
 
 Return this JSON shape:
 {
   "title": "short workflow name, max 60 characters",
-  "summary": "one or two sentences on the approach",
+  "summary": "two or three sentences on the approach and the look you're going for",
   "tools": ["tool names used"],
-  "reference_notes": "what you took from the references, or an empty string",
+  "reference_notes": "the specific things you took from the references, or an empty string",
   "items": [
     {
       "name": "part to create, max 40 characters",
-      "goal": "one sentence: what this part is and what it should look like",
+      "goal": "one or two sentences: what this part is and exactly what it should look like",
       "time": "rough time, e.g. 30–45 min",
-      "steps": ["4 to 8 imperative steps, each under 160 characters"]
+      "steps": [
+        ${STEP_SHAPE}
+      ]
     }
   ],
-  "tips": ["up to 4 short pro tips"]
+  "tips": ["up to 4 pro tips"]
 }
-Use between 3 and 8 items.`;
+Use between 3 and 7 items with 5 to 8 steps each.`;
+}
+
+// Deep mode, pass 1: plan the parts.
+function outlinePrompt(ctx) {
+  return `${contextBlock(ctx)}
+
+First, plan the workflow. Don't write the steps yet.
+Inventory every distinct element the person has to build or model (for a city street: road and curbs, a building facade module, windows, fire escapes, a rooftop water tower, a street lamp, a traffic light, neon signs, a taxi, and so on).
+Give every element that needs real modelling or making its own part. Only group trivial elements together.
+Put setup first (scene, units, camera, reference) and materials, lighting, render or export last.
+Return this JSON shape:
+{
+  "title": "short workflow name, max 60 characters",
+  "summary": "two or three sentences on the approach and the look you're going for",
+  "tools": ["tool names used"],
+  "reference_notes": "the specific things you took from the references, or an empty string",
+  "items": [
+    {
+      "name": "part to create, max 40 characters",
+      "goal": "one or two sentences: what this part is and exactly what it should look like",
+      "time": "rough time, e.g. 45–60 min",
+      "covers": ["3 to 6 short phrases: the sub-tasks this part covers"]
+    }
+  ],
+  "tips": ["up to 4 pro tips"]
+}
+Use between 6 and 12 items, in build order, with no overlap between them.`;
+}
+
+// Deep mode, pass 2: one call per part for the detailed guide.
+function expandPrompt(ctx, plan, i) {
+  const it = plan.items[i];
+  return `${contextBlock(ctx)}
+
+The full plan (${plan.title}):
+${plan.items.map((x, k) => `  ${k + 1}. ${x.name}${k === i ? '  <-- write this one' : ''}`).join('\n')}
+${plan.reference_notes ? `From the references: ${plan.reference_notes}` : ''}
+
+Write the detailed, click-by-click guide for part ${i + 1}: "${it.name}".
+What it should achieve: ${it.goal}
+It covers: ${(it.covers || []).join('; ') || 'decide the sub-tasks yourself'}
+Assume parts 1 to ${i} are already done${i === 0 ? ' (none yet: start from an empty file or scene)' : ''}. Don't repeat their work, and leave later parts for later.
+
+Return this JSON shape:
+{
+  "steps": [
+    ${STEP_SHAPE}
+  ]
+}
+Go microscopic. If this part is an object, model it from nothing: which mode you're in, exactly what to select (vertices, edges, faces, loops), each operation with its key and the values to type, modifiers in stack order with their settings, when to apply them, naming, and where to place it in the scene relative to the reference.
+One operation per step. Write 10 to 18 steps. Someone who has never built this object should be able to follow it without looking anything up.`;
 }
 
 const str = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n);
+function normSteps(list) {
+  return (Array.isArray(list) ? list : [])
+    .map((s) => {
+      if (typeof s === 'string') return { title: str(s, 160), detail: '', check: '' };
+      return {
+        title: str(s.title || s.action || s.step || s.text, 140),
+        detail: str(s.detail || s.how || s.description, 1400),
+        check: str(s.check || s.verify || s.result, 240),
+      };
+    })
+    .filter((s) => s.title)
+    .slice(0, 20);
+}
+// Turn whatever the model sent into a clean workflow. `guide` holds the detailed
+// steps; `steps` keeps just the action titles (checklists, counts, older clients).
 function normalise(raw, goal, tools) {
   const items = (Array.isArray(raw.items) ? raw.items : [])
-    .map((it) => ({
-      name: str(it.name || it.title, 48),
-      goal: str(it.goal || it.description, 220),
-      time: str(it.time || it.estimate, 30),
-      steps: (Array.isArray(it.steps) ? it.steps : [])
-        .map((s) => str(typeof s === 'string' ? s : s.text || s.step, 220))
-        .filter(Boolean)
-        .slice(0, 10),
-    }))
-    .filter((it) => it.name && it.steps.length)
-    .slice(0, 8);
-  if (!items.length) throw new Error('The AI reply had no usable steps');
+    .map((it) => {
+      const guide = normSteps(it.steps || it.guide);
+      return {
+        name: str(it.name || it.title, 48),
+        goal: str(it.goal || it.description, 320),
+        time: str(it.time || it.estimate, 30),
+        covers: (Array.isArray(it.covers) ? it.covers : []).map((c) => str(c, 80)).filter(Boolean).slice(0, 6),
+        guide,
+        steps: guide.map((g) => g.title),
+      };
+    })
+    .filter((it) => it.name)
+    .slice(0, 12);
+  if (!items.length) throw new Error('The AI reply had no usable parts');
   return {
     title: str(raw.title, 70) || str(goal, 60),
-    summary: str(raw.summary, 400),
-    tools: (Array.isArray(raw.tools) ? raw.tools : tools).map((t) => str(t, 40)).filter(Boolean).slice(0, 8),
-    reference_notes: str(raw.reference_notes, 400),
+    summary: str(raw.summary, 500),
+    tools: (Array.isArray(raw.tools) && raw.tools.length ? raw.tools : tools).map((t) => str(t, 40)).filter(Boolean).slice(0, 8),
+    reference_notes: str(raw.reference_notes, 500),
     items,
-    tips: (Array.isArray(raw.tips) ? raw.tips : []).map((t) => str(t, 200)).filter(Boolean).slice(0, 4),
+    tips: (Array.isArray(raw.tips) ? raw.tips : []).map((t) => str(t, 220)).filter(Boolean).slice(0, 4),
   };
 }
+
+// Run tasks with a small concurrency limit (free tiers allow only a few calls at once).
+async function pool(tasks, limit) {
+  const out = new Array(tasks.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < tasks.length) {
+      const i = next++;
+      out[i] = await tasks[i]();
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker));
+  return out;
+}
+
+async function buildWorkflow({ goal, tools, refLines, images, depth }) {
+  const ctx = { goal, tools, refs: refLines };
+  if (depth === 'quick') {
+    const out = await ai.generateJSON({ system: SYSTEM, prompt: quickPrompt(ctx), images });
+    const wf = normalise(out.data, goal, tools);
+    if (!wf.items.some((it) => it.guide.length)) throw new Error('The AI reply had no steps');
+    return { workflow: { ...wf, depth: 'quick' }, provider: out.provider };
+  }
+  // Deep: plan first, then write each part's guide with the whole plan in view.
+  const outline = await ai.generateJSON({ system: SYSTEM, prompt: outlinePrompt(ctx), images });
+  const plan = normalise(out_items(outline.data), goal, tools);
+  const only = outline.provider.id;
+  // Slow, keyless services get one part at a time; keyed ones two.
+  const limit = only === 'pollinations' ? 1 : 2;
+  const guides = await pool(
+    plan.items.map((_, i) => async () => {
+      try {
+        const r = await ai.generateJSON({ system: SYSTEM, prompt: expandPrompt(ctx, plan, i), images }, { only });
+        return normSteps(r.data.steps);
+      } catch (e) {
+        if (process.env.NODE_ENV !== 'test') console.warn(`[storm] part ${i + 1} detail failed:`, e.message);
+        return null;
+      }
+    }),
+    limit
+  );
+  plan.items.forEach((it, i) => {
+    // If one part's detail call failed, fall back to its "covers" list so nothing is empty.
+    it.guide = guides[i] && guides[i].length ? guides[i] : it.covers.map((c) => ({ title: c, detail: '', check: '' }));
+    it.steps = it.guide.map((g) => g.title);
+  });
+  const items = plan.items.filter((it) => it.guide.length);
+  if (!items.length) throw new Error('No detailed steps came back');
+  return { workflow: { ...plan, items, depth: 'deep' }, provider: outline.provider };
+}
+// The outline has no steps yet; keep items so normalise doesn't drop them.
+const out_items = (d) => ({ ...d, items: (d.items || []).map((it) => ({ ...it, steps: [] })) });
 
 // Built-in outline used when no AI provider is reachable. Generic but usable.
 function offlineOutline(goal, tools) {
   const tool = tools[0] || 'your tool of choice';
-  const ref = 'your reference';
+  const g = (title, detail, check) => ({ title, detail, check });
+  const parts = [
+    ['Plan & gather references', 'Decide scope, style and the key shots or views.', '20–30 min', [
+      g(`List every element ${goal} needs`, 'Write each element on a sticky on this canvas, then mark the hero element. Knowing what matters most tells you where to spend detail.', 'You have one hero and a short list of supporting pieces.'),
+      g('Collect 3–5 references', 'Drop images onto this canvas and label what each one is for: shape, colour, lighting or mood.', 'Every reference has a clear job.'),
+      g('Set your file up', `In ${tool}, set the canvas, scene or document size, units and frame rate you'll deliver at.`, 'Settings match the delivery spec.'),
+    ]],
+    ['Block out the layout', 'Rough shapes in the right places and proportions.', '30–60 min', [
+      g('Place simple stand-in shapes', `In ${tool}, block every element with the simplest shapes you can. Don't add detail yet.`, 'The whole layout reads at a glance.'),
+      g('Match proportions to the reference', 'Compare side by side and adjust sizes and spacing until the silhouette matches.', 'Squint: the shapes match the reference.'),
+      g('Save a version', 'Save as _v01 before adding detail so you can roll back.', 'A blockout version exists.'),
+    ]],
+    ['Build the main elements', 'Turn the blockout into finished main pieces.', '1–3 hrs', [
+      g('Finish the hero element first', 'Bring the hero to final quality before the supporting pieces so the rest can be judged against it.', 'The hero looks finished on its own.'),
+      g('Reuse repeating parts', 'Duplicate or instance anything that repeats instead of rebuilding it.', 'Edits to one copy are quick to roll out.'),
+      g('Keep things organised', 'Name layers, objects or collections as you go.', 'You can find any piece in seconds.'),
+    ]],
+    ['Details, materials & colour', 'Surface detail, colour and texture that sell the look.', '1–2 hrs', [
+      g('Pull a palette from the reference', 'Pick 4–6 colours from the reference and save them as swatches.', 'Every colour in the piece comes from the palette.'),
+      g('Apply base materials or colours', 'Give every element its base before adding detail anywhere.', 'Nothing is left grey or default.'),
+      g('Add detail where the eye lands', 'Concentrate detail near the focal point and keep the edges simpler.', 'The eye goes to the hero first.'),
+    ]],
+    ['Lighting, polish & export', 'Final mood, review and delivery.', '45–90 min', [
+      g('Set the key light or contrast', 'Match the direction and colour of light in the reference.', 'The mood matches the reference.'),
+      g('Review at final size', 'View at 100% and on a phone-sized screen and fix anything that falls apart.', 'It reads well at both sizes.'),
+      g('Export and link it', 'Export at the delivery spec, then add the file as a deliverable link on this task.', 'The link opens the final file.'),
+    ]],
+  ];
   return {
     title: str(goal, 60),
-    summary: `A general build order for ${goal}. Connect a free AI key to get steps written for ${tool} and your references.`,
+    summary: `A general build order for ${goal}. Connect a free AI key to get click-by-click steps written for ${tool} and your references.`,
     tools: tools.length ? tools : [tool],
     reference_notes: '',
     offline: true,
-    items: [
-      { name: 'Plan & gather references', goal: 'Decide scope, style and the key shots or views.', time: '20–30 min', steps: [`List every element ${goal} needs.`, `Collect 3–5 references and pin them to this canvas.`, 'Mark the hero element and what can stay simple.', 'Set your canvas, scene or document size and units.'] },
-      { name: 'Block out the layout', goal: 'Rough shapes in the right places and proportions.', time: '30–60 min', steps: [`In ${tool}, create simple placeholder shapes for each element.`, `Match the overall layout and proportions to ${ref}.`, 'Check the composition from the main viewpoint.', 'Save a version before adding detail.'] },
-      { name: 'Build the main elements', goal: 'Turn the blockout into finished main pieces.', time: '1–3 hrs', steps: ['Start with the hero element, then the largest supporting pieces.', 'Reuse and duplicate repeating parts instead of rebuilding them.', 'Keep names and layers/collections organised as you go.', 'Compare against the reference every few steps.'] },
-      { name: 'Details, materials & colour', goal: 'Surface detail, colour and texture that sell the look.', time: '1–2 hrs', steps: ['Define a small palette from the reference.', 'Apply base materials or colours to every element.', 'Add detail only where the eye lands first.', 'Remove anything that adds noise without meaning.'] },
-      { name: 'Lighting, polish & export', goal: 'Final mood, review and delivery.', time: '45–90 min', steps: ['Set the key light or main contrast to match the mood.', 'Do a full review pass at final size.', 'Export at the delivery spec (format, size, frame rate).', 'Add the exported file as a deliverable link on this task.'] },
-    ],
+    depth: 'offline',
+    items: parts.map(([name, goalText, time, guide]) => ({ name, goal: goalText, time, covers: [], guide, steps: guide.map((x) => x.title) })),
     tips: ['Work big to small: layout first, detail last.', 'Save numbered versions so you can roll back.'],
   };
 }
@@ -146,12 +303,11 @@ router.post(
       })
       .filter(Boolean);
 
+    const depth = req.body.depth === 'quick' ? 'quick' : 'deep';
     let workflow;
     let provider;
     try {
-      const out = await ai.generateJSON({ system: SYSTEM, prompt: schemaPrompt({ goal, tools, refs: refLines }), images });
-      workflow = normalise(out.data, goal, tools);
-      provider = out.provider;
+      ({ workflow, provider } = await buildWorkflow({ goal, tools, refLines, images, depth }));
     } catch (e) {
       if (process.env.NODE_ENV !== 'test') console.warn('[storm] falling back to offline outline:', e.message, e.details || '');
       workflow = offlineOutline(goal, tools);
@@ -160,7 +316,7 @@ router.post(
     const info = db
       .prepare('INSERT INTO storm_ideas (user_id, project_id, prompt, ideas) VALUES (?, ?, ?, ?)')
       .run(req.user.id, projectId, goal, JSON.stringify({ kind: 'workflow', goal, tools, workflow, provider }));
-    res.json({ id: info.lastInsertRowid, goal, tools, workflow, provider, used_images: images.length });
+    res.json({ id: info.lastInsertRowid, goal, tools, depth, workflow, provider, used_images: images.length });
   })
 );
 

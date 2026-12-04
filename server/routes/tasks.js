@@ -62,6 +62,11 @@ router.post(
     if (phaseId && !db.prepare('SELECT 1 FROM phases WHERE id = ? AND project_id = ?').get(phaseId, p.id)) {
       throw httpError(400, 'That phase is not part of this project.');
     }
+    // No phase given: use the project's first phase so the task shows on the timeline.
+    if (!phaseId) {
+      const first = db.prepare('SELECT id FROM phases WHERE project_id = ? ORDER BY position, id LIMIT 1').get(p.id);
+      if (first) phaseId = first.id;
+    }
     const pos = db.prepare('SELECT COALESCE(MAX(position), -1) + 1 n FROM tasks WHERE project_id = ?').get(p.id).n;
     const info = db
       .prepare(

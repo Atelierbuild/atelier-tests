@@ -155,6 +155,8 @@ Work through this list and note what works, what to improve and what to fix.
 
 Storm turns “what I want to make + the tools I’ll use” (plus reference images or notes selected on the canvas) into a workflow: the parts to create, in order, each with step-by-step instructions. It lays them onto the canvas as linked cards with step checklists.
 
+**Deep guide** (default) plans every object in the scene as its own part, then writes a separate click-by-click guide for each part (mode, selection, keys, values, modifiers, and a “check” for each step). It takes about a minute. **Quick** does it in one shorter pass.
+
 It works with free AI providers. Set one up once:
 
 1. Get a free key: **Google Gemini** at https://aistudio.google.com/apikey (recommended, reads reference images) or **Groq** at https://console.groq.com/keys (fast, text only). No card needed for either.

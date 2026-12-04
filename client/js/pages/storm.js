@@ -14,7 +14,11 @@ const EXAMPLES = [
   ['A mobile app onboarding flow', 'Figma'],
   ['A painted fantasy book cover', 'Procreate'],
 ];
-const LOADING = ['Reading your references…', 'Breaking the job into parts…', 'Writing the steps…', 'Polishing the workflow…'];
+const LOADING = {
+  deep: ['Reading your references…', 'Planning the parts…', 'Writing detailed steps for each part…', 'Adding exact settings and shortcuts…', 'Checking against your references…', 'Almost there…'],
+  quick: ['Reading your references…', 'Breaking the job into parts…', 'Writing the steps…', 'Polishing the workflow…'],
+};
+let depth = localStorage.getItem('atelier.storm.depth') || 'deep';
 
 let projects = [];
 let sessions = [];
@@ -41,6 +45,10 @@ $('#content').innerHTML = `
         <div class="tool-row">${TOOLS.map((t) => `<button type="button" class="tool-chip" data-tool="${esc(t)}">${esc(t)}</button>`).join('')}</div>
       </div>
       <div class="ref-row" id="ref-row"></div>
+      <div class="depth-row" role="radiogroup" aria-label="How detailed">
+        <button type="button" class="depth-opt" data-depth="deep">${icon('layers', 'icon-sm')} Deep guide <span class="faint">· click-by-click, about a minute</span></button>
+        <button type="button" class="depth-opt" data-depth="quick">${icon('zap', 'icon-sm')} Quick <span class="faint">· a few seconds</span></button>
+      </div>
       <div class="composer-actions">
         <span class="row gap-8">
           <button type="button" class="mic-btn" id="storm-mic" aria-label="Dictate">${icon('mic', 'icon-sm')}</button>
@@ -57,6 +65,19 @@ $('#content').innerHTML = `
 
 const form = $('#storm-form');
 attachMic($('#storm-mic'), form.goal);
+const syncDepth = () => $$('[data-depth]').forEach((b) => {
+  b.classList.toggle('on', b.dataset.depth === depth);
+  b.setAttribute('aria-pressed', b.dataset.depth === depth);
+});
+$$('[data-depth]').forEach((b) =>
+  b.addEventListener('click', () => {
+    depth = b.dataset.depth;
+    localStorage.setItem('atelier.storm.depth', depth);
+    syncDepth();
+  })
+);
+syncDepth();
+const guideOf = (it) => (it.guide && it.guide.length ? it.guide : (it.steps || []).map((t) => ({ title: t, detail: '', check: '' })));
 
 function renderEngine() {
   const el = $('#engine');
@@ -133,17 +154,35 @@ function renderResult(r) {
       </div>
       ${wf.summary ? `<p class="wf-summary">${esc(wf.summary)}</p>` : ''}
       ${wf.reference_notes ? `<p class="wf-ref">${icon('image', 'icon-sm')} ${esc(wf.reference_notes)}</p>` : ''}
+      <div class="row between mt-16"><span class="small muted">${wf.depth === 'deep' ? 'Deep guide' : wf.depth === 'quick' ? 'Quick steps' : ''}</span><button type="button" class="link-btn small" id="wf-toggle-all">Collapse all</button></div>
       <ol class="wf-parts">${wf.items
         .map(
-          (it, i) => `<li class="wf-part" style="animation-delay:${i * 60}ms">
-            <div class="wf-part-head"><span class="wf-num">${i + 1}</span><div class="grow"><strong>${esc(it.name)}</strong>${it.goal ? `<p class="small muted">${esc(it.goal)}</p>` : ''}</div>${it.time ? `<span class="tag">${esc(it.time)}</span>` : ''}</div>
-            <ol class="wf-steps">${it.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></li>`
+          (it, i) => `<li class="wf-part" style="animation-delay:${i * 60}ms"><details open>
+            <summary class="wf-part-head"><span class="wf-num">${i + 1}</span><div class="grow"><strong>${esc(it.name)}</strong>${it.goal ? `<p class="small muted">${esc(it.goal)}</p>` : ''}</div><span class="wf-meta">${it.time ? `<span class="tag">${esc(it.time)}</span>` : ''}<span class="tiny muted">${guideOf(it).length} steps</span>${icon('chevronDown', 'icon-sm')}</span></summary>
+            <ol class="wf-steps">${guideOf(it)
+              .map(
+                (g) => `<li><strong>${esc(g.title)}</strong>${g.detail ? `<p>${esc(g.detail)}</p>` : ''}${g.check ? `<p class="wf-check">${icon('check', 'icon-sm')} ${esc(g.check)}</p>` : ''}</li>`
+              )
+              .join('')}</ol></details></li>`
         )
         .join('')}</ol>
       ${wf.tips && wf.tips.length ? `<div class="wf-tips"><strong>Tips</strong><ul>${wf.tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>` : ''}
     </div>`;
+  $('#wf-toggle-all').addEventListener('click', (e) => {
+    const all = $$('.wf-part details');
+    const open = all.some((d) => d.open);
+    all.forEach((d) => (d.open = !open));
+    e.currentTarget.textContent = open ? 'Expand all' : 'Collapse all';
+  });
   $('#wf-copy').addEventListener('click', async () => {
-    const text = `${wf.title}\n\n${wf.items.map((it, i) => `${i + 1}. ${it.name}\n${it.steps.map((s, k) => `   ${k + 1}) ${s}`).join('\n')}`).join('\n\n')}`;
+    const text = `${wf.title}\n${wf.summary ? wf.summary + '\n' : ''}\n${wf.items
+      .map(
+        (it, i) =>
+          `${i + 1}. ${it.name}${it.time ? ` (${it.time})` : ''}\n${guideOf(it)
+            .map((g, k) => `   ${k + 1}) ${g.title}${g.detail ? `\n      ${g.detail}` : ''}${g.check ? `\n      ✓ ${g.check}` : ''}`)
+            .join('\n')}`
+      )
+      .join('\n\n')}`;
     await navigator.clipboard.writeText(text).catch(() => {});
     toast('Workflow copied');
   });
@@ -218,12 +257,13 @@ form.addEventListener('submit', async (e) => {
   const label = btn.querySelector('span');
   btn.disabled = true;
   btn.classList.add('loading');
+  const msgs = LOADING[depth];
   let k = refs.length ? 0 : 1;
-  label.textContent = LOADING[k];
-  const ticker = setInterval(() => (label.textContent = LOADING[(k = Math.min(LOADING.length - 1, k + 1))]), 2600);
+  label.textContent = msgs[k];
+  const ticker = setInterval(() => (label.textContent = msgs[(k = Math.min(msgs.length - 1, k + 1))]), depth === 'deep' ? 7000 : 2600);
   $('#result').innerHTML = `<div class="wf wf-loading"><div class="skeleton" style="height:22px;width:50%"></div><div class="skeleton mt-16" style="height:80px"></div><div class="skeleton mt-16" style="height:80px"></div></div>`;
   try {
-    const r = await api.post('/storm/workflow', { goal, tools: form.tools.value, references: refs.map((x) => ({ kind: 'image', ...x })) });
+    const r = await api.post('/storm/workflow', { goal, tools: form.tools.value, depth, references: refs.map((x) => ({ kind: 'image', ...x })) });
     renderResult(r);
     sessions.unshift({ id: r.id, goal, tools: r.tools, workflow: r.workflow, provider: r.provider, created_at: new Date().toISOString() });
     renderHistory();

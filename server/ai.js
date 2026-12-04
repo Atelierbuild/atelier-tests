@@ -7,7 +7,7 @@
 // If every provider fails, Storm falls back to a built-in outline so the feature
 // still works offline. Keys stay on the server and are never sent to the browser.
 
-const TIMEOUT_MS = Number(process.env.STORM_TIMEOUT_MS || 60000);
+const TIMEOUT_MS = Number(process.env.STORM_TIMEOUT_MS || 90000);
 
 function providers() {
   const list = [];
@@ -95,7 +95,7 @@ async function callGemini(p, model, { system, prompt, images }) {
     {
       systemInstruction: { parts: [{ text: system }] },
       contents: [{ role: 'user', parts }],
-      generationConfig: { temperature: 0.5, responseMimeType: 'application/json', maxOutputTokens: 8192 },
+      generationConfig: { temperature: 0.4, responseMimeType: 'application/json', maxOutputTokens: 16384 },
     },
     { 'x-goog-api-key': p.key }
   );
@@ -111,7 +111,8 @@ async function callOpenAI(p, model, { system, prompt, images }) {
       : prompt;
   const body = {
     model,
-    temperature: 0.5,
+    temperature: 0.4,
+    max_tokens: 8000,
     messages: [
       { role: 'system', content: system },
       { role: 'user', content },
@@ -134,20 +135,42 @@ function parseJSON(text) {
   return JSON.parse(s.slice(start, end + 1));
 }
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Remember which model worked so follow-up calls skip ones that 404'd.
+const goodModel = {};
+
 // Ask the first working provider for JSON. Returns { data, provider } or throws.
-async function generateJSON(req) {
+// opts.only pins the provider (Storm's per-part calls stay on the one that planned).
+async function generateJSON(req, opts = {}) {
   const errors = [];
-  for (const p of providers()) {
+  const list = providers().filter((p) => !opts.only || p.id === opts.only);
+  for (const p of list) {
     const images = p.vision ? req.images : [];
-    for (const model of p.models) {
-      try {
-        const raw = p.id === 'gemini' ? await callGemini(p, model, { ...req, images }) : await callOpenAI(p, model, { ...req, images });
-        return { data: parseJSON(raw), provider: { id: p.id, label: p.label, model, vision: p.vision && images.length > 0 } };
-      } catch (e) {
-        errors.push(`${p.id}/${model}: ${e.message}`);
-        // A missing model is worth retrying with the next one; anything else moves to the next provider.
-        if (!(e.status === 404 || /not found|does not exist|unsupported/i.test(e.message))) break;
+    const models = goodModel[p.id] ? [goodModel[p.id], ...p.models.filter((m) => m !== goodModel[p.id])] : p.models;
+    for (const model of models) {
+      let attempt = 0;
+      while (true) {
+        try {
+          const raw = p.id === 'gemini' ? await callGemini(p, model, { ...req, images }) : await callOpenAI(p, model, { ...req, images });
+          const data = parseJSON(raw);
+          goodModel[p.id] = model;
+          return { data, provider: { id: p.id, label: p.label, model, vision: p.vision && images.length > 0 } };
+        } catch (e) {
+          // Free tiers rate-limit bursts: wait and try again a couple of times.
+          const busy = e.status === 429 || e.status === 503 || e.status === 500;
+          const badJson = e instanceof SyntaxError || /No JSON/.test(e.message);
+          if ((busy || badJson) && attempt < 3) {
+            attempt++;
+            await sleep(busy ? 5000 * attempt : 300);
+            continue;
+          }
+          errors.push(`${p.id}/${model}: ${e.message}`);
+          break;
+        }
       }
+      // A missing model is worth retrying with the next one; anything else moves to the next provider.
+      const last = errors[errors.length - 1] || '';
+      if (!/HTTP 404|not found|does not exist|unsupported/i.test(last)) break;
     }
   }
   const err = new Error('No AI provider answered');

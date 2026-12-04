@@ -1541,3 +1541,64 @@ body:has(.add-panel) .toolbar .icon-btn[data-tip]:hover::after {
 .node.node-frame.dragging {
   z-index: 0;
 }
+/* Lists inside notes (Storm how-to guides, overviews) */
+.note-body ol,
+.note-body ul {
+  margin: 4px 0 8px;
+  padding-left: 20px;
+}
+.note-body li + li {
+  margin-top: 8px;
+}
+.note-body li b {
+  color: var(--text);
+}
+.note-body li i {
+  color: var(--done, #16a34a);
+  font-style: normal;
+}
+.note-body p {
+  margin: 0 0 6px;
+}
+/* Storm depth toggle */
+.depth-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.depth-toggle label {
+  position: relative;
+  cursor: pointer;
+}
+.depth-toggle input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.depth-toggle label > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  height: 100%;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 13px;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.depth-toggle small {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+.depth-toggle input:checked + span {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 1px var(--ink);
+}
+.depth-toggle input:focus-visible + span {
+  box-shadow: var(--focus);
+}
+html[data-theme='dark'] .node-frame {
+  background: rgba(255, 255, 255, 0.025);
+}

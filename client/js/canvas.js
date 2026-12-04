@@ -603,19 +603,22 @@ export function initCanvas(stage, opts) {
     fitTo(copies, 1);
     return copies;
   }
-  // Lay out a Storm workflow: overview note, then one process card per part (chained
-  // left to right like the workflow template) with its steps as a checklist below.
-  // Everything sits in a frame; selected references are linked to the overview.
+  // Lay out a Storm workflow inside a frame:
+  //   heading · overview note (approach, tools, what came from the reference, tips)
+  //   then one column per part, chained left to right like the workflow template:
+  //   process card → checklist of the step actions → how-to note with the full detail.
+  // Selected references are linked to the overview.
   function insertWorkflow(wf, refIds = []) {
     const items = wf.items || [];
     if (!items.length) return [];
     checkpoint();
     const PAD = 44;
-    const COL = 300;
-    const GAP = 56;
+    const COL_W = 360;
+    const COL = COL_W + 60;
     const CARD_H = 150;
     const TOP = PAD + 78;
-    const estLines = (t, w) => Math.max(1, Math.ceil((String(t).length * 6.9) / (w - 64)));
+    // Rough text height for a box of the given width (13px text, ~6.6px per character).
+    const lines = (t, w, cw = 6.6) => Math.max(1, Math.ceil((String(t || '').length * cw) / Math.max(80, w)));
     const nodes = [];
     const edges = [];
     const listHtml = (arr) => `<ul>${arr.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`;
@@ -623,45 +626,64 @@ export function initCanvas(stage, opts) {
       (wf.summary ? `<p>${esc(wf.summary)}</p>` : '') +
       (wf.tools && wf.tools.length ? `<p><b>Tools:</b> ${esc(wf.tools.join(', '))}</p>` : '') +
       (wf.reference_notes ? `<p><b>From your reference:</b> ${esc(wf.reference_notes)}</p>` : '') +
+      `<p><b>Parts</b></p><ol>${items.map((it) => `<li>${esc(it.name)}${it.time ? ` · ${esc(it.time)}` : ''}</li>`).join('')}</ol>` +
       (wf.tips && wf.tips.length ? `<p><b>Tips</b></p>${listHtml(wf.tips)}` : '');
-    const heading = { id: newId(), type: 'text', x: PAD, y: PAD, w: 640, h: 48, title: wf.title || 'Storm workflow' };
-    const noteH = Math.min(440, 120 + Math.ceil(overview.replace(/<[^>]+>/g, '').length / 44) * 19);
-    const note = { id: newId(), type: 'note', x: PAD, y: TOP, w: 340, h: noteH, size: 's', body: overview || '<p>Workflow overview</p>', author: 'Storm' };
+    const ovText = overview.replace(/<[^>]+>/g, ' ');
+    const heading = { id: newId(), type: 'text', x: PAD, y: PAD, w: 760, h: 48, title: wf.title || 'Storm workflow' };
+    const noteH = Math.min(900, 90 + lines(ovText, 300) * 20 + (items.length + (wf.tips || []).length) * 8);
+    const note = { id: newId(), type: 'note', x: PAD, y: TOP, w: 360, h: noteH, size: 's', body: overview || '<p>Workflow overview</p>', author: 'Storm' };
     nodes.push(heading, note);
     let prev = null;
     let maxY = TOP + noteH;
     items.forEach((it, i) => {
-      const x = PAD + 340 + GAP + i * COL;
+      const x = PAD + 360 + 70 + i * COL;
+      const guide = it.guide && it.guide.length ? it.guide : (it.steps || []).map((t) => ({ title: t, detail: '', check: '' }));
       const card = {
         id: newId(),
         type: 'card',
         x,
         y: TOP,
-        w: COL - 40,
+        w: COL_W,
         h: CARD_H,
         title: `${i + 1}. ${it.name}`,
-        body: [it.goal, it.time ? `Time: ${it.time}` : ''].filter(Boolean).join('\n\n'),
+        body: [it.goal, it.time ? `Time: ${it.time} · ${guide.length} steps` : `${guide.length} steps`].filter(Boolean).join('\n\n'),
         placeholder: 'What this part should look like…',
       };
-      const listW = COL - 40;
-      const listH = 58 + it.steps.reduce((sum, st) => sum + estLines(st, listW) * 19 + 6, 0) + 36;
+      const listY = TOP + CARD_H + 60;
+      const listH = 62 + guide.reduce((sum, g) => sum + lines(g.title, COL_W - 70, 6.9) * 19 + 6, 0) + 34;
       const list = {
         id: newId(),
         type: 'checklist',
         x,
-        y: TOP + CARD_H + 60,
-        w: listW,
+        y: listY,
+        w: COL_W,
         h: listH,
         title: `Steps · ${it.name}`,
-        items: it.steps.map((t) => ({ text: t, done: false })),
+        items: guide.map((g) => ({ text: g.title, done: false })),
       };
       nodes.push(card, list);
-      edges.push({ id: newId(), from: card.id, to: list.id });
       edges.push({ id: newId(), from: prev ? prev.id : note.id, to: card.id });
+      edges.push({ id: newId(), from: card.id, to: list.id });
+      let bottom = listY + listH;
+      // The how-to note: every step with the exact how, and how to check it.
+      if (guide.some((g) => g.detail || g.check)) {
+        const html = `<p><b>How to: ${esc(it.name)}</b></p><ol>${guide
+          .map(
+            (g) =>
+              `<li><b>${esc(g.title)}</b>${g.detail ? `<br>${esc(g.detail)}` : ''}${g.check ? `<br><i>✓ ${esc(g.check)}</i>` : ''}</li>`
+          )
+          .join('')}</ol>`;
+        const textLen = guide.reduce((n, g) => n + lines(g.title, COL_W - 60, 7.2) + lines(g.detail, COL_W - 60) + (g.check ? lines('✓ ' + g.check, COL_W - 60) : 0), 0);
+        const howH = 80 + textLen * 21 + guide.length * 10;
+        const how = { id: newId(), type: 'note', x, y: bottom + 60, w: COL_W, h: howH, size: 's', body: html, author: 'Storm' };
+        nodes.push(how);
+        edges.push({ id: newId(), from: list.id, to: how.id });
+        bottom = how.y + howH;
+      }
       prev = card;
-      maxY = Math.max(maxY, list.y + listH);
+      maxY = Math.max(maxY, bottom);
     });
-    const right = PAD + 340 + GAP + items.length * COL - 40;
+    const right = PAD + 360 + 70 + items.length * COL - 60;
     const frame = { id: newId(), type: 'frame', x: 0, y: 0, w: right + PAD, h: maxY + PAD, title: `Storm · ${wf.title || 'Workflow'}` };
     nodes.unshift(frame);
 
@@ -677,6 +699,7 @@ export function initCanvas(stage, opts) {
       ({ dx, dy } = freeSpotFor(nodes));
     }
     const copies = insertClones(nodes, edges, Math.round(dx), Math.round(dy));
+    fitWorkflowHeights(copies);
     // Link each reference to the overview note.
     const noteCopy = copies[2];
     refs.forEach((r) => {
@@ -684,9 +707,57 @@ export function initCanvas(stage, opts) {
     });
     scheduleEdges();
     markDirty();
-    fitTo(refs.length ? [...refs, ...copies] : copies, 1);
+    // Land on the start: heading, overview and the first two parts, at a readable size.
+    const firstCols = [...new Set(copies.filter((n) => n.type === 'card').map((n) => n.x))].slice(0, 2);
+    const start = copies.filter((n) => n.type !== 'frame' && (n === copies[1] || n === copies[2] || (firstCols.includes(n.x) && n.y < copies[2].y + 700)));
+    fitTo(start, 1);
     setSelection([]);
     return copies;
+  }
+
+  // Estimates can't know exact text wrapping, so measure the real boxes, grow them
+  // to fit their content, re-stack each column and resize the frame.
+  function measuredHeight(n) {
+    const el = elFor(n.id);
+    if (!el) return n.h;
+    const prev = el.style.height;
+    el.style.height = 'auto';
+    const h = el.offsetHeight;
+    el.style.height = prev;
+    return h;
+  }
+  function setBox(n) {
+    const el = elFor(n.id);
+    if (!el) return;
+    el.style.top = n.y + 'px';
+    el.style.height = n.h + 'px';
+  }
+  function fitWorkflowHeights(copies) {
+    const frame = copies[0];
+    const overview = copies[2];
+    overview.h = Math.max(160, measuredHeight(overview) + 6);
+    setBox(overview);
+    let bottom = overview.y + overview.h;
+    // Columns: card, checklist, optional how-to note, grouped by x.
+    const cols = new Map();
+    copies.slice(3).forEach((n) => {
+      if (!cols.has(n.x)) cols.set(n.x, []);
+      cols.get(n.x).push(n);
+    });
+    for (const col of cols.values()) {
+      col.sort((a, b) => a.y - b.y);
+      let y = col[0].y;
+      col.forEach((n, i) => {
+        if (i > 0) n.y = y + 60;
+        if (n.type !== 'card') n.h = Math.max(MIN_SIZE[n.type][1], measuredHeight(n) + 6);
+        setBox(n);
+        y = n.y + n.h;
+      });
+      bottom = Math.max(bottom, y);
+    }
+    frame.h = bottom - frame.y + 44;
+    setBox(frame);
+    scheduleEdges();
   }
 
   function addImages(files, at = null) {

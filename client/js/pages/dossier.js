@@ -603,9 +603,12 @@ function showDetails() {
 
 // ---------- Storm: describe what to make → step-by-step workflow on the canvas ----------
 const TOOL_SUGGESTIONS = ['Blender', 'Figma', 'Photoshop', 'Illustrator', 'Premiere Pro', 'After Effects', 'DaVinci Resolve', 'Procreate', 'Unreal Engine', 'Cinema 4D'];
-const STORM_STEPS = ['Reading your references…', 'Breaking the job into parts…', 'Writing the steps…', 'Laying out the workflow…'];
+const STORM_STEPS = {
+  deep: ['Reading your references…', 'Planning the parts…', 'Writing detailed steps for each part…', 'Adding exact settings and shortcuts…', 'Checking against your references…', 'Almost there…'],
+  quick: ['Reading your references…', 'Breaking the job into parts…', 'Writing the steps…', 'Laying out the workflow…'],
+};
 let stormStatus = null;
-let stormDraft = { goal: '', tools: '' };
+let stormDraft = { goal: '', tools: '', depth: localStorage.getItem('atelier.storm.depth') || 'deep' };
 let stormLast = null;
 
 const stripHtml = (h) => String(h || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
@@ -668,6 +671,11 @@ async function showStorm() {
          <label class="field"><span class="label">Tools</span>
            <input class="input" name="tools" maxlength="200" placeholder="e.g. Blender, Substance Painter" value="${esc(stormDraft.tools)}"></label>
          <div class="tool-chips">${TOOL_SUGGESTIONS.map((t) => `<button type="button" class="tool-chip" data-tool-chip="${esc(t)}">${esc(t)}</button>`).join('')}</div>
+         <div class="field"><span class="label">Detail</span>
+           <div class="depth-toggle" role="radiogroup" aria-label="How detailed">
+             <label><input type="radio" name="depth" value="deep" ${stormDraft.depth !== 'quick' ? 'checked' : ''}><span><b>Deep guide</b><small>Click-by-click steps for every part · about a minute</small></span></label>
+             <label><input type="radio" name="depth" value="quick" ${stormDraft.depth === 'quick' ? 'checked' : ''}><span><b>Quick</b><small>Shorter steps · a few seconds</small></span></label>
+           </div></div>
          <div class="field"><span class="label">References</span><div id="storm-refs"></div></div>
          <button class="btn btn-dark btn-block storm-go" id="storm-go">${icon('sparkles', 'icon-sm')} <span>Build workflow</span></button>
        </form>
@@ -682,6 +690,12 @@ async function showStorm() {
     side.querySelectorAll('[data-tool-chip]').forEach((c) => c.classList.toggle('on', have.includes(c.dataset.toolChip.toLowerCase())));
   };
   form.goal.addEventListener('input', () => (stormDraft.goal = form.goal.value));
+  form.querySelectorAll('[name=depth]').forEach((r) =>
+    r.addEventListener('change', () => {
+      stormDraft.depth = r.value;
+      localStorage.setItem('atelier.storm.depth', r.value);
+    })
+  );
   form.tools.addEventListener('input', () => {
     stormDraft.tools = form.tools.value;
     syncChips();
@@ -726,17 +740,20 @@ async function showStorm() {
     const label = btn.querySelector('span');
     btn.disabled = true;
     btn.classList.add('loading');
-    let k = 0;
-    label.textContent = refsUsed.length ? STORM_STEPS[0] : STORM_STEPS[1];
+    const depth = form.depth.value === 'quick' ? 'quick' : 'deep';
+    const msgs = STORM_STEPS[depth];
+    let k = refsUsed.length ? 0 : 1;
+    label.textContent = msgs[k];
     const ticker = setInterval(() => {
-      k = Math.min(STORM_STEPS.length - 1, k + 1);
-      label.textContent = STORM_STEPS[Math.max(refsUsed.length ? 0 : 1, k)];
-    }, 2600);
+      k = Math.min(msgs.length - 1, k + 1);
+      label.textContent = msgs[k];
+    }, depth === 'deep' ? 7000 : 2600);
     try {
       const r = await api.post('/storm/workflow', {
         goal,
         tools: form.tools.value,
         task_id: taskId,
+        depth,
         references: refsUsed.map(nodeToRef).filter(Boolean),
       });
       canvas.insertWorkflow(r.workflow, refsUsed.map((n) => n.id));

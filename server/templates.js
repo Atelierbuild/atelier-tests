@@ -1,6 +1,6 @@
 // Starter layouts for a dossier canvas, chosen on the initiation screen.
 // Node types: card (titled process block), note (rich note), image (image drop zone),
-// sticky (short idea), frame (grouping box), checklist.
+// sticky (short idea), frame (grouping box), checklist, link (deliverable link card).
 
 let seq = 0;
 const nid = () => 'n' + Date.now().toString(36) + (seq++).toString(36);
@@ -91,7 +91,8 @@ const TEMPLATES = {
             { text: 'Final export', done: false },
           ],
         },
-        { id: nid(), type: 'note', x: 500, y: 100, w: 320, h: 200, body: '', placeholder: 'Delivery notes, specs and formats…' },
+        { id: nid(), type: 'link', x: 500, y: 100, w: 320, h: 120, title: '', url: '' },
+        { id: nid(), type: 'note', x: 500, y: 260, w: 320, h: 160, body: '', placeholder: 'Delivery notes, specs and formats…' },
       ],
       edges: [],
     }),

@@ -7,14 +7,14 @@ await mountShell({ publicPage: true, crumbs: '<span class="current">Help Center<
 const FAQ = [
   ['How does a project work?', 'A project holds phases (like Pre Production and Production), and each phase holds task cards. Create one from Create → New project, then add phases and tasks from its timeline.'],
   ['What is a dossier?', 'Every task has a dossier: a freeform canvas for the actual work. The first time you open a task you pick a starting flow (Storm concepts, Mood board, Workflow timeline, Joint workflows or Deliverables). After that the task opens straight into its canvas.'],
-  ['How do I work on the canvas?', 'Double-click to drop a sticky. Use + on the left toolbar for cards, notes, images, checklists, frames and text. Drag the dot on the side of a card onto another card to connect them. Hold Space and drag, or drag the empty canvas, to pan, and pinch or ⌘+scroll to zoom. Everything saves automatically.'],
+  ['How do I work on the canvas?', 'Use + on the left toolbar for cards, notes, stickies, images, checklists, frames, headings, deliverable links and whole templates. Click into any card to type, drag it to move, and drag on empty canvas to select several. Drag the dot on the side of a card onto another card to connect them. Hold Space (or use the hand tool) to pan, scroll to move around, and pinch or ⌘+scroll to zoom. Everything saves automatically.'],
   ['How do approvals work?', 'Open a task’s details (clock icon in the dossier) and click Request approval. The project lead sees it under the Approvals tab on the timeline and can approve it or request changes.'],
   ['Who can see my project?', 'Projects are private to your team. Turn on the public preview in Share or Team & settings to list it in Project Discovery. Tasks and dossiers always stay private.'],
   ['What are Storm and “Run in your agent”?', 'Storm suggests angles to push an idea further, and you can drop the ideas onto your canvas as stickies. In this build Storm uses built-in prompts, and “Run in your agent” is a preview of an upcoming feature.'],
 ];
 const KEYS = [
   ['⌘K', 'Search, navigate or create anything'], ['V / H / C / M', 'Canvas: select, pan, connect, comment'],
-  ['P N S I L F T', 'Canvas: add card, note, sticky, image, checklist, frame, text'], ['Double-click', 'Canvas: add a sticky'],
+  ['P N S I L F T D', 'Canvas: add card, note, sticky, image, checklist, frame, heading, deliverable link'], ['⌘C / ⌘V', 'Canvas: copy and paste'],
   ['⌘Z / ⇧⌘Z', 'Undo / redo'], ['⌘D', 'Duplicate selection'], ['Delete', 'Remove selection'], ['1 / 0', 'Fit to screen / zoom to 100%'],
 ];
 

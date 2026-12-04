@@ -122,7 +122,24 @@ async function render() {
       <div class="page-head"><div><h1 class="h2">${VIEWS[view].label}</h1>
         <p class="muted small mt-8">${done ? 'Finished and approved work across your projects.' : 'Tasks assigned to you, soonest first.'}</p></div>
         ${done ? '' : `<label class="chip"><input type="checkbox" id="all-tasks"> Show everyone’s tasks</label>`}</div>
+      ${done ? '<div id="deliv-links"></div>' : ''}
       <div id="task-groups"><div class="tasks-grid">${skeletonCards(4)}</div></div>`;
+    if (done)
+      api
+        .get('/deliverables')
+        .then(({ deliverables }) => {
+          const box = $('#deliv-links');
+          if (!box || !deliverables.length) return;
+          box.innerHTML = `<h2 class="group-title">Links · ${deliverables.length}</h2><div class="deliv-grid">${deliverables
+            .map(
+              (d) => `<a class="deliv-link" href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">
+                <span class="deliv-link-ico">${icon('link', 'icon-sm')}</span>
+                <span class="grow"><strong>${esc(d.title)}</strong><span><i class="dot" style="--c:${esc(d.project_color)}"></i>${esc(d.project_name)} · ${esc(d.task_title)}</span></span>
+                ${icon('external', 'icon-sm')}</a>`
+            )
+            .join('')}</div><h2 class="group-title">Finished tasks</h2>`;
+        })
+        .catch(() => {});
     const load = async (everyone = false) => {
       try {
         ({ tasks } = await api.get(`/tasks/pending?${done ? 'done=1' : everyone ? '' : 'mine=1'}`));

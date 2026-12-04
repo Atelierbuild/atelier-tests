@@ -223,6 +223,99 @@ router.get(
   })
 );
 
+// ---- Dossier templates (used by the setup screen previews and the canvas Add menu) ----
+router.get(
+  '/dossier/templates',
+  requireAuth,
+  route((_req, res) => {
+    res.json({
+      templates: Object.entries(TEMPLATES)
+        .filter(([k]) => k !== 'blank')
+        .map(([key, t]) => {
+          const { nodes, edges } = buildTemplate(key);
+          return { key, label: t.label, data: { nodes, edges } };
+        }),
+    });
+  })
+);
+
+// ---- Deliverable links ----
+function deliverableRow(d) {
+  const u = d.created_by ? db.prepare('SELECT id, name, handle, avatar_color, avatar_url FROM users WHERE id = ?').get(d.created_by) : null;
+  return { ...d, user: u || null };
+}
+function cleanUrl(v) {
+  let s = String(v || '').trim();
+  if (!s) throw httpError(400, 'Add the link to your deliverable.');
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) s = 'https://' + s;
+  let u;
+  try {
+    u = new URL(s);
+  } catch {
+    throw httpError(400, 'That doesn’t look like a valid link.');
+  }
+  if (!['http:', 'https:'].includes(u.protocol)) throw httpError(400, 'Links must start with http or https.');
+  return u.toString().slice(0, 2000);
+}
+
+router.get(
+  '/tasks/:id/deliverables',
+  requireAuth,
+  route((req, res) => {
+    const t = getTaskOr404(req.params.id);
+    assertMember(t.project_id, req.user);
+    const rows = db.prepare('SELECT * FROM deliverables WHERE task_id = ? ORDER BY id DESC').all(t.id);
+    res.json({ deliverables: rows.map(deliverableRow) });
+  })
+);
+
+router.post(
+  '/tasks/:id/deliverables',
+  requireAuth,
+  route((req, res) => {
+    const t = getTaskOr404(req.params.id);
+    assertMember(t.project_id, req.user);
+    const url = cleanUrl(req.body.url);
+    const title = clean(req.body.title, 120) || new URL(url).hostname.replace(/^www\./, '');
+    const info = db
+      .prepare('INSERT INTO deliverables (task_id, title, url, note, created_by) VALUES (?, ?, ?, ?, ?)')
+      .run(t.id, title, url, clean(req.body.note, 500) || '', req.user.id);
+    db.prepare("UPDATE tasks SET updated_at = datetime('now') WHERE id = ?").run(t.id);
+    res.status(201).json({ deliverable: deliverableRow(db.prepare('SELECT * FROM deliverables WHERE id = ?').get(info.lastInsertRowid)) });
+  })
+);
+
+router.delete(
+  '/deliverables/:id',
+  requireAuth,
+  route((req, res) => {
+    const d = db.prepare('SELECT * FROM deliverables WHERE id = ?').get(req.params.id);
+    if (!d) throw httpError(404, 'Deliverable not found.');
+    const t = getTaskOr404(d.task_id);
+    assertMember(t.project_id, req.user);
+    db.prepare('DELETE FROM deliverables WHERE id = ?').run(d.id);
+    res.json({ ok: true });
+  })
+);
+
+// Deliverable links across every project I'm on (Projects → Deliverables).
+router.get(
+  '/deliverables',
+  requireAuth,
+  route((req, res) => {
+    const rows = db
+      .prepare(
+        `SELECT DISTINCT d.*, t.title AS task_title, t.project_id, p.name AS project_name, p.color AS project_color
+         FROM deliverables d JOIN tasks t ON t.id = d.task_id JOIN projects p ON p.id = t.project_id
+         LEFT JOIN project_members m ON m.project_id = p.id
+         WHERE p.owner_id = @uid OR m.user_id = @uid
+         ORDER BY d.id DESC LIMIT 100`
+      )
+      .all({ uid: req.user.id });
+    res.json({ deliverables: rows.map(deliverableRow) });
+  })
+);
+
 router.post(
   '/tasks/:id/dossier/init',
   requireAuth,

@@ -118,11 +118,20 @@ function canvasPreview(raw) {
     title: snip(n.title, 40) || undefined,
     text: snip(n.body, 120) || undefined,
     url: n.type === 'image' && n.url ? n.url : undefined,
+    host: n.type === 'link' && n.url ? safeHost(n.url) : undefined,
     items: n.type === 'checklist' ? (n.items || []).slice(0, 6).map((i) => ({ t: snip(i.text, 30), d: !!i.done })) : undefined,
   }));
   const ids = new Set(nodes.map((n) => n.id));
   const edges = (d.edges || []).filter((e) => ids.has(e.from) && ids.has(e.to)).map((e) => [e.from, e.to]);
   return { nodes, edges };
+}
+
+function safeHost(u) {
+  try {
+    return new URL(u).hostname.replace(/^www\./, '');
+  } catch {
+    return '';
+  }
 }
 
 // Adds `preview` (first canvas page) and `dossier_updated_at` to a task that has a dossier.

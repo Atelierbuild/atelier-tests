@@ -40,13 +40,13 @@ function node(n, clip) {
     case 'card':
       return `<text x="${x + 2}" y="${y + 14}" font-size="13" font-weight="600" style="fill:var(--text)">${esc(n.title || '')}</text>
         <rect x="${x}" y="${y + 24}" width="${w}" height="${Math.max(20, h - 24)}" rx="12" style="fill:var(--surface);stroke:var(--border)" stroke-width="1" vector-effect="non-scaling-stroke"/>
-        ${textBlock(x + 12, y + 32, w - 24, h - 44, n.text, { color: n.text ? 'var(--text-2)' : 'var(--text-faint)' })}`;
+        ${textBlock(x + 12, y + 32, w - 24, h - 44, n.text, { color: n.faint ? 'var(--text-faint)' : 'var(--text-2)' })}`;
     case 'note':
       return wrapClip(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="12" style="fill:var(--surface);stroke:var(--border)" stroke-width="1" vector-effect="non-scaling-stroke"/>
-        ${textBlock(x + 14, y + 14, w - 28, h - 40, n.text)}`);
+        ${textBlock(x + 14, y + 14, w - 28, h - 40, n.text, { color: n.faint ? 'var(--text-faint)' : 'var(--text-2)' })}`);
     case 'sticky':
       return wrapClip(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="${esc(n.color || STICKY)}"/>
-        ${textBlock(x + 12, y + 18, w - 24, h - 26, n.text, { size: 14, color: '#3b3220' })}`);
+        ${textBlock(x + 12, y + 18, w - 24, h - 26, n.text, { size: 14, color: n.faint ? 'rgba(59,50,32,.45)' : '#3b3220' })}`);
     case 'image':
       return `${n.title ? `<text x="${x + 2}" y="${y + 12}" font-size="12" style="fill:var(--text-muted)">${esc(n.title)}</text>` : ''}
         ${
@@ -66,6 +66,12 @@ function node(n, clip) {
       return wrapClip(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="12" style="fill:var(--surface);stroke:var(--border)" stroke-width="1" vector-effect="non-scaling-stroke"/>
         <text x="${x + 14}" y="${y + 26}" font-size="14" font-weight="600" style="fill:var(--text)">${esc(n.title || 'Checklist')}</text>${rows}`);
     }
+    case 'link':
+      return wrapClip(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="12" style="fill:var(--surface);stroke:var(--border)" stroke-width="1" vector-effect="non-scaling-stroke"/>
+        <rect x="${x + 14}" y="${y + 16}" width="30" height="30" rx="8" style="fill:var(--pink-soft)"/>
+        <path d="M${x + 25} ${y + 33}l8-8m-6-1h6v6" style="stroke:var(--pink)" stroke-width="2" fill="none" stroke-linecap="round"/>
+        <text x="${x + 54}" y="${y + 28}" font-size="14" font-weight="600" style="fill:var(--text)">${esc(n.title || (n.host ? n.host : 'Deliverable link'))}</text>
+        <text x="${x + 54}" y="${y + 46}" font-size="12" style="fill:var(--text-muted)">${esc(n.host || 'Add a link to the deliverable')}</text>`);
     case 'text':
       return `<text x="${x}" y="${y + h * 0.7}" font-size="${Math.min(34, Math.max(16, h * 0.6))}" font-weight="700" style="fill:var(--text)">${esc(n.title || '')}</text>`;
     default:
@@ -114,4 +120,36 @@ export function dossierPreviewSvg(preview) {
   const edges = (preview.edges || []).map(([f, t]) => (byId.has(f) && byId.has(t) ? edge(byId.get(f), byId.get(t)) : '')).join('');
   return `<svg class="pv" viewBox="${vx} ${vy} ${vw} ${vh}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" font-family="Inter, system-ui, sans-serif">
     ${ordered.map((n, i) => (n.type === 'frame' ? node(n, `${uid}-${i}`) : '')).join('')}${edges}${ordered.map((n, i) => (n.type !== 'frame' ? node(n, `${uid}-${i}`) : '')).join('')}</svg>`;
+}
+
+// Turn raw canvas data (as saved) into the compact preview shape. Empty boxes
+// show their placeholder text faintly, so templates read as what they are.
+const strip = (v) => String(v || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+function host(u) {
+  try {
+    return new URL(u).hostname.replace(/^www\./, '');
+  } catch {
+    return '';
+  }
+}
+export function toPreview(raw) {
+  const nodes = ((raw && raw.nodes) || []).map((n) => {
+    const body = strip(n.body);
+    return {
+      id: n.id,
+      type: n.type,
+      x: n.x,
+      y: n.y,
+      w: n.w,
+      h: n.h,
+      color: n.color,
+      title: n.title,
+      text: body || strip(n.placeholder),
+      faint: !body,
+      url: n.type === 'image' ? n.url : undefined,
+      host: n.type === 'link' && n.url ? host(n.url) : undefined,
+      items: n.type === 'checklist' ? (n.items || []).map((i) => ({ t: i.text, d: !!i.done })) : undefined,
+    };
+  });
+  return { nodes, edges: ((raw && raw.edges) || []).map((e) => [e.from, e.to]) };
 }

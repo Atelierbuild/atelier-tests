@@ -120,7 +120,7 @@ Work through this list and note what works, what to improve and what to fix.
 **Dossier**
 - [ ] Open a task you haven’t opened before → you should see the start screen. Pick a flow.
 - [ ] Go back and open the same task again → it should go **straight to the canvas**.
-- [ ] Double-click to add a sticky, use **+** to add each node type, drag, resize and connect.
+- [ ] Use **+** to add elements, templates, inspo images and deliverable links; drag, resize, connect, box-select, copy/paste and undo.
 - [ ] Undo/redo (⌘/Ctrl+Z, ⇧⌘/Ctrl+Z). Refresh the page and check that everything was saved.
 - [ ] Add a page, switch pages, rename a page.
 - [ ] Pin a comment, then resolve it.

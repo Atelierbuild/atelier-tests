@@ -7,6 +7,7 @@ import {
 } from '../ui.js';
 import { openAssignMenu } from '../tasks-shared.js';
 import { initCanvas } from '../canvas.js';
+import { dossierPreviewSvg, toPreview } from '../dossier-preview.js';
 
 const taskId = Number(params().task);
 const root = $('#root');
@@ -15,12 +16,15 @@ if (!taskId) location.replace('/projects.html');
 let me = null;
 let dossier = null; // { task, initialized, pages, templates }
 let members = [];
+let templates = [];
 
 try {
   me = (await api.get('/auth/me')).user;
   if (!me) throw Object.assign(new Error('auth'), { status: 401 });
   dossier = await api.get(`/tasks/${taskId}/dossier`);
-  members = (await api.get(`/projects/${dossier.task.project_id}`)).project.members;
+  const [proj, tpl] = await Promise.all([api.get(`/projects/${dossier.task.project_id}`), api.get('/dossier/templates').catch(() => ({ templates: [] }))]);
+  members = proj.project.members;
+  templates = tpl.templates;
 } catch (e) {
   if (e.status === 401 || e.message === 'auth') location.replace(`/login.html?next=${encodeURIComponent(location.pathname + location.search)}`);
   root.innerHTML = `<div class="init"><div class="init-inner"><h1>Can’t open this dossier</h1><p class="sub">${esc(e.message)}</p><a class="btn btn-dark mt-16" href="/projects.html">Back to projects</a></div></div>`;
@@ -111,48 +115,104 @@ $('#share-btn').addEventListener('click', () => {
 });
 
 // ---------- Initiation screen (first launch only) ----------
-const TEMPLATE_ART = {
-  storm: { grad: 'linear-gradient(135deg,#0f766e,#14b8a6 60%,#5eead4)', label: 'Storm concepts', art: '<circle cx="80" cy="54" r="16" fill="#fff" opacity=".95"/><rect x="18" y="16" width="30" height="20" rx="4" fill="#fde68a"/><rect x="112" y="16" width="30" height="20" rx="4" fill="#fbcfe8"/><rect x="18" y="72" width="30" height="20" rx="4" fill="#bfdbfe"/><rect x="112" y="72" width="30" height="20" rx="4" fill="#bbf7d0"/><path d="M48 26 66 46M112 26 94 46M48 82 66 62M112 82 94 62" stroke="#fff" stroke-width="1.5" opacity=".8"/>' },
-  moodboard: { grad: 'linear-gradient(135deg,#be185d,#f472b6 60%,#fbcfe8)', label: 'Create a moodboard', art: '<rect x="16" y="12" width="44" height="34" rx="5" fill="#fff" opacity=".9"/><rect x="66" y="12" width="34" height="34" rx="5" fill="#fff" opacity=".6"/><rect x="106" y="12" width="38" height="34" rx="5" fill="#fff" opacity=".8"/><rect x="16" y="52" width="34" height="30" rx="5" fill="#fff" opacity=".7"/><rect x="56" y="52" width="48" height="30" rx="5" fill="#fff" opacity=".9"/><rect x="110" y="52" width="34" height="30" rx="5" fill="#fff" opacity=".6"/>' },
-  workflow: { grad: 'linear-gradient(135deg,#4338ca,#6366f1 60%,#a5b4fc)', label: 'Create workflow timeline', art: '<rect x="12" y="20" width="30" height="24" rx="4" fill="#fff"/><rect x="52" y="34" width="30" height="24" rx="4" fill="#fff" opacity=".9"/><rect x="92" y="20" width="30" height="24" rx="4" fill="#fff" opacity=".8"/><rect x="128" y="44" width="22" height="24" rx="4" fill="#fff" opacity=".7"/><path d="M42 32C48 32 46 46 52 46M82 46C88 46 86 32 92 32M122 32C128 32 124 56 128 56" stroke="#fff" fill="none" stroke-width="1.5"/>' },
-  joint: { grad: 'linear-gradient(135deg,#334155,#64748b 60%,#cbd5e1)', label: 'Joint workflows', art: '<rect x="12" y="14" width="26" height="18" rx="4" fill="#fff"/><rect x="48" y="14" width="26" height="18" rx="4" fill="#fff"/><rect x="84" y="14" width="26" height="18" rx="4" fill="#fff"/><rect x="12" y="60" width="26" height="18" rx="4" fill="#fde68a"/><rect x="48" y="60" width="26" height="18" rx="4" fill="#fde68a"/><rect x="84" y="60" width="26" height="18" rx="4" fill="#fde68a"/><rect x="122" y="36" width="28" height="22" rx="4" fill="#fff"/><path d="M110 23C118 23 114 47 122 47M110 69C118 69 114 47 122 47" stroke="#fff" fill="none" stroke-width="1.5"/>' },
-  deliverables: { grad: 'linear-gradient(135deg,#b45309,#f59e0b 60%,#fde68a)', label: 'Deliverables', art: '<rect x="20" y="12" width="76" height="70" rx="6" fill="#fff"/><rect x="30" y="24" width="8" height="8" rx="2" fill="#10b981"/><rect x="44" y="26" width="40" height="4" rx="2" fill="#d4d4d8"/><rect x="30" y="40" width="8" height="8" rx="2" fill="#10b981"/><rect x="44" y="42" width="34" height="4" rx="2" fill="#d4d4d8"/><rect x="30" y="56" width="8" height="8" rx="2" fill="none" stroke="#a1a1aa"/><rect x="44" y="58" width="30" height="4" rx="2" fill="#d4d4d8"/><rect x="104" y="12" width="40" height="44" rx="6" fill="#fff" opacity=".7"/>' },
-};
-const CHIP_TEMPLATE = { approvals: 'deliverables', inspo: 'moodboard', deliverables: 'deliverables', storm: 'storm' };
+const TEMPLATE_ORDER = ['storm', 'moodboard', 'workflow', 'joint', 'deliverables'];
+const tplByKey = (k) => templates.find((t) => t.key === k);
 
-function ringSvg() {
-  // Scattered dots in a loose ring, echoing the "Your Dossier is ready" design.
-  let dots = '';
-  for (let i = 0; i < 260; i++) {
-    const a = Math.random() * Math.PI * 2;
-    const r = 0.36 + Math.random() * 0.1 + (Math.random() < 0.2 ? Math.random() * 0.06 : 0);
-    const x = 0.5 + Math.cos(a) * r;
-    const y = 0.5 + Math.sin(a) * r;
-    dots += `<circle cx="${(x * 100).toFixed(2)}" cy="${(y * 100).toFixed(2)}" r="${(0.18 + Math.random() * 0.22).toFixed(2)}" fill="#9ca3af" opacity="${(0.3 + Math.random() * 0.6).toFixed(2)}"/>`;
+// Drifting particle ring behind the setup screen: dots orbit slowly with a
+// little colour variation. Stops when the screen goes away or motion is reduced.
+function startParticles(canvasEl) {
+  const ctx = canvasEl.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const dark = () => document.documentElement.dataset.theme === 'dark';
+  const PALETTE = [
+    [244, 114, 182], // pink
+    [167, 139, 250], // violet
+    [129, 140, 248], // indigo
+    [94, 234, 212], // teal
+    [251, 191, 36], // amber
+    [156, 163, 175], // grey
+    [156, 163, 175],
+    [156, 163, 175],
+  ];
+  const N = innerWidth < 700 ? 160 : 280;
+  const dots = Array.from({ length: N }, () => {
+    const c = PALETTE[Math.floor(Math.random() * PALETTE.length)];
+    return {
+      a: Math.random() * Math.PI * 2,
+      r: 0.36 + Math.random() * 0.1 + (Math.random() < 0.2 ? Math.random() * 0.07 : 0),
+      speed: (0.00012 + Math.random() * 0.00028) * (Math.random() < 0.5 ? 1 : -1),
+      wob: Math.random() * Math.PI * 2,
+      wobSpeed: 0.0006 + Math.random() * 0.0012,
+      size: 0.8 + Math.random() * 1.6,
+      alpha: 0.25 + Math.random() * 0.6,
+      c,
+    };
+  });
+  let raf = 0;
+  let last = performance.now();
+  function resize() {
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    const r = canvasEl.getBoundingClientRect();
+    canvasEl.width = r.width * dpr;
+    canvasEl.height = r.height * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
-  return `<svg class="init-ring" viewBox="0 0 100 100" aria-hidden="true">${dots}</svg>`;
+  function frame(now) {
+    const dt = Math.min(50, now - last);
+    last = now;
+    const r = canvasEl.getBoundingClientRect();
+    const size = Math.min(r.width, r.height * 1.25, 900);
+    const cx = r.width / 2;
+    const cy = r.height / 2;
+    ctx.clearRect(0, 0, r.width, r.height);
+    const d = dark();
+    for (const p of dots) {
+      if (!reduce) {
+        p.a += p.speed * dt;
+        p.wob += p.wobSpeed * dt;
+      }
+      const rr = (p.r + Math.sin(p.wob) * 0.012) * size;
+      const x = cx + Math.cos(p.a) * rr;
+      const y = cy + Math.sin(p.a) * rr * 0.92;
+      const [cr, cg, cb] = p.c;
+      ctx.fillStyle = `rgba(${cr},${cg},${cb},${p.alpha * (d ? 0.85 : 0.75)})`;
+      ctx.beginPath();
+      ctx.arc(x, y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (!reduce && canvasEl.isConnected) raf = requestAnimationFrame(frame);
+  }
+  resize();
+  addEventListener('resize', resize);
+  raf = requestAnimationFrame(frame);
+  return () => {
+    cancelAnimationFrame(raf);
+    removeEventListener('resize', resize);
+  };
 }
+let stopParticles = null;
 
 function showInitiation() {
+  const tiles = TEMPLATE_ORDER.map(tplByKey).filter(Boolean);
   stage.innerHTML = `
     <div class="canvas" style="cursor:default"></div>
     <section class="init" aria-labelledby="init-title">
-      ${ringSvg()}
+      <canvas class="init-ring" aria-hidden="true"></canvas>
       <div class="init-inner">
         <h1 id="init-title">Your Dossier is ready</h1>
         <p class="sub">Drop in a flow to jumpstart your creative work on <strong>${esc(task().title)}</strong></p>
         <div class="init-chips">
-          <button class="chip" data-chip="approvals">${icon('plus', 'icon-sm')} Approvals</button>
           <button class="chip" data-chip="inspo">${icon('target', 'icon-sm')} Add Inspo</button>
           <button class="chip" data-chip="deliverables">${icon('flag', 'icon-sm')} Deliverables</button>
-          <button class="chip active" data-chip="storm">${icon('zap', 'icon-sm')} Storm</button>
+          <button class="chip" data-chip="storm">${icon('zap', 'icon-sm')} Storm</button>
         </div>
+        <input type="file" accept="image/*" multiple class="sr-only" id="init-inspo" tabindex="-1" aria-hidden="true">
         <div class="tpl-row">
-          ${Object.entries(TEMPLATE_ART)
+          ${tiles
             .map(
-              ([key, t]) => `<button class="tpl${key === 'storm' ? ' highlight' : ''}" data-template="${key}" style="background:${t.grad}">
-                <svg class="art" viewBox="0 0 160 126" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g transform="translate(8,0) scale(0.9)">${t.art}</g></svg>
-                <span class="tpl-label">${esc(t.label)}</span></button>`
+              (t) => `<button class="tpl" data-template="${esc(t.key)}" aria-label="${esc(t.label)}">
+                <span class="tpl-pv">${dossierPreviewSvg(toPreview(t.data))}</span>
+                <span class="tpl-label"><i class="ap-dot tg-${esc(t.key)}"></i>${esc(t.label)}</span></button>`
             )
             .join('')}
         </div>
@@ -160,33 +220,93 @@ function showInitiation() {
         <p class="init-foot">You’ll only see this once. Next time, this task opens straight into its canvas.</p>
       </div>
     </section>`;
-  $$('[data-chip]').forEach((c) =>
-    c.addEventListener('click', () => {
-      $$('[data-chip]').forEach((x) => x.classList.toggle('active', x === c));
-      const key = CHIP_TEMPLATE[c.dataset.chip];
-      $$('.tpl').forEach((t) => t.classList.toggle('highlight', t.dataset.template === key));
-      $(`.tpl[data-template="${key}"]`).focus();
-      if (c.dataset.chip === 'approvals') sessionStorage.setItem('atelier.openDetails', '1');
-    })
-  );
+  stopParticles && stopParticles();
+  stopParticles = startParticles(stage.querySelector('.init-ring'));
+
+  const setBusy = (on) => $$('.tpl, .blank-link, [data-chip]').forEach((t) => t.classList.toggle('busy', on));
+  const start = async (key) => {
+    setBusy(true);
+    try {
+      const { page_id, pages } = await api.post(`/tasks/${taskId}/dossier/init`, { template: key });
+      dossier.initialized = true;
+      dossier.pages = pages;
+      stopParticles && stopParticles();
+      stopParticles = null;
+      await openCanvas(page_id);
+      return true;
+    } catch (e) {
+      handleError(e);
+      setBusy(false);
+      return false;
+    }
+  };
+
   $$('[data-template]').forEach((b) =>
     b.addEventListener('click', async () => {
-      $$('.tpl').forEach((t) => t.classList.add('busy'));
-      try {
-        const { page_id, pages } = await api.post(`/tasks/${taskId}/dossier/init`, { template: b.dataset.template });
-        dossier.initialized = true;
-        dossier.pages = pages;
-        await openCanvas(page_id);
-        if (sessionStorage.getItem('atelier.openDetails')) {
-          sessionStorage.removeItem('atelier.openDetails');
-          showDetails();
-        }
-      } catch (e) {
-        handleError(e);
-        $$('.tpl').forEach((t) => t.classList.remove('busy'));
-      }
+      const key = b.dataset.template;
+      if (!(await start(key))) return;
+      if (key === 'deliverables') openDeliverableModal(canvas.emptyLinkId(), { skippable: true });
+      if (key === 'storm') showStorm();
     })
   );
+  // Chips do the thing straight away.
+  const inspo = $('#init-inspo');
+  $('[data-chip="inspo"]').addEventListener('click', () => inspo.click());
+  inspo.addEventListener('change', async () => {
+    const files = [...inspo.files].filter((f) => f.type.startsWith('image/'));
+    inspo.value = '';
+    if (!files.length || !(await start('moodboard'))) return;
+    toast(files.length > 1 ? `Uploading ${files.length} images…` : 'Uploading image…');
+    const urls = [];
+    for (const f of files) {
+      try {
+        const { url } = await api.upload(f);
+        urls.push({ url, title: f.name.replace(/\.[^.]+$/, '').slice(0, 40) });
+      } catch (e) {
+        handleError(e);
+      }
+    }
+    canvas.fillImages(urls);
+  });
+  $('[data-chip="deliverables"]').addEventListener('click', () =>
+    openDeliverableModal(null, {
+      beforeSave: async () => (dossier.initialized ? true : start('deliverables')),
+      targetEmptyLink: true,
+    })
+  );
+  $('[data-chip="storm"]').addEventListener('click', async () => {
+    if (await start('storm')) showStorm();
+  });
+}
+
+// ---------- Deliverable links ----------
+// Pop-up to attach the link to a task's finished deliverable. Saved on the task
+// (so it shows in Task details and Projects → Deliverables) and placed on the canvas.
+function openDeliverableModal(nodeId = null, { skippable = false, beforeSave = null, targetEmptyLink = false } = {}) {
+  openModal({
+    title: 'Add deliverable link',
+    subtitle: `Link the finished work for ${task().title}: a file, folder, cut, doc or site.`,
+    confirm: 'Add link',
+    cancel: skippable ? 'Skip for now' : 'Cancel',
+    body: `<label class="field"><span class="label">Link</span><input class="input" name="url" type="url" inputmode="url" placeholder="https://drive.google.com/…" required autocomplete="off"></label>
+      <label class="field"><span class="label">Title <span class="muted">(optional)</span></span><input class="input" name="title" maxlength="120" placeholder="e.g. Final cut v3"></label>
+      <label class="field"><span class="label">Note <span class="muted">(optional)</span></span><textarea class="textarea" name="note" rows="2" maxlength="500" placeholder="Format, version, password hints…"></textarea></label>`,
+    onConfirm: async (_el, form) => {
+      const url = form.url.value.trim();
+      if (!url) {
+        form.url.focus();
+        throw new Error('Paste the link to your deliverable.');
+      }
+      if (beforeSave && !(await beforeSave())) return false;
+      const { deliverable } = await api.post(`/tasks/${taskId}/deliverables`, { url, title: form.title.value, note: form.note.value });
+      if (canvas) {
+        const target = nodeId || (targetEmptyLink ? canvas.emptyLinkId() : null);
+        canvas.setLink(target, { title: deliverable.title, url: deliverable.url, deliverable: deliverable.id });
+      }
+      toast('Deliverable linked');
+      if (sidePanel === 'details') showDetails();
+    },
+  });
 }
 
 // ---------- Canvas ----------
@@ -215,6 +335,9 @@ async function openCanvas(id) {
       showComments(true);
     },
     onPinClick: (id) => showComments(false, id),
+    templates,
+    onStorm: () => showStorm(),
+    onLinkRequest: (nodeId) => openDeliverableModal(nodeId),
   });
   // Bottom-left page switcher
   const bl = stage.querySelector('.bottom-left');
@@ -413,6 +536,10 @@ function showDetails() {
          ${t.approval === 'none' || t.approval === 'changes' ? `<button class="btn btn-dark btn-sm" data-approval="request">${icon('approve', 'icon-sm')} Request approval</button>` : ''}
          ${t.approval === 'pending' ? `<button class="btn btn-dark btn-sm" data-approval="approve">${icon('check', 'icon-sm')} Approve</button><button class="btn btn-light btn-sm" data-approval="changes">Request changes</button>` : ''}
        </div>
+       <div class="deliv-sec mt-24">
+         <div class="row between"><span class="label" style="margin:0">Deliverables</span><button class="btn btn-light btn-sm" id="d-add-deliv">${icon('link', 'icon-sm')} Add link</button></div>
+         <div class="deliv-list" id="d-deliv"><p class="tiny muted">Loading…</p></div>
+       </div>
        <label class="field mt-24"><span class="label">Brief</span><textarea class="textarea" id="d-desc" rows="5" placeholder="What does done look like?">${esc(t.description || '')}</textarea></label>
        <p class="tiny muted mt-8">Last updated ${timeAgo(t.updated_at)}</p>
      </div>`
@@ -426,6 +553,30 @@ function showDetails() {
       handleError(e);
     }
   };
+  side.querySelector('#d-add-deliv').addEventListener('click', () => openDeliverableModal());
+  api
+    .get(`/tasks/${taskId}/deliverables`)
+    .then(({ deliverables }) => {
+      const list = side.querySelector('#d-deliv');
+      if (!list) return;
+      list.innerHTML = deliverables.length
+        ? deliverables
+            .map(
+              (d) => `<div class="deliv-item"><span class="deliv-ico">${icon('link', 'icon-sm')}</span>
+                <a class="grow" href="${esc(d.url)}" target="_blank" rel="noopener noreferrer"><strong>${esc(d.title)}</strong><span>${esc(d.url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 48))}</span></a>
+                <button class="icon-btn" data-del-deliv="${d.id}" aria-label="Remove link">${icon('trash', 'icon-sm')}</button></div>`
+            )
+            .join('')
+        : '<p class="tiny muted">No links yet. Add the link to the finished work when it’s ready.</p>';
+      list.querySelectorAll('[data-del-deliv]').forEach((b) =>
+        b.addEventListener('click', async () => {
+          if (!(await confirmDialog('Remove this link?', 'It will be removed from the task. Any card on the canvas stays until you delete it.'))) return;
+          await api.del(`/deliverables/${b.dataset.delDeliv}`).catch(handleError);
+          showDetails();
+        })
+      );
+    })
+    .catch(() => {});
   side.querySelector('#d-status').addEventListener('change', (e) => patch({ status: e.target.value }));
   side.querySelector('#d-due').addEventListener('change', (e) => patch({ due_date: e.target.value || null }));
   side.querySelector('#d-desc').addEventListener('change', (e) => patch({ description: e.target.value }));

@@ -67,3 +67,24 @@ test('non-members cannot read a private project', async () => {
   const res = await call('GET', `/projects/${body.project.id}`);
   assert.equal(res.status, 403);
 });
+
+test('dossier templates and deliverable links', async () => {
+  await call('POST', '/auth/login', { email: 'demo@atelier.app', password: 'atelier123' });
+  const tpl = await call('GET', '/dossier/templates');
+  assert.equal(tpl.status, 200);
+  assert.deepEqual(tpl.body.templates.map((t) => t.key).sort(), ['deliverables', 'joint', 'moodboard', 'storm', 'workflow']);
+  assert.ok(tpl.body.templates.find((t) => t.key === 'deliverables').data.nodes.some((n) => n.type === 'link'));
+
+  const p = await call('POST', '/projects', { name: 'Deliverable test', category: 'Film' });
+  const t = await call('POST', `/projects/${p.body.project.id}/tasks`, { title: 'Final cut' });
+  const id = t.body.task.id;
+  assert.equal((await call('POST', `/tasks/${id}/deliverables`, { url: 'javascript:alert(1)' })).status, 400);
+  assert.equal((await call('POST', `/tasks/${id}/deliverables`, { url: '' })).status, 400);
+  const d = await call('POST', `/tasks/${id}/deliverables`, { url: 'vimeo.com/123', title: 'Cut v3' });
+  assert.equal(d.status, 201);
+  assert.equal(d.body.deliverable.url, 'https://vimeo.com/123');
+  assert.equal((await call('GET', `/tasks/${id}/deliverables`)).body.deliverables.length, 1);
+  assert.ok((await call('GET', '/deliverables')).body.deliverables.some((x) => x.title === 'Cut v3'));
+  assert.equal((await call('DELETE', `/deliverables/${d.body.deliverable.id}`)).status, 200);
+  assert.equal((await call('GET', `/tasks/${id}/deliverables`)).body.deliverables.length, 0);
+});

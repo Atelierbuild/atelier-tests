@@ -1,11 +1,22 @@
-// Freeform canvas engine for dossiers: dot grid, pan/zoom, nodes, connectors, comment pins, undo/redo, autosave.
+// Freeform canvas engine for dossiers: dot grid, pan/zoom, nodes, connectors,
+// marquee selection, comment pins, undo/redo, copy/paste and autosave.
+//
+// Interaction model (like most design tools):
+//   Select tool  · click selects, drag moves, drag on empty canvas draws a selection box,
+//                  double-click edits. Click straight into text to type.
+//   Hand tool    · drag pans. Hold Space, use the middle button, or scroll to pan any time.
+//   ⌘/Ctrl + scroll or pinch zooms (Safari pinch included).
+//
+// The DOM is updated per node (no full redraw on add, move, nudge or delete) and
+// pointer, wheel and connector work is batched to one update per animation frame.
 import { icon } from './icons.js';
-import { esc, avatar, openMenu, openModal, toast, handleError } from './ui.js';
+import { esc, avatar, openMenu, closeMenu, openModal, toast, handleError } from './ui.js';
 import { api } from './api.js';
+import { dossierPreviewSvg, toPreview } from './dossier-preview.js';
 
 const GRID = 22;
-const MIN_ZOOM = 0.2;
-const MAX_ZOOM = 2.5;
+const MIN_ZOOM = 0.15;
+const MAX_ZOOM = 3;
 const STICKY_COLORS = ['#fde68a', '#fbcfe8', '#bfdbfe', '#bbf7d0', '#ddd6fe', '#fed7aa'];
 const DEFAULTS = {
   card: { w: 200, h: 140, title: 'Process', body: '', placeholder: 'Describe this step…' },
@@ -15,16 +26,21 @@ const DEFAULTS = {
   checklist: { w: 280, h: 220, title: 'Checklist', items: [{ text: '', done: false }] },
   frame: { w: 480, h: 320, title: 'Frame' },
   text: { w: 320, h: 48, title: 'Heading' },
+  link: { w: 300, h: 110, title: '', url: '' },
 };
-const ADD_ITEMS = [
+const MIN_SIZE = { card: [140, 70], note: [180, 90], sticky: [110, 80], image: [100, 80], checklist: [200, 120], frame: [160, 120], text: [80, 34], link: [220, 90] };
+const ELEMENTS = [
   ['card', 'Process card', 'square', 'P'],
   ['note', 'Note', 'note', 'N'],
   ['sticky', 'Sticky note', 'sticky', 'S'],
   ['image', 'Image', 'image', 'I'],
   ['checklist', 'Checklist', 'checklist', 'L'],
   ['frame', 'Frame', 'frame', 'F'],
-  ['text', 'Text', 'type', 'T'],
+  ['text', 'Heading', 'type', 'T'],
+  ['link', 'Deliverable link', 'link', 'D'],
 ];
+const KEY_ADD = { p: 'card', n: 'note', s: 'sticky', i: 'image', l: 'checklist', f: 'frame', t: 'text', d: 'link' };
+const KEY_TOOL = { v: 'select', h: 'hand', c: 'connect', m: 'comment' };
 
 // Allow only simple formatting in notes so collaborators can't inject markup.
 const ALLOWED = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'UL', 'OL', 'LI', 'BR', 'DIV', 'P', 'HR', 'SPAN']);
@@ -49,9 +65,17 @@ function sanitize(html) {
   walk(root);
   return root.innerHTML;
 }
+const hostOf = (u) => {
+  try {
+    return new URL(u).hostname.replace(/^www\./, '');
+  } catch {
+    return '';
+  }
+};
 
 let uid = 0;
 const newId = () => 'n' + Date.now().toString(36) + (uid++).toString(36) + Math.random().toString(36).slice(2, 5);
+const CLIP_KEY = 'atelier.canvas.clipboard';
 
 export function initCanvas(stage, opts) {
   const data = { nodes: [], edges: [], ...structuredClone(opts.data || {}) };
@@ -63,6 +87,7 @@ export function initCanvas(stage, opts) {
   let undoStack = [];
   let redoStack = [];
   let dirty = false;
+  let saveState = 'saved';
   let saveTimer = null;
   let savePromise = Promise.resolve();
   let pins = [];
@@ -70,16 +95,18 @@ export function initCanvas(stage, opts) {
   let spaceDown = false;
   let showGrid = localStorage.getItem('atelier.grid') !== '0';
   let addOffset = 0;
+  let pasteCount = 0;
 
   // ---------- DOM ----------
   stage.insertAdjacentHTML(
     'beforeend',
-    `<div class="canvas" tabindex="0" aria-label="Dossier canvas">
+    `<div class="canvas tool-select" tabindex="-1" aria-label="Dossier canvas">
        <div class="world"><svg class="edges"></svg><div class="nodes"></div><div class="pins"></div></div>
+       <div class="marquee" hidden></div>
      </div>
-     <div class="canvas-empty" hidden><strong>Your canvas is empty</strong>Double-click anywhere to drop a sticky, or use + on the left.</div>
+     <div class="canvas-empty" hidden><strong>Your canvas is empty</strong>Use <b>+</b> on the left, or press P, N or S to add a card, note or sticky.</div>
      <nav class="toolbar" aria-label="Canvas tools">
-       <button class="icon-btn" data-tool-add aria-label="Add" data-tip="Add (P, N, S…)">${icon('plus')}</button>
+       <button class="icon-btn" data-tool-add aria-label="Add" aria-haspopup="true" data-tip="Add elements & templates">${icon('plus')}</button>
        <button class="icon-btn" data-tool="select" aria-label="Select" data-tip="Select · V">${icon('pointer')}</button>
        <button class="icon-btn" data-tool="hand" aria-label="Pan" data-tip="Pan · H or hold Space">${icon('hand')}</button>
        <button class="icon-btn" data-tool="connect" aria-label="Connect" data-tip="Connect · C">${icon('connector')}</button>
@@ -91,9 +118,10 @@ export function initCanvas(stage, opts) {
        <span class="sep"></span>
        <button class="icon-btn" data-settings aria-label="Canvas settings" data-tip="Canvas settings">${icon('settings')}</button>
      </nav>
+     <input type="file" accept="image/*" multiple class="sr-only" data-inspo-input aria-hidden="true" tabindex="-1">
      <div class="bottom-left"></div>
      <div class="bottom-right">
-       <span class="hint-chip">Double-click to add a sticky</span>
+       <span class="hint-chip">Hold Space to pan · ⌘ + scroll to zoom</span>
        <button class="pill-btn" id="give-feedback">${icon('smile', 'icon-sm')} Give feedback</button>
        <div class="zoom-group">
          <button class="icon-btn" data-zoom="out" aria-label="Zoom out">${icon('minus', 'icon-sm')}</button>
@@ -108,11 +136,16 @@ export function initCanvas(stage, opts) {
   const edgesSvg = cv.querySelector('.edges');
   const nodesEl = cv.querySelector('.nodes');
   const pinsEl = cv.querySelector('.pins');
+  const marqueeEl = cv.querySelector('.marquee');
   const emptyEl = stage.querySelector('.canvas-empty');
   const zoomVal = stage.querySelector('.zoom-val');
+  const inspoInput = stage.querySelector('[data-inspo-input]');
   let fmtBar = null;
 
   const byId = (id) => data.nodes.find((n) => n.id === id);
+  const elFor = (id) => nodesEl.querySelector(`[data-id="${CSS.escape(id)}"]`);
+
+  // ---------- Undo / redo ----------
   const snapshot = () => JSON.stringify({ nodes: data.nodes, edges: data.edges });
   const restore = (s) => {
     const parsed = JSON.parse(s);
@@ -124,7 +157,7 @@ export function initCanvas(stage, opts) {
   };
   const checkpoint = (s = snapshot()) => {
     undoStack.push(s);
-    if (undoStack.length > 80) undoStack.shift();
+    if (undoStack.length > 100) undoStack.shift();
     redoStack = [];
     updateUndoButtons();
   };
@@ -141,18 +174,22 @@ export function initCanvas(stage, opts) {
     updateUndoButtons();
   };
   function updateUndoButtons() {
-    stage.querySelector('[data-undo]').disabled = !undoStack.length;
-    stage.querySelector('[data-redo]').disabled = !redoStack.length;
-    stage.querySelector('[data-undo]').style.opacity = undoStack.length ? 1 : 0.4;
-    stage.querySelector('[data-redo]').style.opacity = redoStack.length ? 1 : 0.4;
+    const u = stage.querySelector('[data-undo]');
+    const r = stage.querySelector('[data-redo]');
+    u.disabled = !undoStack.length;
+    r.disabled = !redoStack.length;
   }
 
   // ---------- Saving ----------
   function markDirty() {
     dirty = true;
-    opts.onSaveState('saving');
+    if (saveState !== 'saving') {
+      saveState = 'saving';
+      opts.onSaveState('saving');
+    }
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(doSave, 900);
+    saveTimer = setTimeout(doSave, 800);
+    emptyEl.hidden = data.nodes.length > 0;
   }
   function payload() {
     return {
@@ -166,9 +203,14 @@ export function initCanvas(stage, opts) {
     dirty = false;
     savePromise = opts
       .save(payload())
-      .then(() => opts.onSaveState('saved', new Date().toISOString()))
+      .then(() => {
+        if (dirty) return;
+        saveState = 'saved';
+        opts.onSaveState('saved', new Date().toISOString());
+      })
       .catch(() => {
         dirty = true;
+        saveState = 'error';
         opts.onSaveState('error');
         saveTimer = setTimeout(doSave, 4000);
       });
@@ -176,16 +218,22 @@ export function initCanvas(stage, opts) {
   }
 
   // ---------- View ----------
+  let viewFrame = 0;
   function applyView() {
-    world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`;
-    cv.style.setProperty('--grid', GRID * view.zoom + 'px');
-    cv.style.setProperty('--gx', view.x + 'px');
-    cv.style.setProperty('--gy', view.y + 'px');
-    cv.style.backgroundImage = showGrid ? '' : 'none';
-    zoomVal.textContent = Math.round(view.zoom * 100) + '%';
-    positionFmtBar();
-    clearTimeout(applyView.t);
-    applyView.t = setTimeout(() => localStorage.setItem(opts.viewKey, JSON.stringify(view)), 300);
+    if (viewFrame) return;
+    viewFrame = requestAnimationFrame(() => {
+      viewFrame = 0;
+      world.style.transform = `translate3d(${view.x}px, ${view.y}px, 0) scale(${view.zoom})`;
+      cv.style.setProperty('--grid', GRID * view.zoom + 'px');
+      cv.style.setProperty('--gx', view.x + 'px');
+      cv.style.setProperty('--gy', view.y + 'px');
+      cv.classList.toggle('no-grid', !showGrid);
+      cv.classList.toggle('zoomed-out', view.zoom < 0.45);
+      zoomVal.textContent = Math.round(view.zoom * 100) + '%';
+      positionFmtBar();
+      clearTimeout(applyView.t);
+      applyView.t = setTimeout(() => localStorage.setItem(opts.viewKey, JSON.stringify(view)), 300);
+    });
   }
   function zoomAt(nz, px, py) {
     nz = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, nz));
@@ -194,20 +242,25 @@ export function initCanvas(stage, opts) {
     view.zoom = nz;
     applyView();
   }
-  function fit() {
+  const zoomCenter = (z) => zoomAt(z, cv.clientWidth / 2, cv.clientHeight / 2);
+  function bounds(nodes) {
+    const xs = nodes.flatMap((n) => [n.x, n.x + n.w]);
+    const ys = nodes.flatMap((n) => [n.y - (n.type === 'frame' || n.type === 'card' ? 30 : 0), n.y + n.h]);
+    return { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
+  }
+  function fitTo(nodes, maxZoom = 1.1) {
     const r = cv.getBoundingClientRect();
-    if (!data.nodes.length) {
+    if (!nodes.length) {
       view = { x: r.width / 2 - 300, y: r.height / 2 - 200, zoom: 1 };
       return applyView();
     }
-    const xs = data.nodes.flatMap((n) => [n.x, n.x + n.w]);
-    const ys = data.nodes.flatMap((n) => [n.y - 30, n.y + n.h]);
-    const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
-    const pad = 100;
-    const zoom = Math.min(1.1, Math.max(MIN_ZOOM, Math.min((r.width - pad * 2) / (maxX - minX || 1), (r.height - pad * 2) / (maxY - minY || 1))));
-    view = { zoom, x: (r.width - (maxX - minX) * zoom) / 2 - minX * zoom, y: (r.height - (maxY - minY) * zoom) / 2 - minY * zoom };
+    const b = bounds(nodes);
+    const pad = 110;
+    const zoom = Math.min(maxZoom, Math.max(MIN_ZOOM, Math.min((r.width - pad * 2) / (b.maxX - b.minX || 1), (r.height - pad * 2) / (b.maxY - b.minY || 1))));
+    view = { zoom, x: (r.width - (b.maxX - b.minX) * zoom) / 2 - b.minX * zoom, y: (r.height - (b.maxY - b.minY) * zoom) / 2 - b.minY * zoom };
     applyView();
   }
+  const fit = () => fitTo(data.nodes);
   const toWorld = (clientX, clientY) => {
     const r = cv.getBoundingClientRect();
     return { x: (clientX - r.left - view.x) / view.zoom, y: (clientY - r.top - view.y) / view.zoom };
@@ -223,29 +276,30 @@ export function initCanvas(stage, opts) {
     const style = `left:${n.x}px;top:${n.y}px;width:${n.w}px;height:${n.h}px`;
     const ports = '<span class="port port-in" data-port="in"></span><span class="port port-out" data-port="out"></span>';
     const resize = '<span class="resize" data-resize></span>';
+    const id = esc(n.id);
     switch (n.type) {
       case 'card':
-        return `<div class="node node-card${sel}" data-id="${n.id}" style="${style}">
+        return `<div class="node node-card${sel}" data-id="${id}" style="${style}">
           <div class="node-label grip"><span class="t-icon">T</span><span class="node-title" data-field="title" data-edit-title title="Double-click to rename" spellcheck="false">${esc(n.title)}</span></div>
           <div class="node-box grip"><textarea data-field="body" placeholder="${esc(n.placeholder || 'Write something…')}">${esc(n.body || '')}</textarea></div>${ports}${resize}</div>`;
       case 'note':
-        return `<div class="node node-note${sel}" data-id="${n.id}" style="${style}">
+        return `<div class="node node-note${sel}" data-id="${id}" style="${style}">
           <div class="note-grip grip"></div>
           <div class="note-body size-${n.size || 's'}" contenteditable="true" data-field="html" data-ph="${esc(n.placeholder || 'Write a note…')}">${sanitize(n.body)}</div>
           <div class="note-author grip">${esc(n.author || '')}</div>${ports}${resize}</div>`;
       case 'sticky':
-        return `<div class="node node-sticky${sel}" data-id="${n.id}" style="${style};--sticky:${esc(n.color || STICKY_COLORS[0])}">
+        return `<div class="node node-sticky${sel}" data-id="${id}" style="${style};--sticky:${esc(n.color || STICKY_COLORS[0])}">
           <div class="sticky-grip grip"></div><textarea data-field="body" placeholder="${esc(n.placeholder || 'Idea…')}">${esc(n.body || '')}</textarea>${ports}${resize}</div>`;
       case 'image':
-        return `<div class="node node-image${sel}" data-id="${n.id}" style="${style}">
-          <div class="img-label" data-field="title" data-edit-title title="Double-click to rename" spellcheck="false">${esc(n.title || '')}</div>
+        return `<div class="node node-image${sel}" data-id="${id}" style="${style}">
+          <div class="img-label grip"><span class="node-title" data-field="title" data-edit-title title="Double-click to rename" spellcheck="false">${esc(n.title || '')}</span></div>
           <div class="img-box grip${n.url ? ' has-img' : ''}" ${n.url ? `style="background-image:url('${esc(n.url)}')"` : ''}>
             ${n.url ? '' : `<label class="upload">${icon('upload')}<span>Upload image</span><input type="file" accept="image/*" class="sr-only" data-upload></label>`}
           </div>${ports}${resize}</div>`;
       case 'checklist': {
         const items = n.items || [];
         const done = items.filter((i) => i.done).length;
-        return `<div class="node node-checklist${sel}" data-id="${n.id}" style="${style}">
+        return `<div class="node node-checklist${sel}" data-id="${id}" style="${style}">
           <div class="check-head grip"><span class="node-title" data-field="title" data-edit-title title="Double-click to rename" spellcheck="false">${esc(n.title)}</span><span class="check-progress">${done}/${items.length}</span></div>
           <div class="check-items">${items
             .map(
@@ -256,16 +310,36 @@ export function initCanvas(stage, opts) {
           <button class="add-item" data-add-item>${icon('plus', 'icon-sm')} Add item</button>${ports}${resize}</div>`;
       }
       case 'frame':
-        return `<div class="node node-frame grip${sel}" data-id="${n.id}" style="${style}">
+        return `<div class="node node-frame grip${sel}" data-id="${id}" style="${style}">
           <div class="frame-title">${icon('frame', 'icon-sm')}<span class="node-title" data-field="title" data-edit-title title="Double-click to rename" spellcheck="false">${esc(n.title)}</span></div>${resize}</div>`;
       case 'text':
-        return `<div class="node node-text${sel}" data-id="${n.id}" style="${style}">
-          <div class="node-title grip" data-field="title" data-edit-title title="Double-click to rename" spellcheck="false">${esc(n.title)}</div>${ports}${resize}</div>`;
+        return `<div class="node node-text${sel}" data-id="${id}" style="${style}">
+          <div class="node-title grip" data-field="title" data-edit-title title="Double-click to edit" spellcheck="false">${esc(n.title)}</div>${ports}${resize}</div>`;
+      case 'link': {
+        const host = hostOf(n.url);
+        return `<div class="node node-link${sel}${n.url ? '' : ' empty'}" data-id="${id}" style="${style}">
+          <div class="link-card grip">
+            <span class="link-ico">${icon(n.url ? 'link' : 'flag', 'icon-sm')}</span>
+            <span class="link-text"><span class="node-title" data-field="title" data-edit-title title="Double-click to rename" spellcheck="false">${esc(n.title || host || 'Deliverable link')}</span>
+              <span class="link-host">${n.url ? esc(host) : 'Add a link to the finished deliverable'}</span></span>
+            ${n.url ? `<a class="link-open" href="${esc(n.url)}" target="_blank" rel="noopener noreferrer" aria-label="Open link">${icon('external', 'icon-sm')}</a>` : `<button class="link-add" data-link-add>${icon('plus', 'icon-sm')} Add link</button>`}
+          </div>${ports}${resize}</div>`;
+      }
       default:
         return '';
     }
   }
-
+  const toEl = (html) => {
+    const t = document.createElement('template');
+    t.innerHTML = html.trim();
+    return t.content.firstElementChild;
+  };
+  function insertNodeEl(n) {
+    const el = toEl(nodeHtml(n));
+    if (!el) return;
+    if (n.type === 'frame') nodesEl.prepend(el);
+    else nodesEl.appendChild(el);
+  }
   function render() {
     const frames = data.nodes.filter((n) => n.type === 'frame');
     const others = data.nodes.filter((n) => n.type !== 'frame');
@@ -277,9 +351,16 @@ export function initCanvas(stage, opts) {
   }
   function rerenderNode(id) {
     const n = byId(id);
-    const el = nodesEl.querySelector(`[data-id="${id}"]`);
-    if (n && el) el.outerHTML = nodeHtml(n);
-    renderEdges();
+    const el = elFor(id);
+    if (n && el) el.replaceWith(toEl(nodeHtml(n)));
+    scheduleEdges();
+  }
+  function moveEl(n) {
+    const el = elFor(n.id);
+    if (el) {
+      el.style.left = n.x + 'px';
+      el.style.top = n.y + 'px';
+    }
   }
 
   function anchors(a, b) {
@@ -300,7 +381,8 @@ export function initCanvas(stage, opts) {
       ? `M${p1.x},${p1.y} C${p1.x + d * s},${p1.y} ${p2.x - d * s},${p2.y} ${p2.x},${p2.y}`
       : `M${p1.x},${p1.y} C${p1.x},${p1.y + d * s} ${p2.x},${p2.y - d * s} ${p2.x},${p2.y}`;
   }
-  function renderEdges(draft = null) {
+  let draftPath = null;
+  function renderEdges() {
     let html = '';
     for (const e of data.edges) {
       const a = byId(e.from);
@@ -308,10 +390,18 @@ export function initCanvas(stage, opts) {
       if (!a || !b) continue;
       const { p1, p2, axis, s } = anchors(a, b);
       const d = curve(p1, p2, axis, s);
-      html += `<g data-edge="${e.id}" class="${selectedEdge === e.id ? 'selected' : ''}"><path class="hit" d="${d}"/><path class="edge" d="${d}"/><circle cx="${p1.x}" cy="${p1.y}" r="3.5"/><circle cx="${p2.x}" cy="${p2.y}" r="3.5"/></g>`;
+      html += `<g data-edge="${esc(e.id)}" class="${selectedEdge === e.id ? 'selected' : ''}"><path class="hit" d="${d}"/><path class="edge" d="${d}"/><circle cx="${p1.x}" cy="${p1.y}" r="3.5"/><circle cx="${p2.x}" cy="${p2.y}" r="3.5"/></g>`;
     }
-    if (draft) html += `<path class="draft" d="${draft}"/>`;
+    if (draftPath) html += `<path class="draft" d="${draftPath}"/>`;
     edgesSvg.innerHTML = html;
+  }
+  let edgeFrame = 0;
+  function scheduleEdges() {
+    if (edgeFrame) return;
+    edgeFrame = requestAnimationFrame(() => {
+      edgeFrame = 0;
+      renderEdges();
+    });
   }
   function renderPins() {
     pinsEl.innerHTML = pins
@@ -320,54 +410,105 @@ export function initCanvas(stage, opts) {
   }
 
   // ---------- Selection ----------
+  function paintSelection() {
+    nodesEl.querySelectorAll('.node').forEach((el) => el.classList.toggle('selected', selected.has(el.dataset.id)));
+  }
   function select(id, additive = false) {
+    const hadEdge = selectedEdge;
     selectedEdge = null;
     if (!additive) selected.clear();
     if (id) additive && selected.has(id) ? selected.delete(id) : selected.add(id);
-    nodesEl.querySelectorAll('.node').forEach((el) => el.classList.toggle('selected', selected.has(el.dataset.id)));
-    renderEdges();
+    paintSelection();
+    if (hadEdge) scheduleEdges();
+    updateFmtBar();
+  }
+  function setSelection(ids) {
+    selectedEdge = null;
+    selected = new Set(ids);
+    paintSelection();
     updateFmtBar();
   }
   function selectEdge(id) {
     selected.clear();
     selectedEdge = id;
-    nodesEl.querySelectorAll('.node.selected').forEach((el) => el.classList.remove('selected'));
-    renderEdges();
+    paintSelection();
+    scheduleEdges();
     updateFmtBar();
+  }
+  function removeNodes(ids) {
+    data.nodes = data.nodes.filter((n) => !ids.has(n.id));
+    data.edges = data.edges.filter((e) => !ids.has(e.from) && !ids.has(e.to));
+    ids.forEach((id) => elFor(id)?.remove());
   }
   function deleteSelection() {
     if (selectedEdge) {
       checkpoint();
       data.edges = data.edges.filter((e) => e.id !== selectedEdge);
       selectedEdge = null;
-      renderEdges();
+      scheduleEdges();
       markDirty();
       return;
     }
     if (!selected.size) return;
     checkpoint();
-    data.nodes = data.nodes.filter((n) => !selected.has(n.id));
-    data.edges = data.edges.filter((e) => !selected.has(e.from) && !selected.has(e.to));
+    removeNodes(new Set(selected));
     selected.clear();
-    render();
+    scheduleEdges();
+    updateFmtBar();
     markDirty();
+  }
+  // Insert cloned nodes (with fresh ids) and the edges between them.
+  function insertClones(nodes, edges, dx, dy) {
+    const map = {};
+    const copies = nodes.map((src) => {
+      const n = structuredClone(src);
+      map[src.id] = n.id = newId();
+      n.x = Math.round(n.x + dx);
+      n.y = Math.round(n.y + dy);
+      return n;
+    });
+    const newEdges = edges.filter((e) => map[e.from] && map[e.to]).map((e) => ({ id: newId(), from: map[e.from], to: map[e.to] }));
+    data.nodes.push(...copies);
+    data.edges.push(...newEdges);
+    copies.forEach(insertNodeEl);
+    setSelection(copies.map((c) => c.id));
+    scheduleEdges();
+    markDirty();
+    return copies;
   }
   function duplicateSelection() {
     if (!selected.size) return;
     checkpoint();
-    const map = {};
-    const copies = [...selected].map((id) => {
-      const n = structuredClone(byId(id));
-      map[id] = n.id = newId();
-      n.x += 24;
-      n.y += 24;
-      return n;
-    });
-    data.nodes.push(...copies);
-    data.edges.push(...data.edges.filter((e) => map[e.from] && map[e.to]).map((e) => ({ id: newId(), from: map[e.from], to: map[e.to] })));
-    selected = new Set(copies.map((c) => c.id));
-    render();
-    markDirty();
+    const src = [...selected].map(byId).filter(Boolean);
+    insertClones(src, data.edges, 24, 24);
+  }
+  function copySelection(cut = false) {
+    if (!selected.size) return false;
+    const nodes = [...selected].map(byId).filter(Boolean);
+    const ids = new Set(nodes.map((n) => n.id));
+    localStorage.setItem(CLIP_KEY, JSON.stringify({ nodes, edges: data.edges.filter((e) => ids.has(e.from) && ids.has(e.to)) }));
+    pasteCount = 0;
+    if (cut) deleteSelection();
+    toast(cut ? `Cut ${nodes.length} item${nodes.length > 1 ? 's' : ''}` : `Copied ${nodes.length} item${nodes.length > 1 ? 's' : ''}`);
+    return true;
+  }
+  function pasteClipboard() {
+    let clip;
+    try {
+      clip = JSON.parse(localStorage.getItem(CLIP_KEY) || 'null');
+    } catch {
+      clip = null;
+    }
+    if (!clip || !clip.nodes || !clip.nodes.length) return false;
+    checkpoint();
+    pasteCount++;
+    // Paste near the middle of the screen, nudged each time so pastes don't stack exactly.
+    const b = bounds(clip.nodes);
+    const c = centerPoint();
+    const dx = c.x - (b.minX + b.maxX) / 2 + pasteCount * 20;
+    const dy = c.y - (b.minY + b.maxY) / 2 + pasteCount * 20;
+    insertClones(clip.nodes, clip.edges || [], dx, dy);
+    return true;
   }
 
   // ---------- Adding nodes ----------
@@ -384,24 +525,25 @@ export function initCanvas(stage, opts) {
       y: Math.round(c.y - d.h / 2 + off),
       ...extra,
     };
-    if (type === 'card') n.title = `Process ${data.nodes.filter((x) => x.type === 'card').length + 1}`;
+    if (type === 'card' && !extra.title) n.title = `Process ${data.nodes.filter((x) => x.type === 'card').length + 1}`;
     if (type === 'note') n.author = opts.me.name;
     if (type === 'sticky' && !n.color) n.color = STICKY_COLORS[data.nodes.filter((x) => x.type === 'sticky').length % STICKY_COLORS.length];
     data.nodes.push(n);
-    selected = new Set([n.id]);
-    render();
+    insertNodeEl(n);
+    setSelection([n.id]);
     markDirty();
-    focusNode(n.id);
+    if (type === 'link' && !n.url) opts.onLinkRequest && opts.onLinkRequest(n.id);
+    else if (type !== 'image' && type !== 'frame') requestAnimationFrame(() => focusNode(n.id));
     return n;
   }
   function focusNode(id) {
-    const el = nodesEl.querySelector(`[data-id="${id}"]`);
+    const el = elFor(id);
     if (!el) return;
-    const title = el.matches('.node-text') && el.querySelector('[data-edit-title]');
+    const title = el.matches('.node-text, .node-frame') && el.querySelector('[data-edit-title]');
     if (title) return editTitle(title);
     const t = el.querySelector('textarea, .note-body, [data-item]');
     if (t) {
-      t.focus();
+      t.focus({ preventScroll: true });
       if (t.isContentEditable) {
         const range = document.createRange();
         range.selectNodeContents(t);
@@ -409,31 +551,107 @@ export function initCanvas(stage, opts) {
         const s = getSelection();
         s.removeAllRanges();
         s.addRange(range);
+      } else if (t.setSelectionRange) {
+        t.setSelectionRange(t.value.length, t.value.length);
       }
+    } else {
+      const tt = el.querySelector('[data-edit-title]');
+      if (tt) editTitle(tt);
     }
+  }
+  // Find empty space to the right of what's already on the canvas.
+  function freeSpotFor(nodes) {
+    const b = bounds(nodes);
+    if (!data.nodes.length) {
+      const c = centerPoint();
+      return { dx: c.x - (b.minX + b.maxX) / 2, dy: c.y - (b.minY + b.maxY) / 2 };
+    }
+    const all = bounds(data.nodes);
+    return { dx: all.maxX + 160 - b.minX, dy: all.minY - b.minY };
+  }
+  function insertTemplate(raw) {
+    if (!raw || !raw.nodes || !raw.nodes.length) return;
+    checkpoint();
+    const { dx, dy } = freeSpotFor(raw.nodes);
+    const copies = insertClones(
+      raw.nodes.map((n) => (n.type === 'note' ? { ...n, author: opts.me.name } : n)),
+      raw.edges || [],
+      dx,
+      dy
+    );
+    fitTo(copies, 1);
+    return copies;
+  }
+  function addImages(files, at = null) {
+    const list = [...files].filter((f) => f.type.startsWith('image/'));
+    if (!list.length) return;
+    const c = at || centerPoint();
+    toast(list.length > 1 ? `Uploading ${list.length} images…` : 'Uploading image…');
+    list.forEach(async (f, i) => {
+      try {
+        const { url } = await api.upload(f);
+        const col = i % 3;
+        const row = Math.floor(i / 3);
+        addNode('image', { x: c.x - 340 + col * 240, y: c.y - 100 + row * 210 }, { url, title: f.name.replace(/\.[^.]+$/, '').slice(0, 40) });
+      } catch (err) {
+        handleError(err);
+      }
+    });
   }
 
   function setTool(t) {
     tool = t;
-    cv.className = 'canvas tool-' + t;
+    cv.classList.remove('tool-select', 'tool-hand', 'tool-connect', 'tool-comment');
+    cv.classList.add('tool-' + t);
     stage.querySelectorAll('[data-tool]').forEach((b) => b.classList.toggle('active', b.dataset.tool === t));
   }
 
   // ---------- Pointer interactions ----------
   let gesture = null;
-  const isEditable = (el) => el.closest('textarea, input, button, label, [contenteditable="true"], [contenteditable="plaintext-only"]');
+  let lastMove = null;
+  let moveFrame = 0;
+  const CONTROL = 'button, a, label, select, input[type="checkbox"], input[type="file"]';
+  const EDITABLE = 'textarea, input[type="text"], [contenteditable="true"], [contenteditable="plaintext-only"]';
+  const blurInside = () => {
+    const a = document.activeElement;
+    if (a && a !== document.body && cv.contains(a) && a.blur) a.blur();
+  };
+
+  function startDrag(e, id, pt) {
+    // Moving a frame also moves what sits inside it.
+    const moving = new Set(selected.has(id) ? selected : [id]);
+    for (const sid of [...moving]) {
+      const f = byId(sid);
+      if (f && f.type === 'frame') {
+        data.nodes.forEach((m) => {
+          if (m.id !== f.id && m.x >= f.x && m.y >= f.y && m.x + m.w <= f.x + f.w && m.y + m.h <= f.y + f.h) moving.add(m.id);
+        });
+      }
+    }
+    return {
+      kind: 'drag',
+      sx: pt.x,
+      sy: pt.y,
+      cx: e.clientX,
+      cy: e.clientY,
+      start: [...moving].map((mid) => ({ id: mid, x: byId(mid).x, y: byId(mid).y })),
+      before: snapshot(),
+      moved: false,
+    };
+  }
 
   cv.addEventListener('pointerdown', (e) => {
     if (e.button === 2) return;
+    closeMenu();
     const nodeEl = e.target.closest('.node');
     const id = nodeEl && nodeEl.dataset.id;
     const pt = toWorld(e.clientX, e.clientY);
+    const edgeG = e.target.closest('[data-edge]');
+    const emptyTarget = !nodeEl && !edgeG && !e.target.closest('.pin');
 
-    // Panning: hand tool, space, middle button, or empty canvas with select tool
-    const emptyTarget = !nodeEl && !e.target.closest('[data-edge]') && !e.target.closest('.pin');
-    if (tool === 'hand' || spaceDown || e.button === 1 || (emptyTarget && tool === 'select')) {
-      if (emptyTarget && tool === 'select') select(null);
-      if (document.activeElement && document.activeElement.blur && cv.contains(document.activeElement)) document.activeElement.blur();
+    // Pan: hand tool, Space, or middle button.
+    if (tool === 'hand' || spaceDown || e.button === 1) {
+      blurInside();
       gesture = { kind: 'pan', sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y };
       cv.classList.add('panning');
       cv.setPointerCapture(e.pointerId);
@@ -445,13 +663,24 @@ export function initCanvas(stage, opts) {
       setTool('select');
       return;
     }
-    const edgeG = e.target.closest('[data-edge]');
     if (edgeG) {
+      blurInside();
       selectEdge(edgeG.dataset.edge);
+      return;
+    }
+    // Empty canvas with the select tool: draw a selection box.
+    if (emptyTarget) {
+      blurInside();
+      if (!e.shiftKey) select(null);
+      cv.focus({ preventScroll: true });
+      gesture = { kind: 'marquee', sx: pt.x, sy: pt.y, cx: e.clientX, cy: e.clientY, base: new Set(e.shiftKey ? selected : []), moved: false };
+      cv.setPointerCapture(e.pointerId);
+      e.preventDefault();
       return;
     }
     if (!nodeEl) return;
     const n = byId(id);
+    if (!n) return;
 
     if (e.target.closest('[data-port]') || (tool === 'connect' && n.type !== 'frame')) {
       gesture = { kind: 'connect', from: id };
@@ -461,96 +690,158 @@ export function initCanvas(stage, opts) {
       return;
     }
     if (e.target.closest('[data-resize]')) {
+      if (!selected.has(id)) select(id);
       gesture = { kind: 'resize', id, sx: pt.x, sy: pt.y, w: n.w, h: n.h, before: snapshot(), moved: false };
       cv.setPointerCapture(e.pointerId);
       e.preventDefault();
       return;
     }
-    if (isEditable(e.target)) {
-      if (!selected.has(id) || selected.size > 1) select(id);
+    // Buttons, links, checkboxes and upload labels work as normal.
+    if (e.target.closest(CONTROL)) {
+      if (!selected.has(id)) select(id);
       return;
     }
-    if (!selected.has(id)) select(id, e.shiftKey);
-    else if (e.shiftKey) select(id, true);
-    // Moving a frame also moves what sits inside it.
-    const moving = new Set(selected);
-    for (const sid of selected) {
-      const f = byId(sid);
-      if (f && f.type === 'frame') {
-        data.nodes.forEach((m) => {
-          if (m.id !== f.id && m.x >= f.x && m.y >= f.y && m.x + m.w <= f.x + f.w && m.y + m.h <= f.y + f.h) moving.add(m.id);
-        });
+    const editable = e.target.closest(EDITABLE);
+    if (editable) {
+      // Already typing here: let the browser select text.
+      if (editable === document.activeElement) return;
+      // Otherwise a click places the caret, and a drag moves the node.
+      if (!selected.has(id) || selected.size > 1) {
+        if (!(e.shiftKey && selected.has(id))) select(id, e.shiftKey);
       }
+      gesture = { ...startDrag(e, id, pt), pending: true, pointerId: e.pointerId };
+      return;
     }
-    gesture = {
-      kind: 'drag',
-      sx: pt.x,
-      sy: pt.y,
-      start: [...moving].map((mid) => ({ id: mid, x: byId(mid).x, y: byId(mid).y })),
-      before: snapshot(),
-      moved: false,
-    };
-    nodeEl.classList.add('dragging');
+    blurInside();
+    cv.focus({ preventScroll: true });
+    if (e.shiftKey) select(id, true);
+    else if (!selected.has(id)) select(id);
+    gesture = startDrag(e, id, pt);
     cv.setPointerCapture(e.pointerId);
     e.preventDefault();
   });
 
-  cv.addEventListener('pointermove', (e) => {
-    if (!gesture) return;
+  function processMove() {
+    moveFrame = 0;
+    const e = lastMove;
+    if (!e || !gesture) return;
     const pt = toWorld(e.clientX, e.clientY);
-    if (gesture.kind === 'pan') {
-      view.x = gesture.vx + (e.clientX - gesture.sx);
-      view.y = gesture.vy + (e.clientY - gesture.sy);
+    const g = gesture;
+    if (g.kind === 'pan') {
+      view.x = g.vx + (e.clientX - g.sx);
+      view.y = g.vy + (e.clientY - g.sy);
       applyView();
-    } else if (gesture.kind === 'drag') {
-      const dx = pt.x - gesture.sx;
-      const dy = pt.y - gesture.sy;
-      if (!gesture.moved && Math.hypot(dx, dy) < 2) return;
-      gesture.moved = true;
-      for (const s of gesture.start) {
+    } else if (g.kind === 'drag') {
+      const dx = pt.x - g.sx;
+      const dy = pt.y - g.sy;
+      for (const s of g.start) {
         const n = byId(s.id);
+        if (!n) continue;
         n.x = Math.round(s.x + dx);
         n.y = Math.round(s.y + dy);
-        const el = nodesEl.querySelector(`[data-id="${s.id}"]`);
-        if (el) {
-          el.style.left = n.x + 'px';
-          el.style.top = n.y + 'px';
-        }
+        moveEl(n);
       }
       renderEdges();
       positionFmtBar();
-    } else if (gesture.kind === 'resize') {
-      const n = byId(gesture.id);
-      const min = { card: [140, 70], note: [180, 90], sticky: [110, 80], image: [100, 80], checklist: [200, 120], frame: [160, 120], text: [80, 34] }[n.type];
-      n.w = Math.max(min[0], Math.round(gesture.w + pt.x - gesture.sx));
-      n.h = Math.max(min[1], Math.round(gesture.h + pt.y - gesture.sy));
-      gesture.moved = true;
-      const el = nodesEl.querySelector(`[data-id="${n.id}"]`);
-      el.style.width = n.w + 'px';
-      el.style.height = n.h + 'px';
+    } else if (g.kind === 'resize') {
+      const n = byId(g.id);
+      const min = MIN_SIZE[n.type] || [60, 40];
+      n.w = Math.max(min[0], Math.round(g.w + pt.x - g.sx));
+      n.h = Math.max(min[1], Math.round(g.h + pt.y - g.sy));
+      const el = elFor(n.id);
+      if (el) {
+        el.style.width = n.w + 'px';
+        el.style.height = n.h + 'px';
+      }
       renderEdges();
       positionFmtBar();
-    } else if (gesture.kind === 'connect') {
-      const a = byId(gesture.from);
+    } else if (g.kind === 'connect') {
+      const a = byId(g.from);
       const p1 = { x: a.x + a.w, y: a.y + a.h / 2 };
-      renderEdges(curve(p1, pt, 'x', pt.x >= p1.x ? 1 : -1));
+      draftPath = curve(p1, pt, 'x', pt.x >= p1.x ? 1 : -1);
+      const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('.node');
+      nodesEl.querySelectorAll('.connect-target').forEach((x) => x !== over && x.classList.remove('connect-target'));
+      if (over && over.dataset.id !== g.from && !over.classList.contains('node-frame')) over.classList.add('connect-target');
+      renderEdges();
+    } else if (g.kind === 'marquee') {
+      const x1 = Math.min(g.sx, pt.x);
+      const y1 = Math.min(g.sy, pt.y);
+      const x2 = Math.max(g.sx, pt.x);
+      const y2 = Math.max(g.sy, pt.y);
+      const r = cv.getBoundingClientRect();
+      Object.assign(marqueeEl.style, {
+        left: Math.min(g.cx, e.clientX) - r.left + 'px',
+        top: Math.min(g.cy, e.clientY) - r.top + 'px',
+        width: Math.abs(e.clientX - g.cx) + 'px',
+        height: Math.abs(e.clientY - g.cy) + 'px',
+      });
+      marqueeEl.hidden = false;
+      const hit = data.nodes
+        .filter((n) => n.x < x2 && n.x + n.w > x1 && n.y < y2 && n.y + n.h > y1)
+        // A frame is only picked when the box covers it completely.
+        .filter((n) => n.type !== 'frame' || (n.x >= x1 && n.y >= y1 && n.x + n.w <= x2 && n.y + n.h <= y2))
+        .map((n) => n.id);
+      selected = new Set([...g.base, ...hit]);
+      paintSelection();
     }
+  }
+
+  cv.addEventListener('pointermove', (e) => {
+    if (!gesture) return;
+    const g = gesture;
+    // A press inside a text field turns into a move once the pointer travels a little.
+    if (g.pending) {
+      if (Math.hypot(e.clientX - g.cx, e.clientY - g.cy) < 5) return;
+      g.pending = false;
+      e.preventDefault();
+      blurInside();
+      getSelection()?.removeAllRanges();
+      try {
+        cv.setPointerCapture(g.pointerId);
+      } catch {
+        /* pointer already released */
+      }
+    }
+    if ((g.kind === 'drag' || g.kind === 'marquee') && !g.moved) {
+      if (Math.hypot(e.clientX - g.cx, e.clientY - g.cy) < 3) return;
+      g.moved = true;
+      if (g.kind === 'drag') {
+        cv.classList.add('dragging-nodes');
+        g.start.forEach((s) => elFor(s.id)?.classList.add('dragging'));
+      }
+    }
+    lastMove = e;
+    if (!moveFrame) moveFrame = requestAnimationFrame(processMove);
   });
 
   const endGesture = (e) => {
     if (!gesture) return;
+    if (moveFrame) {
+      cancelAnimationFrame(moveFrame);
+      processMove();
+    }
     const g = gesture;
     gesture = null;
-    cv.classList.remove('panning', 'connecting');
-    nodesEl.querySelectorAll('.dragging').forEach((el) => el.classList.remove('dragging'));
+    lastMove = null;
+    cv.classList.remove('panning', 'connecting', 'dragging-nodes');
+    nodesEl.querySelectorAll('.dragging, .connect-target').forEach((el) => el.classList.remove('dragging', 'connect-target'));
+    marqueeEl.hidden = true;
+    if (g.pending) return; // a plain click in a text field: the browser places the caret
+    if (g.kind === 'drag' && !g.moved && !e.shiftKey && selected.size > 1) {
+      // Clicking one item of a group (without dragging) selects just that item.
+      const nodeEl = e.target.closest && e.target.closest('.node');
+      if (nodeEl) select(nodeEl.dataset.id);
+    }
     if ((g.kind === 'drag' || g.kind === 'resize') && g.moved) {
       checkpoint(g.before);
       markDirty();
     }
+    if (g.kind === 'marquee') updateFmtBar();
     if (g.kind === 'connect') {
+      draftPath = null;
       const target = document.elementFromPoint(e.clientX, e.clientY);
-      const toEl = target && target.closest('.node');
-      const to = toEl && toEl.dataset.id;
+      const over = target && target.closest('.node');
+      const to = over && over.dataset.id;
       if (to && to !== g.from && byId(to).type !== 'frame' && !data.edges.some((x) => (x.from === g.from && x.to === to) || (x.from === to && x.to === g.from))) {
         checkpoint();
         data.edges.push({ id: newId(), from: g.from, to });
@@ -561,27 +852,65 @@ export function initCanvas(stage, opts) {
   };
   cv.addEventListener('pointerup', endGesture);
   cv.addEventListener('pointercancel', endGesture);
+  // A press that started in a text field isn't captured yet; finish it wherever it ends.
+  window.addEventListener('pointerup', endGesture);
 
+  // Wheel: scroll pans, ⌘/Ctrl + scroll (and trackpad pinch in Chrome/Firefox) zooms.
+  let wheelAcc = null;
+  let wheelFrame = 0;
+  let pinching = false;
   cv.addEventListener(
     'wheel',
     (e) => {
-      e.preventDefault();
-      const r = cv.getBoundingClientRect();
-      if (e.ctrlKey || e.metaKey) {
-        zoomAt(view.zoom * Math.exp(-e.deltaY * 0.0045), e.clientX - r.left, e.clientY - r.top);
-      } else {
-        view.x -= e.deltaX;
-        view.y -= e.deltaY;
-        applyView();
+      if (e.target.closest('textarea, .note-body, .check-items') && !e.ctrlKey && !e.metaKey) {
+        const sc = e.target.closest('textarea, .note-body, .check-items');
+        if (sc.scrollHeight > sc.clientHeight + 1) return; // let long text scroll
       }
+      e.preventDefault();
+      if (pinching) return;
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? cv.clientHeight : 1;
+      const r = cv.getBoundingClientRect();
+      wheelAcc = wheelAcc || { dx: 0, dy: 0, zoom: 1, px: 0, py: 0 };
+      if (e.ctrlKey || e.metaKey) {
+        // Cap each step so a mouse-wheel notch zooms ~35% while trackpad pinches stay smooth.
+        wheelAcc.zoom *= Math.exp(-Math.max(-40, Math.min(40, e.deltaY * unit)) * 0.0075);
+        wheelAcc.px = e.clientX - r.left;
+        wheelAcc.py = e.clientY - r.top;
+      } else {
+        wheelAcc.dx += (e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX) * unit;
+        wheelAcc.dy += (e.shiftKey && !e.deltaX ? 0 : e.deltaY) * unit;
+      }
+      if (!wheelFrame)
+        wheelFrame = requestAnimationFrame(() => {
+          wheelFrame = 0;
+          const a = wheelAcc;
+          wheelAcc = null;
+          if (!a) return;
+          if (a.zoom !== 1) zoomAt(view.zoom * a.zoom, a.px, a.py);
+          if (a.dx || a.dy) {
+            view.x -= a.dx;
+            view.y -= a.dy;
+            applyView();
+          }
+        });
     },
     { passive: false }
   );
-
-  cv.addEventListener('dblclick', (e) => {
-    if (e.target.closest('.node') || e.target.closest('.pin')) return;
-    const pt = toWorld(e.clientX, e.clientY);
-    addNode('sticky', { x: pt.x, y: pt.y });
+  // Safari trackpad pinch arrives as gesture events.
+  let gestureZoom = 1;
+  cv.addEventListener('gesturestart', (e) => {
+    e.preventDefault();
+    pinching = true;
+    gestureZoom = view.zoom;
+  });
+  cv.addEventListener('gesturechange', (e) => {
+    e.preventDefault();
+    const r = cv.getBoundingClientRect();
+    zoomAt(gestureZoom * e.scale, e.clientX - r.left, e.clientY - r.top);
+  });
+  cv.addEventListener('gestureend', (e) => {
+    e.preventDefault();
+    pinching = false;
   });
 
   cv.addEventListener('click', (e) => {
@@ -589,16 +918,30 @@ export function initCanvas(stage, opts) {
     if (pin) opts.onPinClick(+pin.dataset.pin);
   });
 
+  // Double-click: rename a title, or start editing a node's text.
+  cv.addEventListener('dblclick', (e) => {
+    const t = e.target.closest('[data-edit-title]');
+    if (t) {
+      e.stopPropagation();
+      editTitle(t);
+      return;
+    }
+    const nodeEl = e.target.closest('.node');
+    if (nodeEl && !e.target.closest(EDITABLE) && !e.target.closest(CONTROL)) focusNode(nodeEl.dataset.id);
+  });
+
   // ---------- Editing inside nodes ----------
   let editBefore = null;
   nodesEl.addEventListener('focusin', (e) => {
     editBefore = snapshot();
-    const note = e.target.closest('.node-note');
-    if (note) note.classList.add('editing');
+    const nodeEl = e.target.closest('.node');
+    if (nodeEl) {
+      nodeEl.classList.add('editing');
+      if (!selected.has(nodeEl.dataset.id) || selected.size > 1) select(nodeEl.dataset.id);
+    }
   });
   nodesEl.addEventListener('focusout', (e) => {
-    const note = e.target.closest('.node-note');
-    if (note) note.classList.remove('editing');
+    e.target.closest('.node')?.classList.remove('editing');
     if (editBefore && editBefore !== snapshot()) checkpoint(editBefore);
     editBefore = null;
   });
@@ -606,6 +949,7 @@ export function initCanvas(stage, opts) {
     const el = e.target.closest('.node');
     if (!el) return;
     const n = byId(el.dataset.id);
+    if (!n) return;
     const f = e.target.dataset.field;
     if (f === 'body') n.body = e.target.value;
     else if (f === 'title') n.title = e.target.textContent;
@@ -614,19 +958,42 @@ export function initCanvas(stage, opts) {
     markDirty();
   });
   nodesEl.addEventListener('keydown', (e) => {
-    if (e.target.dataset.field === 'title' && e.key === 'Enter' && !e.target.closest('.node-text')) {
+    const nodeEl = e.target.closest('.node');
+    if (e.target.dataset.field === 'title' && e.key === 'Enter') {
       e.preventDefault();
       e.target.blur();
     }
     if (e.target.dataset.item !== undefined && e.key === 'Enter') {
       e.preventDefault();
-      const n = byId(e.target.closest('.node').dataset.id);
-      n.items.splice(+e.target.dataset.item + 1, 0, { text: '', done: false });
+      const n = byId(nodeEl.dataset.id);
+      const at = +e.target.dataset.item + 1;
+      n.items.splice(at, 0, { text: '', done: false });
       rerenderNode(n.id);
       markDirty();
-      nodesEl.querySelector(`[data-id="${n.id}"] [data-item="${+e.target.dataset.item + 1}"]`)?.focus();
+      elFor(n.id)?.querySelector(`[data-item="${at}"]`)?.focus();
     }
-    if (e.key === 'Escape') e.target.blur();
+    if (e.target.dataset.item !== undefined && e.key === 'Backspace' && !e.target.value) {
+      const n = byId(nodeEl.dataset.id);
+      const i = +e.target.dataset.item;
+      if (n.items.length > 1) {
+        e.preventDefault();
+        n.items.splice(i, 1);
+        rerenderNode(n.id);
+        markDirty();
+        const prev = elFor(n.id)?.querySelector(`[data-item="${Math.max(0, i - 1)}"]`);
+        if (prev) {
+          prev.focus();
+          prev.setSelectionRange(prev.value.length, prev.value.length);
+        }
+      }
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      e.target.blur();
+      if (nodeEl) select(nodeEl.dataset.id);
+      cv.focus({ preventScroll: true });
+    }
   });
   nodesEl.addEventListener('change', async (e) => {
     const el = e.target.closest('.node');
@@ -635,20 +1002,24 @@ export function initCanvas(stage, opts) {
     if (e.target.dataset.check !== undefined) {
       checkpoint();
       n.items[+e.target.dataset.check].done = e.target.checked;
-      rerenderNode(n.id);
+      el.querySelectorAll('.check-item')[+e.target.dataset.check]?.classList.toggle('done', e.target.checked);
+      const prog = el.querySelector('.check-progress');
+      if (prog) prog.textContent = `${n.items.filter((i) => i.done).length}/${n.items.length}`;
       markDirty();
     }
     if (e.target.matches('[data-upload]')) {
       const file = e.target.files[0];
       if (!file) return;
       try {
-        toast('Uploading…');
+        el.classList.add('uploading');
         const { url } = await api.upload(file);
         checkpoint();
         n.url = url;
+        if (!n.title || n.title === 'Reference') n.title = file.name.replace(/\.[^.]+$/, '').slice(0, 40);
         rerenderNode(n.id);
         markDirty();
       } catch (err) {
+        el.classList.remove('uploading');
         handleError(err);
       }
     }
@@ -662,7 +1033,7 @@ export function initCanvas(stage, opts) {
       n.items.push({ text: '', done: false });
       rerenderNode(n.id);
       markDirty();
-      nodesEl.querySelector(`[data-id="${n.id}"] [data-item="${n.items.length - 1}"]`)?.focus();
+      elFor(n.id)?.querySelector(`[data-item="${n.items.length - 1}"]`)?.focus();
     }
     const rm = e.target.closest('[data-remove-item]');
     if (rm) {
@@ -671,13 +1042,14 @@ export function initCanvas(stage, opts) {
       rerenderNode(n.id);
       markDirty();
     }
+    if (e.target.closest('[data-link-add]')) opts.onLinkRequest && opts.onLinkRequest(n.id);
   });
 
   // Titles become editable on double-click so the label stays draggable.
   function editTitle(el) {
     el.contentEditable = 'plaintext-only';
     if (el.contentEditable !== 'plaintext-only') el.contentEditable = 'true';
-    el.focus();
+    el.focus({ preventScroll: true });
     const range = document.createRange();
     range.selectNodeContents(el);
     const s = getSelection();
@@ -685,35 +1057,32 @@ export function initCanvas(stage, opts) {
     s.addRange(range);
     el.addEventListener('blur', () => el.removeAttribute('contenteditable'), { once: true });
   }
-  nodesEl.addEventListener('dblclick', (e) => {
-    const t = e.target.closest('[data-edit-title]');
-    if (t) {
-      e.stopPropagation();
-      editTitle(t);
-    }
-  });
 
   // Drop images straight onto the canvas
-  cv.addEventListener('dragover', (e) => e.preventDefault());
-  cv.addEventListener('drop', async (e) => {
-    e.preventDefault();
-    const files = [...(e.dataTransfer.files || [])].filter((f) => f.type.startsWith('image/'));
-    if (!files.length) return;
-    const pt = toWorld(e.clientX, e.clientY);
-    for (const [i, f] of files.entries()) {
-      try {
-        const { url } = await api.upload(f);
-        addNode('image', { x: pt.x + i * 30, y: pt.y + i * 30 }, { url, title: f.name.replace(/\.[^.]+$/, '').slice(0, 40) });
-      } catch (err) {
-        handleError(err);
-      }
+  cv.addEventListener('dragover', (e) => {
+    if ([...(e.dataTransfer?.types || [])].includes('Files')) {
+      e.preventDefault();
+      cv.classList.add('drop-over');
     }
+  });
+  cv.addEventListener('dragleave', (e) => {
+    if (!cv.contains(e.relatedTarget)) cv.classList.remove('drop-over');
+  });
+  cv.addEventListener('drop', (e) => {
+    e.preventDefault();
+    cv.classList.remove('drop-over');
+    const pt = toWorld(e.clientX, e.clientY);
+    addImages(e.dataTransfer.files || [], { x: pt.x + 220, y: pt.y });
+  });
+  inspoInput.addEventListener('change', () => {
+    addImages(inspoInput.files);
+    inspoInput.value = '';
   });
 
   // ---------- Note format bar ----------
   function updateFmtBar() {
     const only = selected.size === 1 ? byId([...selected][0]) : null;
-    if (!only || only.type !== 'note') {
+    if (!only || (only.type !== 'note' && only.type !== 'sticky')) {
       fmtBar && fmtBar.remove();
       fmtBar = null;
       return;
@@ -726,12 +1095,21 @@ export function initCanvas(stage, opts) {
         if (!e.target.closest('select')) e.preventDefault();
       });
       fmtBar.addEventListener('click', (e) => {
-        const b = e.target.closest('[data-cmd]');
+        const b = e.target.closest('[data-cmd], [data-color]');
         if (!b) return;
         const n = byId([...selected][0]);
-        const body = nodesEl.querySelector(`[data-id="${n.id}"] .note-body`);
+        if (!n) return;
         if (b.dataset.cmd === 'delete') return deleteSelection();
         if (b.dataset.cmd === 'duplicate') return duplicateSelection();
+        if (b.dataset.color) {
+          checkpoint();
+          n.color = b.dataset.color;
+          elFor(n.id)?.style.setProperty('--sticky', n.color);
+          markDirty();
+          return updateFmtBar();
+        }
+        const body = elFor(n.id)?.querySelector('.note-body');
+        if (!body) return;
         if (document.activeElement !== body) body.focus();
         document.execCommand(b.dataset.cmd, false, null);
         n.body = body.innerHTML;
@@ -741,13 +1119,14 @@ export function initCanvas(stage, opts) {
         const n = byId([...selected][0]);
         checkpoint();
         n.size = e.target.value;
-        rerenderNode(n.id);
-        select(n.id);
+        const body = elFor(n.id)?.querySelector('.note-body');
+        if (body) body.className = `note-body size-${n.size}`;
         markDirty();
       });
     }
-    fmtBar.innerHTML = `
-      <select aria-label="Text size">${[['s', 'Small'], ['m', 'Medium'], ['l', 'Large']].map(([k, l]) => `<option value="${k}" ${(only.size || 's') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    fmtBar.innerHTML =
+      only.type === 'note'
+        ? `<select aria-label="Text size">${[['s', 'Small'], ['m', 'Medium'], ['l', 'Large']].map(([k, l]) => `<option value="${k}" ${(only.size || 's') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <span class="sep"></span>
       <button data-cmd="bold" aria-label="Bold">${icon('bold', 'icon-sm')}</button>
       <button data-cmd="italic" aria-label="Italic">${icon('italic', 'icon-sm')}</button>
@@ -756,7 +1135,11 @@ export function initCanvas(stage, opts) {
       <button data-cmd="insertHorizontalRule" aria-label="Divider">${icon('minus', 'icon-sm')}</button>
       <span class="sep"></span>
       <button data-cmd="duplicate" aria-label="Duplicate">${icon('copy', 'icon-sm')}</button>
-      <button data-cmd="delete" aria-label="Delete note">${icon('trash', 'icon-sm')}</button>`;
+      <button data-cmd="delete" aria-label="Delete">${icon('trash', 'icon-sm')}</button>`
+        : `${STICKY_COLORS.map((c) => `<button class="swatch${(only.color || STICKY_COLORS[0]) === c ? ' on' : ''}" data-color="${c}" style="--c:${c}" aria-label="Sticky colour"></button>`).join('')}
+      <span class="sep"></span>
+      <button data-cmd="duplicate" aria-label="Duplicate">${icon('copy', 'icon-sm')}</button>
+      <button data-cmd="delete" aria-label="Delete">${icon('trash', 'icon-sm')}</button>`;
     positionFmtBar();
   }
   function positionFmtBar() {
@@ -771,25 +1154,64 @@ export function initCanvas(stage, opts) {
     fmtBar.style.top = Math.max(8, top) + 'px';
   }
 
+  // ---------- Add panel: elements, templates, quick actions ----------
+  function openAddPanel(anchor) {
+    const tpls = opts.templates || [];
+    const menu = openMenu(
+      anchor,
+      `<div class="ap-sec"><div class="ap-label">Elements</div><div class="ap-grid">${ELEMENTS.map(
+        ([type, label, ic, key]) => `<button type="button" class="ap-item" data-ap-add="${type}">${icon(ic, 'icon-sm')}<span>${esc(label)}</span><span class="kbd">${key}</span></button>`
+      ).join('')}</div></div>
+      <div class="ap-sec"><div class="ap-label">Templates</div><div class="ap-tpls">${tpls
+        .map(
+          (t) => `<button type="button" class="ap-tpl" data-ap-tpl="${esc(t.key)}"><span class="ap-tpl-pv">${dossierPreviewSvg(toPreview(t.data))}</span><span class="ap-tpl-label"><i class="ap-dot tg-${esc(t.key)}"></i>${esc(t.label)}</span></button>`
+        )
+        .join('')}</div></div>
+      <div class="ap-sec"><div class="ap-label">Quick actions</div><div class="ap-actions">
+        <button type="button" class="ap-item" data-ap-act="inspo">${icon('target', 'icon-sm')}<span>Add inspo images</span></button>
+        <button type="button" class="ap-item" data-ap-act="storm">${icon('zap', 'icon-sm')}<span>Storm ideas</span></button>
+        <button type="button" class="ap-item" data-ap-act="deliverable">${icon('flag', 'icon-sm')}<span>Add deliverable link</span></button>
+      </div></div>`,
+      { className: 'add-panel' }
+    );
+    // Open beside the toolbar rather than under the button.
+    const r = anchor.getBoundingClientRect();
+    menu.style.left = r.right + 12 + 'px';
+    menu.style.top = Math.max(12, Math.min(innerHeight - menu.offsetHeight - 12, r.top - 10)) + 'px';
+    menu.addEventListener('click', (e) => {
+      const add = e.target.closest('[data-ap-add]');
+      const tpl = e.target.closest('[data-ap-tpl]');
+      const act = e.target.closest('[data-ap-act]');
+      if (!add && !tpl && !act) return;
+      closeMenu();
+      if (add) {
+        if (add.dataset.apAdd === 'link') return opts.onLinkRequest ? opts.onLinkRequest(null) : addNode('link');
+        return addNode(add.dataset.apAdd);
+      }
+      if (tpl) {
+        const t = tpls.find((x) => x.key === tpl.dataset.apTpl);
+        if (t) {
+          insertTemplate(t.data);
+          toast(`${t.label} added`);
+        }
+        return;
+      }
+      if (act.dataset.apAct === 'inspo') inspoInput.click();
+      if (act.dataset.apAct === 'storm') opts.onStorm && opts.onStorm();
+      if (act.dataset.apAct === 'deliverable') opts.onLinkRequest && opts.onLinkRequest(null);
+    });
+  }
+
   // ---------- Toolbar & zoom ----------
   stage.querySelectorAll('[data-tool]').forEach((b) => b.addEventListener('click', () => setTool(b.dataset.tool)));
-  stage.querySelector('[data-tool-add]').addEventListener('click', (e) =>
-    openMenu(
-      e.currentTarget,
-      ADD_ITEMS.map(([type, label, ic, key]) => ({
-        html: `${esc(label)}<span class="kbd" style="margin-left:auto">${key}</span>`,
-        icon: ic,
-        onClick: () => addNode(type),
-      }))
-    )
-  );
+  stage.querySelector('[data-tool-add]').addEventListener('click', (e) => openAddPanel(e.currentTarget));
   stage.querySelector('[data-add-direct="frame"]').addEventListener('click', () => addNode('frame'));
   stage.querySelector('[data-undo]').addEventListener('click', undo);
   stage.querySelector('[data-redo]').addEventListener('click', redo);
   stage.querySelector('[data-settings]').addEventListener('click', (e) =>
     openMenu(e.currentTarget, [
       { label: 'Fit to screen', icon: 'maximize', onClick: fit },
-      { label: 'Reset zoom to 100%', icon: 'target', onClick: () => zoomAt(1, cv.clientWidth / 2, cv.clientHeight / 2) },
+      { label: 'Reset zoom to 100%', icon: 'target', onClick: () => zoomCenter(1) },
       {
         label: showGrid ? 'Hide dot grid' : 'Show dot grid',
         icon: 'grid',
@@ -803,29 +1225,34 @@ export function initCanvas(stage, opts) {
       { label: 'Keyboard shortcuts', icon: 'keyboard', onClick: showShortcuts },
     ])
   );
-  stage.querySelector('[data-zoom="in"]').addEventListener('click', () => zoomAt(view.zoom * 1.2, cv.clientWidth / 2, cv.clientHeight / 2));
-  stage.querySelector('[data-zoom="out"]').addEventListener('click', () => zoomAt(view.zoom / 1.2, cv.clientWidth / 2, cv.clientHeight / 2));
+  stage.querySelector('[data-zoom="in"]').addEventListener('click', () => zoomCenter(view.zoom * 1.2));
+  stage.querySelector('[data-zoom="out"]').addEventListener('click', () => zoomCenter(view.zoom / 1.2));
   stage.querySelector('[data-zoom="fit"]').addEventListener('click', fit);
   stage.querySelector('[data-zoom="menu"]').addEventListener('click', (e) =>
-    openMenu(e.currentTarget, [
-      ...[0.5, 0.75, 1, 1.5, 2].map((z) => ({ label: `${z * 100}%`, checked: Math.abs(view.zoom - z) < 0.01, onClick: () => zoomAt(z, cv.clientWidth / 2, cv.clientHeight / 2) })),
-      'sep',
-      { label: 'Fit to screen', onClick: fit },
-    ], { align: 'right' })
+    openMenu(
+      e.currentTarget,
+      [
+        ...[0.5, 0.75, 1, 1.5, 2].map((z) => ({ label: `${z * 100}%`, checked: Math.abs(view.zoom - z) < 0.01, onClick: () => zoomCenter(z) })),
+        'sep',
+        { label: 'Fit to screen', onClick: fit },
+      ],
+      { align: 'right' }
+    )
   );
 
   function showShortcuts() {
     const rows = [
       ['V', 'Select'], ['H / hold Space', 'Pan'], ['C', 'Connect'], ['M', 'Comment'],
-      ['P / N / S / I / L / F / T', 'Add card, note, sticky, image, checklist, frame, text'],
-      ['Double-click', 'Add a sticky'], ['⌘Z / ⇧⌘Z', 'Undo / redo'], ['⌘D', 'Duplicate'],
-      ['Delete', 'Remove selection'], ['⌘ + scroll, + / −', 'Zoom'], ['1', 'Fit to screen'], ['0', 'Zoom to 100%'],
+      ['P · N · S · I · L · F · T · D', 'Add card, note, sticky, image, checklist, frame, heading, deliverable link'],
+      ['Drag on empty canvas', 'Select several'], ['Double-click / Enter', 'Edit text'], ['Esc', 'Stop editing'],
+      ['⌘Z / ⇧⌘Z', 'Undo / redo'], ['⌘C / ⌘X / ⌘V', 'Copy, cut, paste'], ['⌘D', 'Duplicate'], ['⌘A', 'Select all'],
+      ['Delete', 'Remove selection'], ['Arrows (⇧ for 10)', 'Nudge'], ['⌘ + scroll or pinch', 'Zoom'], ['1 / 0', 'Fit / 100%'],
     ];
     openModal({
       title: 'Canvas shortcuts',
       confirm: 'Close',
       cancel: '',
-      body: rows.map(([k, v]) => `<div class="row between small"><span>${v}</span><span class="kbd">${k}</span></div>`).join(''),
+      body: rows.map(([k, v]) => `<div class="row between small" style="gap:16px;padding:3px 0"><span>${v}</span><span class="kbd">${k}</span></div>`).join(''),
     });
   }
 
@@ -834,73 +1261,130 @@ export function initCanvas(stage, opts) {
     const a = document.activeElement;
     return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable);
   };
+  let nudging = false;
+  let nudgeTimer = null;
   const onKeyDown = (e) => {
     if (document.querySelector('.modal-backdrop')) return;
+    if (e.target.closest && e.target.closest('.side, .menu')) return;
     const mod = e.metaKey || e.ctrlKey;
-    if (mod && e.key.toLowerCase() === 'z' && !typing()) {
-      e.preventDefault();
-      e.shiftKey ? redo() : undo();
-      return;
-    }
-    if (mod && e.key.toLowerCase() === 's') {
+    const k = e.key.toLowerCase();
+    if (mod && k === 's') {
       e.preventDefault();
       doSave();
       return;
     }
     if (typing()) return;
-    if (mod && e.key.toLowerCase() === 'd') {
+    if (mod && k === 'z') {
+      e.preventDefault();
+      e.shiftKey ? redo() : undo();
+      return;
+    }
+    if (mod && k === 'y') {
+      e.preventDefault();
+      redo();
+      return;
+    }
+    if (mod && k === 'd') {
       e.preventDefault();
       duplicateSelection();
       return;
     }
+    if (mod && k === 'a') {
+      e.preventDefault();
+      setSelection(data.nodes.map((n) => n.id));
+      return;
+    }
+    if (mod && (k === 'c' || k === 'x')) {
+      if (copySelection(k === 'x')) e.preventDefault();
+      return;
+    }
+    if (mod && k === 'v') {
+      // Prefer the paste event (it carries images from the system clipboard). Some
+      // browsers don't fire it without a text field focused, so fall back shortly after.
+      pasteHandled = false;
+      setTimeout(() => {
+        if (!pasteHandled) pasteClipboard();
+      }, 30);
+      return;
+    }
     if (mod) return;
-    if (e.key === ' ' && !spaceDown) {
-      spaceDown = true;
-      cv.classList.add('tool-hand');
+    if (e.key === ' ') {
+      if (!spaceDown) {
+        spaceDown = true;
+        cv.classList.add('space-pan');
+      }
       e.preventDefault();
       return;
     }
-    const map = { v: 'select', h: 'hand', c: 'connect', m: 'comment' };
-    const add = { p: 'card', n: 'note', s: 'sticky', i: 'image', l: 'checklist', f: 'frame', t: 'text' };
-    const k = e.key.toLowerCase();
-    if (map[k]) setTool(map[k]);
-    else if (add[k]) {
+    if (e.altKey) return;
+    if (KEY_TOOL[k]) setTool(KEY_TOOL[k]);
+    else if (KEY_ADD[k]) {
       e.preventDefault();
-      addNode(add[k]);
+      if (KEY_ADD[k] === 'link' && opts.onLinkRequest) opts.onLinkRequest(null);
+      else addNode(KEY_ADD[k]);
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault();
       deleteSelection();
+    } else if (e.key === 'Enter' && selected.size === 1) {
+      e.preventDefault();
+      focusNode([...selected][0]);
     } else if (e.key === 'Escape') {
+      closeMenu();
       select(null);
       setTool('select');
-    } else if (e.key === '+' || e.key === '=') zoomAt(view.zoom * 1.2, cv.clientWidth / 2, cv.clientHeight / 2);
-    else if (e.key === '-') zoomAt(view.zoom / 1.2, cv.clientWidth / 2, cv.clientHeight / 2);
-    else if (e.key === '0') zoomAt(1, cv.clientWidth / 2, cv.clientHeight / 2);
+    } else if (e.key === '+' || e.key === '=') zoomCenter(view.zoom * 1.2);
+    else if (e.key === '-') zoomCenter(view.zoom / 1.2);
+    else if (e.key === '0') zoomCenter(1);
     else if (e.key === '1') fit();
     else if (e.key.startsWith('Arrow') && selected.size) {
       e.preventDefault();
-      checkpoint();
+      // One undo step per burst of nudges, not one per key press.
+      if (!nudging) checkpoint();
+      nudging = true;
+      clearTimeout(nudgeTimer);
+      nudgeTimer = setTimeout(() => (nudging = false), 600);
       const step = e.shiftKey ? 10 : 1;
       for (const id of selected) {
         const n = byId(id);
+        if (!n) continue;
         if (e.key === 'ArrowLeft') n.x -= step;
         if (e.key === 'ArrowRight') n.x += step;
         if (e.key === 'ArrowUp') n.y -= step;
         if (e.key === 'ArrowDown') n.y += step;
+        moveEl(n);
       }
-      render();
+      scheduleEdges();
+      positionFmtBar();
       markDirty();
     }
   };
   const onKeyUp = (e) => {
     if (e.key === ' ') {
       spaceDown = false;
-      cv.classList.toggle('tool-hand', tool === 'hand');
+      cv.classList.remove('space-pan');
     }
+  };
+  let pasteHandled = true;
+  const onPaste = (e) => {
+    if (typing() || document.querySelector('.modal-backdrop')) return;
+    pasteHandled = true;
+    const files = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith('image/'));
+    if (files.length) {
+      e.preventDefault();
+      addImages(files);
+      return;
+    }
+    if (pasteClipboard()) e.preventDefault();
+  };
+  const onBlurWindow = () => {
+    spaceDown = false;
+    cv.classList.remove('space-pan');
   };
   const onResize = () => positionFmtBar();
   document.addEventListener('keydown', onKeyDown);
   document.addEventListener('keyup', onKeyUp);
+  document.addEventListener('paste', onPaste);
+  window.addEventListener('blur', onBlurWindow);
   window.addEventListener('resize', onResize);
 
   // ---------- Boot ----------
@@ -918,12 +1402,21 @@ export function initCanvas(stage, opts) {
       clearTimeout(saveTimer);
       document.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('keyup', onKeyUp);
+      document.removeEventListener('paste', onPaste);
+      window.removeEventListener('blur', onBlurWindow);
       window.removeEventListener('resize', onResize);
+      window.removeEventListener('pointerup', endGesture);
+      fmtBar && fmtBar.remove();
     },
     flush: () => doSave(),
     isDirty: () => dirty,
     setTool,
     centerPoint,
+    fit,
+    insertTemplate,
+    openInspo: () => inspoInput.click(),
+    emptyLinkId: () => (data.nodes.find((n) => n.type === 'link' && !n.url) || {}).id || null,
+    addImages,
     setPins(list) {
       pins = list;
       renderPins();
@@ -936,6 +1429,42 @@ export function initCanvas(stage, opts) {
       view.x = cv.clientWidth / 2 - x * view.zoom;
       view.y = cv.clientHeight / 2 - y * view.zoom;
       applyView();
+    },
+    // Fill an existing link card, or drop a new one in the middle of the screen.
+    setLink(nodeId, { title, url, deliverable }) {
+      let n = nodeId && byId(nodeId);
+      if (n) {
+        checkpoint();
+        Object.assign(n, { title, url, deliverable });
+        rerenderNode(n.id);
+        setSelection([n.id]);
+        markDirty();
+      } else {
+        n = addNode('link', null, { title, url, deliverable });
+      }
+      return n;
+    },
+    // Fill empty image slots first (e.g. a moodboard), then add new images.
+    fillImages(urls) {
+      if (!urls.length) return;
+      checkpoint();
+      const slots = data.nodes.filter((n) => n.type === 'image' && !n.url);
+      const rest = [];
+      urls.forEach((u, i) => {
+        const s = slots[i];
+        if (s) {
+          s.url = u.url;
+          if (u.title) s.title = u.title;
+          rerenderNode(s.id);
+        } else rest.push(u);
+      });
+      const c = centerPoint();
+      rest.forEach((u, i) => {
+        const n = { id: newId(), type: 'image', ...structuredClone(DEFAULTS.image), x: Math.round(c.x - 340 + (i % 3) * 240), y: Math.round(c.y - 100 + Math.floor(i / 3) * 210), url: u.url, title: u.title || 'Reference' };
+        data.nodes.push(n);
+        insertNodeEl(n);
+      });
+      markDirty();
     },
     addStickies(texts) {
       const c = centerPoint();
@@ -952,8 +1481,8 @@ export function initCanvas(stage, opts) {
         y: Math.round(c.y - 170 + Math.floor(i / 3) * 170),
       }));
       data.nodes.push(...made);
-      selected = new Set(made.map((m) => m.id));
-      render();
+      made.forEach(insertNodeEl);
+      setSelection(made.map((m) => m.id));
       markDirty();
     },
   };

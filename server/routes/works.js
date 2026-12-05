@@ -7,7 +7,7 @@ const { route, httpError, clean, countView } = require('../helpers');
 
 const router = express.Router();
 const KINDS = ['Digital art', 'Painting', 'Illustration', 'Photography', '3D', 'Animation', 'Film & video', 'Graphic design', 'UI/UX', 'Music', 'Writing', 'Other'];
-const GRADIENTS = ['plum', 'indigo', 'sunset', 'teal', 'ember', 'forest', 'rose'];
+const GRADIENTS = ['plum', 'indigo', 'crimson', 'lagoon', 'sunset', 'teal', 'ember', 'forest', 'rose', 'aurora'];
 
 const brief = (id) => db.prepare('SELECT id, name, handle, title, avatar_url, avatar_color FROM users WHERE id = ?').get(id);
 function credits(workId) {

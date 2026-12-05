@@ -295,6 +295,7 @@ function addColumn(table, col, def) {
   if (!cols.some((c) => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
 }
 addColumn('users', 'banner_url', "TEXT DEFAULT ''");
+addColumn('users', 'banner_gradient', "TEXT DEFAULT ''"); // lava colour for the profile banner
 addColumn('users', 'location', "TEXT DEFAULT ''");
 addColumn('users', 'website', "TEXT DEFAULT ''");
 addColumn('projects', 'views', 'INTEGER DEFAULT 0');

@@ -24,6 +24,7 @@ function publicUser(u) {
     avatar_color: u.avatar_color,
     role_field: u.role_field,
     banner_url: u.banner_url || '',
+    banner_gradient: u.banner_gradient || '',
     location: u.location || '',
     website: u.website || '',
     created_at: u.created_at,

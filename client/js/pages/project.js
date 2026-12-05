@@ -537,7 +537,7 @@ function openSupervisor(m) {
 }
 const LEVELS = ['beginner', 'intermediate', 'expert'];
 const LEVEL_LABEL = { beginner: 'Beginner', intermediate: 'Intermediate', expert: 'Expert' };
-const GRADS = ['indigo', 'sunset', 'teal', 'plum', 'rose', 'ember', 'forest'];
+const GRADS = ['indigo', 'crimson', 'lagoon', 'sunset', 'teal', 'plum', 'rose', 'ember', 'forest', 'aurora'];
 
 function renderTeam() {
   const pr = p();
@@ -590,7 +590,7 @@ function renderTeam() {
           <label class="btn btn-light btn-sm">${icon('upload', 'icon-sm')} Upload cover<input type="file" accept="image/*" class="sr-only" id="cover-file"></label>
           ${pr.cover_url ? '<button type="button" class="btn btn-light btn-sm" id="cover-clear" style="margin-left:6px">Remove</button>' : ''}
         </div>
-        <div class="field"><span class="label">Cover colour</span><div class="swatches">${GRADS.map((g) => `<button type="button" class="swatch g-${g}${g === pr.gradient ? ' active' : ''}" data-grad="${g}" aria-label="${g}"></button>`).join('')}</div></div>
+        <div class="field"><span class="label">Lava colour <span class="muted">(shown when there’s no cover image)</span></span><div class="swatches">${GRADS.map((g) => `<button type="button" class="swatch g-${g}${g === pr.gradient ? ' active' : ''}" data-grad="${g}" aria-label="${g} lava" title="${g[0].toUpperCase() + g.slice(1)}"></button>`).join('')}</div></div>
         <label class="field"><span class="label">Project name</span><input class="input" name="name" value="${esc(pr.name)}" maxlength="80"></label>
         <div class="row gap-12">
           <label class="field grow"><span class="label">Type</span><input class="input" name="type" value="${esc(pr.type)}"></label>

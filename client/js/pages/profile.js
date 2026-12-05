@@ -12,7 +12,8 @@ const handle = params().u || (currentUser && currentUser.handle);
 const wantPublic = params().view === 'public';
 if (!handle) location.replace('/login.html');
 
-const GRADS = ['aurora', 'plum', 'sunset', 'teal', 'indigo', 'rose', 'ember', 'forest'];
+const GRADS = ['indigo', 'crimson', 'lagoon', 'plum', 'sunset', 'teal', 'rose', 'ember', 'forest', 'aurora'];
+const bannerLava = (u) => u.banner_gradient || GRADS[u.id % GRADS.length];
 const fmt = (n) => (n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + 'k' : String(n || 0));
 const joined = (s) => {
   const d = new Date(String(s || '').replace(' ', 'T') + (String(s).includes('Z') ? '' : 'Z'));
@@ -40,7 +41,7 @@ function render() {
   const u = d.user;
   document.title = `${u.name} (@${u.handle}) · Atelier`;
   $('#topbar .crumbs').innerHTML = `<a href="/gallery.html?tab=creators">Creators</a>${icon('chevronRight')}<span class="current">@${esc(u.handle)}</span>`;
-  const grad = GRADS[u.id % GRADS.length];
+  const grad = bannerLava(u);
   const counts = { works: d.works.length, projects: d.projects.length, contributions: d.contributions.length };
   if (!counts[tab] && tab !== 'works') tab = 'works';
 
@@ -163,18 +164,21 @@ function editProfile() {
   const u = d.user;
   let banner = u.banner_url || '';
   let av = u.avatar_url || '';
+  let lava = bannerLava(u);
   openModal({
     title: 'Edit profile',
     wide: true,
     confirm: 'Save',
     body: `
       <div class="ep-media">
-        <label class="ep-banner ${banner ? 'has-img' : 'g-' + GRADS[u.id % GRADS.length]}" id="ep-banner" ${banner ? `style="background-image:url('${esc(banner)}')"` : ''}>
+        <label class="ep-banner ${banner ? 'has-img' : 'g-' + lava}" id="ep-banner" ${banner ? `style="background-image:url('${esc(banner)}')"` : ''}>
           <span class="ep-cam">${icon('camera')}</span><input type="file" accept="image/*" class="sr-only" id="ep-banner-in" aria-label="Upload banner"></label>
         <label class="ep-avatar" id="ep-avatar">${avatar({ ...u, avatar_url: av }, 'xl')}<span class="ep-cam">${icon('camera')}</span>
           <input type="file" accept="image/*" class="sr-only" id="ep-avatar-in" aria-label="Upload photo"></label>
         ${banner ? `<button type="button" class="btn btn-ghost btn-sm ep-rm" id="ep-rm-banner">Remove banner</button>` : ''}
       </div>
+      <div class="field"><span class="label">Banner lava colour <span class="muted">(shown when there’s no banner image)</span></span>
+        <div class="ep-swatches">${GRADS.map((g) => `<button type="button" class="ep-swatch g-${g}${g === lava ? ' active' : ''}" data-lava="${g}" aria-label="${g} lava" title="${g[0].toUpperCase() + g.slice(1)}"></button>`).join('')}</div></div>
       <label class="field"><span class="label">Name</span><input class="input" name="name" maxlength="80" value="${esc(u.name)}" required></label>
       <label class="field"><span class="label">Title</span><input class="input" name="title" maxlength="80" value="${esc(u.title || '')}" placeholder="e.g. Illustrator & animator"></label>
       <label class="field"><span class="label">Bio</span><textarea class="textarea" name="bio" rows="3" maxlength="280">${esc(u.bio || '')}</textarea></label>
@@ -206,10 +210,18 @@ function editProfile() {
           el.querySelector('#ep-avatar .avatar').outerHTML = avatar({ ...u, avatar_url: url }, 'xl');
         })
       );
+      el.querySelectorAll('[data-lava]').forEach((b) =>
+        b.addEventListener('click', () => {
+          lava = b.dataset.lava;
+          el.querySelectorAll('[data-lava]').forEach((x) => x.classList.toggle('active', x === b));
+          const ban = el.querySelector('#ep-banner');
+          if (!banner) ban.className = 'ep-banner g-' + lava;
+        })
+      );
       el.querySelector('#ep-rm-banner')?.addEventListener('click', (e) => {
         banner = '';
         const b = el.querySelector('#ep-banner');
-        b.className = 'ep-banner g-' + GRADS[u.id % GRADS.length];
+        b.className = 'ep-banner g-' + lava;
         b.style.backgroundImage = '';
         e.target.remove();
       });
@@ -222,6 +234,7 @@ function editProfile() {
         location: f.location.value,
         website: f.website.value,
         banner_url: banner,
+        banner_gradient: lava,
         avatar_url: av,
       });
       toast('Profile saved');

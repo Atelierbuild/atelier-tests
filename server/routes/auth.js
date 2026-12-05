@@ -80,6 +80,10 @@ router.patch(
   requireAuth,
   route((req, res) => {
     const fields = ['name', 'title', 'bio', 'avatar_url', 'role_field', 'banner_url', 'location'];
+    const LAVA = ['indigo', 'crimson', 'lagoon', 'sunset', 'teal', 'plum', 'rose', 'ember', 'forest', 'aurora'];
+    if (req.body.banner_gradient !== undefined && (LAVA.includes(req.body.banner_gradient) || req.body.banner_gradient === '')) {
+      db.prepare('UPDATE users SET banner_gradient = ? WHERE id = ?').run(req.body.banner_gradient, req.user.id);
+    }
     const updates = {};
     for (const f of fields) if (req.body[f] !== undefined) updates[f] = clean(req.body[f], f === 'bio' ? 600 : 200);
     if (req.body.website !== undefined) {

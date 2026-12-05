@@ -20,7 +20,7 @@ const {
 const router = express.Router();
 
 const PROJECT_COLORS = ['#f5b301', '#c084fc', '#38bdf8', '#34d399', '#fb7185', '#f97316'];
-const GRADIENTS = ['indigo', 'sunset', 'teal', 'plum', 'ember', 'forest'];
+const GRADIENTS = ['indigo', 'crimson', 'lagoon', 'sunset', 'teal', 'plum', 'ember', 'forest'];
 const DEFAULT_PHASES = ['Pre Production Phase', 'Production Phase', 'Post Production Phase'];
 
 function members(projectId) {

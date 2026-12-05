@@ -121,7 +121,7 @@ function seed() {
     logline: 'Basics: an AI reasoning engine that helps teams think through hard problems.',
     team: 'Team Diurnal',
     color: '#f5b301',
-    gradient: 'ember',
+    gradient: 'lagoon',
     year: '2026',
     days: 90,
     public: 1,
@@ -196,7 +196,7 @@ function seed() {
   const gheist = addProject.run({
     owner: ids.carlo, name: 'Project Gheist', type: 'Animated series', category: 'Visual Art',
     description: 'One-season animated TV series.', logline: 'A haunted city, one season.', team: 'Team Gheist',
-    color: '#fb7185', gradient: 'rose', year: '2026', days: 300, public: 1, notes: '[]', methodology: '[]',
+    color: '#fb7185', gradient: 'crimson', year: '2026', days: 300, public: 1, notes: '[]', methodology: '[]',
   }).lastInsertRowid;
   addMember.run(gheist, ids.carlo, 'Creator');
   addPhase.run(gheist, 'Development', 0);

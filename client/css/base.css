@@ -688,32 +688,81 @@ button.chip:hover {
   background: var(--c, #f5b301);
 }
 
-/* ---------- Gradients (stand-ins for cover art) ---------- */
-.g-indigo {
-  background: linear-gradient(135deg, #1e2a78 0%, #3b4bd8 55%, #6d7cf2 100%);
+/* ---------- Lava lamp palettes (stand-ins for cover art) ----------
+   Each g-<name> sets a base colour and three blob colours (middle → rim). js/lava.js adds
+   the moving blobs; without it (or on tiny elements) the same colours show as a still
+   lava picture. */
+.g-indigo { --l-bg: #120e6a; --l1: #1d2ee6; --l2: #7b2fe0; --l3: #ff3d5e; }
+.g-crimson { --l-bg: #5a0000; --l1: #c20018; --l2: #e0197a; --l3: #8be01e; }
+.g-sunset { --l-bg: #7a1410; --l1: #e8112d; --l2: #f97316; --l3: #ffe14d; }
+.g-teal { --l-bg: #062f36; --l1: #11717c; --l2: #1fb8b0; --l3: #c3ff9e; }
+.g-plum { --l-bg: #1f1640; --l1: #4b36a8; --l2: #a04fe0; --l3: #ffa3d6; }
+.g-rose { --l-bg: #5c1736; --l1: #c2416e; --l2: #ff7a9c; --l3: #ffd9a8; }
+.g-ember { --l-bg: #170904; --l1: #6e2a0c; --l2: #d4561a; --l3: #ffc35c; }
+.g-forest { --l-bg: #07170f; --l1: #1d4a35; --l2: #3c9a62; --l3: #d6f56b; }
+.g-aurora { --l-bg: #ece8ff; --l1: #8fd8ff; --l2: #c9a6ff; --l3: #ffb3d4; }
+.g-lagoon { --l-bg: #03203f; --l1: #0a5bd6; --l2: #18c0d8; --l3: #b6ff6e; }
+:is(.g-indigo, .g-crimson, .g-sunset, .g-teal, .g-plum, .g-rose, .g-ember, .g-forest, .g-aurora, .g-lagoon) {
+  background:
+    radial-gradient(55% 60% at 18% 22%, var(--l2) 0%, var(--l1) 45%, transparent 72%),
+    radial-gradient(50% 55% at 85% 78%, var(--l3) 0%, var(--l2) 30%, var(--l1) 55%, transparent 75%),
+    radial-gradient(30% 30% at 75% 20%, var(--l3) 0%, transparent 70%),
+    var(--l-bg);
 }
-.g-sunset {
-  background: linear-gradient(135deg, #f59e0b 0%, #f97316 45%, #e11d48 100%);
+.lava-host {
+  isolation: isolate;
+  overflow: hidden;
+  /* the lava's base colour wins over a card's own placeholder background */
+  background: var(--l-bg) !important;
 }
-.g-teal {
-  background: linear-gradient(135deg, #1f6f78 0%, #3c9aa0 60%, #77c4c3 100%);
+.lava {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
 }
-.g-plum {
-  background: linear-gradient(135deg, #3b2f5c 0%, #5b4b8a 60%, #8a76b8 100%);
+.lava i {
+  position: absolute;
+  display: block;
+  aspect-ratio: 1;
+  border-radius: 43% 57% 62% 38% / 46% 38% 62% 54%;
+  /* blue middle, purple body, glowing rim, like a lava lamp blob */
+  background: radial-gradient(circle at 42% 40%, var(--l1) 0%, var(--l1) 28%, var(--l2) 62%, var(--l3) 88%);
+  box-shadow: inset 0 0 24px color-mix(in srgb, var(--l3) 55%, transparent);
+  animation: lava-a 22s ease-in-out var(--lava-t, 0s) infinite alternate;
+  animation-play-state: paused;
+  will-change: transform;
 }
-.g-rose {
-  background: linear-gradient(135deg, #b0577a 0%, #d97b8f 55%, #f2b0a6 100%);
+.lava-on > .lava i {
+  animation-play-state: running;
 }
-.g-ember {
-  background: linear-gradient(160deg, #2b160c 0%, #6b3417 55%, #b5521d 100%);
+.lava i:nth-child(1) { width: 62%; left: -22%; top: -42%; }
+.lava i:nth-child(2) { width: 52%; right: -20%; top: 4%; animation-name: lava-b; animation-duration: 26s; border-radius: 58% 42% 35% 65% / 52% 60% 40% 48%; }
+.lava i:nth-child(3) { width: 74%; left: 22%; bottom: -66%; animation-name: lava-c; animation-duration: 30s; border-radius: 40% 60% 55% 45% / 38% 46% 54% 62%; }
+.lava i:nth-child(4) { width: 22%; left: -4%; bottom: 6%; animation-name: lava-b; animation-duration: 18s; }
+.lava i:nth-child(5) { width: 7%; left: 44%; top: 10%; animation-name: lava-c; animation-duration: 14s; border-radius: 50%; }
+@keyframes lava-a {
+  0% { transform: translate(0, 0) rotate(0deg) scale(1); }
+  35% { transform: translate(18%, 22%) rotate(70deg) scale(1.08); }
+  70% { transform: translate(6%, 40%) rotate(150deg) scale(0.94); }
+  100% { transform: translate(28%, 14%) rotate(220deg) scale(1.05); }
 }
-.g-forest {
-  background: linear-gradient(160deg, #0f1f1a 0%, #24433a 55%, #5b7b6a 100%);
+@keyframes lava-b {
+  0% { transform: translate(0, 0) rotate(0deg) scale(1); }
+  40% { transform: translate(-24%, 30%) rotate(-80deg) scale(1.12); }
+  100% { transform: translate(-10%, 62%) rotate(-190deg) scale(0.92); }
 }
-.g-aurora {
-  background: radial-gradient(120% 90% at 10% 10%, #ffd6e8 0%, transparent 55%),
-    radial-gradient(90% 90% at 90% 30%, #c9f0ff 0%, transparent 60%),
-    radial-gradient(90% 90% at 40% 100%, #e6dcff 0%, transparent 60%), #fff;
+@keyframes lava-c {
+  0% { transform: translate(0, 0) rotate(0deg) scale(1); }
+  50% { transform: translate(-18%, -30%) rotate(110deg) scale(1.06); }
+  100% { transform: translate(12%, -48%) rotate(200deg) scale(0.96); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lava i {
+    animation: none;
+  }
 }
 .cover {
   background-size: cover;

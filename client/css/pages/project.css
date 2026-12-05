@@ -530,3 +530,13 @@ input.switch:checked {
 .role-row {
   align-items: flex-start;
 }
+/* Lava colour swatches are big enough to move, so you see the real effect */
+.swatch {
+  width: 58px;
+  height: 40px;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+.swatch.active {
+  outline-color: var(--pink);
+}

@@ -433,3 +433,10 @@
   width: 100%;
   height: auto;
 }
+/* Safari splits flex boxes across columns despite break-inside; inline boxes never split */
+.work-wall > .work-card,
+.work-wall > .add-tile {
+  display: inline-flex;
+  width: 100%;
+  vertical-align: top;
+}

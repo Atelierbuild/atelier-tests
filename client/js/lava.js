@@ -54,6 +54,8 @@
     // A different starting point for each element, so neighbouring cards don't move in step.
     layer.style.setProperty('--lava-t', -Math.round(Math.random() * 30) + 's');
     el.insertBefore(layer, el.firstChild);
+    var w = el.offsetWidth || 300;
+    layer.setAttribute('data-size', w < 160 ? 's' : w > 640 ? 'l' : 'm');
     el.classList.add('lava-host');
     if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
     if (io) io.observe(el);
@@ -67,7 +69,29 @@
     for (var i = 0; i < list.length; i++) attach(list[i]);
   }
 
+  // "Gooey" filters: blur the blobs, then cut the blur back to a sharp edge. Where two
+  // blobs come close, their blurs overlap and they flow into each other like liquid.
+  // Three strengths, so small icons and wide banners both look right.
+  function addFilters() {
+    if (document.getElementById('lava-goo-m')) return;
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('width', '0');
+    svg.setAttribute('height', '0');
+    svg.style.position = 'absolute';
+    svg.innerHTML = [['s', 5, 14, -6], ['m', 11, 22, -10], ['l', 18, 26, -12]]
+      .map(function (f) {
+        return '<filter id="lava-goo-' + f[0] + '" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">' +
+          '<feGaussianBlur in="SourceGraphic" stdDeviation="' + f[1] + '" result="b"/>' +
+          '<feColorMatrix in="b" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 ' + f[2] + ' ' + f[3] + '" result="g"/>' +
+          '<feComposite in="SourceGraphic" in2="g" operator="atop"/></filter>';
+      })
+      .join('');
+    document.body.appendChild(svg);
+  }
+
   function start() {
+    addFilters();
     scan(document.body);
     new MutationObserver(function (muts) {
       for (var i = 0; i < muts.length; i++) {

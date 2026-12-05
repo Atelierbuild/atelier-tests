@@ -282,8 +282,13 @@ html[data-theme='dark'] .preview-banner strong {
   outline-offset: 2px;
 }
 /* Wide banner: smaller blobs so it reads as a lava lamp, not one big shape */
-.xp-banner .lava i:nth-child(1) { width: 36%; top: -60%; }
-.xp-banner .lava i:nth-child(2) { width: 30%; }
-.xp-banner .lava i:nth-child(3) { width: 42%; bottom: -110%; }
-.xp-banner .lava i:nth-child(4) { width: 12%; }
-.xp-banner .lava i:nth-child(5) { width: 4%; }
+.xp-banner .lava i:nth-child(1) { width: 24%; }
+.xp-banner .lava i:nth-child(2) { width: 20%; }
+.xp-banner .lava i:nth-child(3) { width: 28%; top: 50%; }
+.xp-banner .lava i:nth-child(4) { width: 10%; }
+.xp-banner .lava i:nth-child(5) { width: 6%; }
+/* The banner is its own layer now (lava), so lift the avatar above it */
+.xp-avatar {
+  position: relative;
+  z-index: 2;
+}

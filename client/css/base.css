@@ -716,48 +716,48 @@ button.chip:hover {
   background: var(--l-bg) !important;
 }
 .lava {
+  /* a little bigger than the card, so blobs leaving the edge don't get a soft rim */
   position: absolute;
-  inset: 0;
+  inset: -12%;
   z-index: -1;
-  overflow: hidden;
-  border-radius: inherit;
   pointer-events: none;
+  filter: url(#lava-goo-m);
 }
+.lava[data-size='s'] { filter: url(#lava-goo-s); }
+.lava[data-size='l'] { filter: url(#lava-goo-l); }
 .lava i {
   position: absolute;
   display: block;
   aspect-ratio: 1;
   border-radius: 43% 57% 62% 38% / 46% 38% 62% 54%;
-  /* blue middle, purple body, glowing rim, like a lava lamp blob */
-  background: radial-gradient(circle at 42% 40%, var(--l1) 0%, var(--l1) 28%, var(--l2) 62%, var(--l3) 88%);
-  box-shadow: inset 0 0 24px color-mix(in srgb, var(--l3) 55%, transparent);
-  animation: lava-a 22s ease-in-out var(--lava-t, 0s) infinite alternate;
+  /* deep middle, bright body, glowing rim, like the wax in a lava lamp */
+  background: radial-gradient(circle at 45% 42%, var(--l1) 0%, var(--l1) 26%, var(--l2) 60%, var(--l3) 86%);
+  animation:
+    lava-rise var(--dur, 24s) ease-in-out var(--lava-t, 0s) infinite alternate,
+    lava-wobble var(--wob, 9s) ease-in-out var(--lava-t, 0s) infinite alternate;
   animation-play-state: paused;
-  will-change: transform;
+  will-change: transform, border-radius;
 }
 .lava-on > .lava i {
   animation-play-state: running;
 }
-.lava i:nth-child(1) { width: 62%; left: -22%; top: -42%; }
-.lava i:nth-child(2) { width: 52%; right: -20%; top: 4%; animation-name: lava-b; animation-duration: 26s; border-radius: 58% 42% 35% 65% / 52% 60% 40% 48%; }
-.lava i:nth-child(3) { width: 74%; left: 22%; bottom: -66%; animation-name: lava-c; animation-duration: 30s; border-radius: 40% 60% 55% 45% / 38% 46% 54% 62%; }
-.lava i:nth-child(4) { width: 22%; left: -4%; bottom: 6%; animation-name: lava-b; animation-duration: 18s; }
-.lava i:nth-child(5) { width: 7%; left: 44%; top: 10%; animation-name: lava-c; animation-duration: 14s; border-radius: 50%; }
-@keyframes lava-a {
-  0% { transform: translate(0, 0) rotate(0deg) scale(1); }
-  35% { transform: translate(18%, 22%) rotate(70deg) scale(1.08); }
-  70% { transform: translate(6%, 40%) rotate(150deg) scale(0.94); }
-  100% { transform: translate(28%, 14%) rotate(220deg) scale(1.05); }
+/* Blobs rise and sink across the card, passing close enough to merge and split again */
+.lava i:nth-child(1) { width: 46%; left: 6%;  top: 8%;  --dur: 26s; --wob: 9s;  --x1: 8%;   --y1: 55%;  --x2: 22%;  --y2: -10%; }
+.lava i:nth-child(2) { width: 38%; left: 52%; top: 46%; --dur: 21s; --wob: 7s;  --x1: -30%; --y1: -60%; --x2: -8%;  --y2: 20%; }
+.lava i:nth-child(3) { width: 54%; left: 30%; top: 70%; --dur: 30s; --wob: 11s; --x1: 12%;  --y1: -48%; --x2: -24%; --y2: -18%; }
+.lava i:nth-child(4) { width: 20%; left: 18%; top: 62%; --dur: 17s; --wob: 6s;  --x1: 70%;  --y1: -120%; --x2: 30%; --y2: -40%; }
+.lava i:nth-child(5) { width: 12%; left: 64%; top: 14%; --dur: 15s; --wob: 5s;  --x1: -90%; --y1: 160%; --x2: -40%; --y2: 60%; }
+@keyframes lava-rise {
+  0% { transform: translate(0, 0) scale(1); }
+  45% { transform: translate(var(--x1), var(--y1)) scale(1.12, 0.92); }
+  100% { transform: translate(var(--x2), var(--y2)) scale(0.92, 1.1); }
 }
-@keyframes lava-b {
-  0% { transform: translate(0, 0) rotate(0deg) scale(1); }
-  40% { transform: translate(-24%, 30%) rotate(-80deg) scale(1.12); }
-  100% { transform: translate(-10%, 62%) rotate(-190deg) scale(0.92); }
-}
-@keyframes lava-c {
-  0% { transform: translate(0, 0) rotate(0deg) scale(1); }
-  50% { transform: translate(-18%, -30%) rotate(110deg) scale(1.06); }
-  100% { transform: translate(12%, -48%) rotate(200deg) scale(0.96); }
+/* the outline keeps changing, so it reads as liquid rather than a turning shape */
+@keyframes lava-wobble {
+  0% { border-radius: 43% 57% 62% 38% / 46% 38% 62% 54%; }
+  33% { border-radius: 58% 42% 36% 64% / 55% 61% 39% 45%; }
+  66% { border-radius: 38% 62% 54% 46% / 40% 52% 48% 60%; }
+  100% { border-radius: 52% 48% 44% 56% / 62% 42% 58% 38%; }
 }
 @media (prefers-reduced-motion: reduce) {
   .lava i {

@@ -1057,3 +1057,35 @@ html[data-theme='dark'] .spring-hero {
     transform: rotate(360deg);
   }
 }
+
+/* Header: lava lamp behind the title, with a soft dark pool so the text stays readable */
+.spring-hero.lava-host,
+html[data-theme='dark'] .spring-hero.lava-host {
+  border: 0;
+  color: #fff;
+  min-height: 260px;
+}
+.spring-hero.lava-host h1 {
+  color: #fff;
+  text-shadow: 0 2px 24px rgba(0, 0, 0, 0.35);
+}
+.spring-hero.lava-host .crumb,
+.spring-hero.lava-host .crumb strong {
+  color: rgba(255, 255, 255, 0.85);
+}
+.spring-hero.lava-host p {
+  color: rgba(255, 255, 255, 0.88);
+}
+.spring-hero.lava-host .spring-hero-copy::before {
+  content: '';
+  position: absolute;
+  inset: -50px -120px;
+  z-index: -1;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--l-bg) 75%, transparent), transparent);
+  pointer-events: none;
+}
+.spring-hero .lava i:nth-child(1) { width: 26%; }
+.spring-hero .lava i:nth-child(2) { width: 22%; }
+.spring-hero .lava i:nth-child(3) { width: 30%; }
+.spring-hero .lava i:nth-child(4) { width: 11%; }
+.spring-hero .lava i:nth-child(5) { width: 6%; }

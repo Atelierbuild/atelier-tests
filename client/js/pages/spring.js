@@ -7,7 +7,7 @@ import { FIELD_ICON } from '../spring-shared.js';
 await mountShell({ active: 'spring', publicPage: true, search: true });
 
 $('#content').innerHTML = `
-  <section class="spring-hero">
+  <section class="spring-hero g-indigo">
     <div class="spring-hero-copy">
       <div class="crumb">Spring / <strong>Atelier</strong></div>
       <h1>Spring<br>by<br>Atelier</h1>

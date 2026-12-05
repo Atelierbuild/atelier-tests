@@ -1097,3 +1097,96 @@ html[data-theme='dark'] .spring-hero.lava-host {
 .spring-hero {
   transition: --l-bg 3.5s ease, --l1 3.5s ease, --l2 3.5s ease, --l3 3.5s ease;
 }
+
+/* ---------- Spring blossoms over the header lava ---------- */
+.spring-flora {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  --petal: color-mix(in srgb, #fff 70%, var(--l3));
+  --petal-2: color-mix(in srgb, #fff 45%, var(--l2));
+}
+.spring-hero-copy {
+  z-index: 1;
+}
+/* falling petals: the outer span falls and drifts sideways, the inner one flutters */
+.petal {
+  position: absolute;
+  top: -40px;
+  width: var(--s);
+  height: var(--s);
+  opacity: var(--o);
+  animation: petal-fall var(--fall) linear var(--delay) infinite;
+}
+.petal i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  animation: petal-flutter calc(var(--fall) / 3) ease-in-out var(--delay) infinite alternate;
+}
+.petal svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: var(--petal);
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.25));
+}
+.petal:nth-child(3n) svg {
+  fill: var(--petal-2);
+}
+@keyframes petal-fall {
+  0% { transform: translate(0, 0); }
+  100% { transform: translate(var(--drift), 340px); }
+}
+@keyframes petal-flutter {
+  0% { transform: rotate(calc(var(--spin) * -30deg)) rotateX(0deg) translateX(-8px); }
+  50% { transform: rotate(calc(var(--spin) * 40deg)) rotateX(55deg) translateX(10px); }
+  100% { transform: rotate(calc(var(--spin) * 120deg)) rotateX(10deg) translateX(-6px); }
+}
+/* blossoms at the edges, slowly turning and breathing */
+.bloom {
+  position: absolute;
+  width: var(--b);
+  height: var(--b);
+  opacity: 0.55;
+  animation: bloom-turn 40s linear infinite;
+}
+.bloom svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  animation: bloom-breathe 6s ease-in-out infinite alternate;
+}
+.bloom path {
+  fill: var(--petal);
+  fill-opacity: 0.85;
+  stroke: color-mix(in srgb, #fff 40%, var(--l3));
+  stroke-width: 1;
+}
+.bloom .core {
+  fill: var(--l3);
+}
+.bloom .dot {
+  fill: #fff6c4;
+}
+@keyframes bloom-turn {
+  to { transform: rotate(360deg); }
+}
+@keyframes bloom-breathe {
+  0% { transform: scale(0.92); }
+  100% { transform: scale(1.06); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .petal,
+  .petal i,
+  .bloom,
+  .bloom svg {
+    animation: none;
+  }
+  .petal {
+    top: auto;
+    bottom: 20%;
+  }
+}

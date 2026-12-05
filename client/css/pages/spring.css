@@ -1089,3 +1089,11 @@ html[data-theme='dark'] .spring-hero.lava-host {
 .spring-hero .lava i:nth-child(3) { width: 30%; }
 .spring-hero .lava i:nth-child(4) { width: 11%; }
 .spring-hero .lava i:nth-child(5) { width: 6%; }
+/* Let the lava palette fade from one colour set to the next */
+@property --l-bg { syntax: '<color>'; inherits: true; initial-value: #120e6a; }
+@property --l1 { syntax: '<color>'; inherits: true; initial-value: #1d2ee6; }
+@property --l2 { syntax: '<color>'; inherits: true; initial-value: #7b2fe0; }
+@property --l3 { syntax: '<color>'; inherits: true; initial-value: #ff3d5e; }
+.spring-hero {
+  transition: --l-bg 3.5s ease, --l1 3.5s ease, --l2 3.5s ease, --l3 3.5s ease;
+}

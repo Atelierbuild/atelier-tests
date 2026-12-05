@@ -7,7 +7,7 @@ import { FIELD_ICON } from '../spring-shared.js';
 await mountShell({ active: 'spring', publicPage: true, search: true });
 
 $('#content').innerHTML = `
-  <section class="spring-hero g-indigo">
+  <section class="spring-hero g-crimson" id="spring-hero">
     <div class="spring-hero-copy">
       <div class="crumb">Spring / <strong>Atelier</strong></div>
       <h1>Spring<br>by<br>Atelier</h1>
@@ -24,6 +24,20 @@ $('#content').innerHTML = `
   <div class="fields" id="fields"></div>`;
 
 attachMic($('#field-mic'), $('#field-q'));
+
+// The header's lava starts in Crimson, then drifts to a new colour every few seconds.
+// The colour change is a smooth fade (the palette variables are animatable, see spring.css).
+const HERO_LAVA = ['crimson', 'indigo', 'lagoon', 'sunset', 'plum', 'teal', 'rose', 'ember', 'forest'];
+let heroLava = 'crimson';
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  setInterval(() => {
+    const hero = $('#spring-hero');
+    if (!hero || document.hidden) return;
+    const next = HERO_LAVA.filter((x) => x !== heroLava)[Math.floor(Math.random() * (HERO_LAVA.length - 1))];
+    hero.classList.replace(`g-${heroLava}`, `g-${next}`);
+    heroLava = next;
+  }, 9000);
+}
 
 const card = (f) => `<a class="field-card${f.selected ? ' selected' : ''}" href="/spring-field.html?f=${esc(f.slug)}" data-slug="${esc(f.slug)}">
     <span class="thumb g-${esc(f.gradient)}">${icon(FIELD_ICON[f.icon] || 'sparkles', 'icon-lg')}</span>

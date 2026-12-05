@@ -716,15 +716,24 @@ button.chip:hover {
   background: var(--l-bg) !important;
 }
 .lava {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  /* makes Safari clip to the rounded corners */
+  -webkit-mask-image: -webkit-radial-gradient(white, black);
+  transform: translateZ(0);
+}
+.lava-goo {
   /* a little bigger than the card, so blobs leaving the edge don't get a soft rim */
   position: absolute;
   inset: -12%;
-  z-index: -1;
-  pointer-events: none;
   filter: url(#lava-goo-m);
 }
-.lava[data-size='s'] { filter: url(#lava-goo-s); }
-.lava[data-size='l'] { filter: url(#lava-goo-l); }
+.lava-goo[data-size='s'] { filter: url(#lava-goo-s); }
+.lava-goo[data-size='l'] { filter: url(#lava-goo-l); }
 .lava i {
   position: absolute;
   display: block;

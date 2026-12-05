@@ -4,6 +4,19 @@ import { mountShell } from '../layout.js';
 import { $, $$, esc, params, skeletonCards, emptyState, handleError } from '../ui.js';
 import { projectCard } from '../tasks-shared.js';
 
+// Show at most three roles per card (the ones matching your field first), then "+N more".
+const MAX_ROLES = 3;
+function roleTags(p, score) {
+  const sorted = [...p.roles].sort((a, b) => score({ roles: [b] }) - score({ roles: [a] }));
+  const tag = (r) =>
+    `<span class="tag role-tag${score({ roles: [r] }) ? ' role-match' : ''}"><strong>${esc(r.title)}</strong><span>${[r.terms, r.level ? r.level[0].toUpperCase() + r.level.slice(1) : ''].filter(Boolean).map(esc).join(' · ')}</span></span>`;
+  const extra = sorted.length - MAX_ROLES;
+  return (
+    sorted.slice(0, MAX_ROLES).map(tag).join('') +
+    (extra > 0 ? `<a class="tag role-more" href="/public.html?id=${p.id}#roles" title="${esc(sorted.slice(MAX_ROLES).map((r) => r.title).join(', '))}">+${extra} more role${extra === 1 ? '' : 's'}</a>` : '')
+  );
+}
+
 const user = await mountShell({ active: 'discover', publicPage: true });
 const CATS = [['all', 'Discover'], ['Film', 'Film'], ['Visual Art', 'Visual Art'], ['Technology', 'Technology'], ['Music', 'Music']];
 let cat = CATS.some(([k]) => k === params().category) ? params().category : 'all';
@@ -38,7 +51,7 @@ async function load() {
       ? projects
           .map(
             (p) => `<div class="open-card">${projectCard(p)}
-              <div class="roles">${p.roles.length ? p.roles.map((r) => `<span class="tag role-tag${score({ roles: [r] }) ? ' role-match' : ''}"><strong>${esc(r.title)}</strong><span>${[r.terms, r.level ? r.level[0].toUpperCase() + r.level.slice(1) : ''].filter(Boolean).map(esc).join(' · ')}</span></span>`).join('') : '<span class="tiny muted">No open roles right now</span>'}</div></div>`
+              <div class="roles">${p.roles.length ? roleTags(p, score) : '<span class="tiny muted">No open roles right now</span>'}</div></div>`
           )
           .join('')
       : `<div style="grid-column:1/-1">${emptyState('compass', q ? 'No matches' : 'Nothing here yet', q ? 'Try a different search.' : 'No public projects in this category yet.')}</div>`;

@@ -82,3 +82,16 @@
 .role-match.role-tag strong {
   color: var(--pink);
 }
+.open-card .roles .role-more {
+  height: auto;
+  min-height: 24px;
+  padding: 4px 11px;
+  border-radius: 12px;
+  border-style: dashed;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.open-card .roles .role-more:hover {
+  border-color: var(--pink);
+  color: var(--pink);
+}

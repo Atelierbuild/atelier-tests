@@ -50,12 +50,14 @@
     var layer = document.createElement('span');
     layer.className = 'lava';
     layer.setAttribute('aria-hidden', 'true');
-    layer.innerHTML = '<i></i><i></i><i></i><i></i><i></i>';
+    // Outer span clips to the card; the inner one holds the filter. Safari doesn't clip a
+    // filtered element by its parent's rounded overflow, so the two jobs are kept apart.
+    layer.innerHTML = '<span class="lava-goo"><i></i><i></i><i></i><i></i><i></i></span>';
     // A different starting point for each element, so neighbouring cards don't move in step.
     layer.style.setProperty('--lava-t', -Math.round(Math.random() * 30) + 's');
     el.insertBefore(layer, el.firstChild);
     var w = el.offsetWidth || 300;
-    layer.setAttribute('data-size', w < 160 ? 's' : w > 640 ? 'l' : 'm');
+    layer.firstChild.setAttribute('data-size', w < 160 ? 's' : w > 640 ? 'l' : 'm');
     el.classList.add('lava-host');
     if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
     if (io) io.observe(el);

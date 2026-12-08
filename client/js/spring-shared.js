@@ -21,8 +21,7 @@ export function lessonCard(l) {
 
 export function academyNav(field, lessons, active = null) {
   return `<nav class="academy-nav" aria-label="Spring navigation">
-    <a class="sb-link" href="/help.html">${icon('help', 'icon-sm')}<span>Help Center</span></a>
-    <div class="sb-label" style="margin-top:8px">Academy</div>
+    <div class="sb-label">Academy</div>
     <a class="sb-link${active === null ? ' active' : ''}" href="/spring-field.html?f=${esc(field.slug)}">${icon('home', 'icon-sm')}<span>Overview</span></a>
     <a class="sb-link" href="/spring.html">${icon('grid', 'icon-sm')}<span>All fields</span>${icon('chevronRight')}</a>
     <div class="sb-label" style="margin-top:8px">Path · ${esc(field.name)}</div>
@@ -35,5 +34,6 @@ export function academyNav(field, lessons, active = null) {
     <div class="sb-sep"></div>
     <a class="sb-link" href="/help.html#webinars">${icon('video', 'icon-sm')}<span>Webinars</span></a>
     <a class="sb-link${active === 'group' ? ' active' : ''}" href="/spring-group.html?f=${esc(field.slug)}">${icon('users', 'icon-sm')}<span>Your group</span><span class="nav-hint">20</span></a>
+    <a class="sb-link" href="/help.html">${icon('help', 'icon-sm')}<span>Help Center</span></a>
   </nav>`;
 }

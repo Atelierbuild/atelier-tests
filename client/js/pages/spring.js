@@ -109,8 +109,8 @@ function confirmBuild(name, aiOn, run) {
   openModal({
     title: `Build a path for “${name}”?`,
     subtitle: aiOn
-      ? 'Spring’s AI writes a full path for it: Beginner, Intermediate and Expert stages with lessons, free videos and three deliverables per stage. It takes up to a minute.'
-      : 'No AI is set up on this server, so Spring starts you with a general path you can rebuild later.',
+      ? 'Spring writes a full path for it: Beginner, Intermediate and Expert stages with lessons, free videos and three deliverables per stage. It takes up to a minute.'
+      : 'Spring starts you with a general path for it, which you can rebuild later.',
     confirm: 'Build my path',
     body: `<ul class="confirm-points">
       <li>${icon('check', 'icon-sm')} It becomes your path and other learners can find it.</li>

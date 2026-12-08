@@ -1222,3 +1222,69 @@ html[data-theme='dark'] .modal-backdrop.palette-backdrop {
     padding-top: 12px;
   }
 }
+
+/* =====================================================================
+   UX polish: phones get section menus as a swipeable row, short crumbs
+   ===================================================================== */
+.crumbs {
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+.crumbs > * {
+  flex: none;
+}
+.crumbs .current {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 900px) {
+  /* keep just "Parent › Current" so the bar never wraps or collides */
+  .crumbs > :not(:nth-last-child(-n + 3)) {
+    display: none;
+  }
+  /* section menus (Projects, Gallery) turn into one swipeable row above the page */
+  .subnav,
+  .gallery-page .subnav {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 10px 14px;
+    -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent);
+    mask-image: linear-gradient(90deg, #000 88%, transparent);
+  }
+  .subnav::-webkit-scrollbar {
+    display: none;
+  }
+  .subnav > nav,
+  .subnav > nav.stack {
+    display: flex;
+    flex-direction: row;
+    gap: 6px;
+    margin: 0 !important;
+  }
+  .subnav > .sb-label,
+  .subnav .subnav-foot,
+  .gallery-page .subnav > nav + nav {
+    display: none;
+  }
+  .subnav .sb-link {
+    flex: none;
+    height: 34px;
+    padding: 0 12px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    white-space: nowrap;
+  }
+  .subnav .sb-link.active {
+    background: var(--text);
+    color: var(--bg);
+  }
+  .subnav .sb-link .count {
+    margin-left: 4px;
+  }
+}

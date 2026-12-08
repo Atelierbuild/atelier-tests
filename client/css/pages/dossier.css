@@ -1662,3 +1662,32 @@ html[data-theme='dark'] .node-frame {
   margin-top: 1px;
   color: #f59e0b;
 }
+@media (max-width: 700px) {
+  /* keep the dossier bar to the essentials on phones */
+  .dz-top {
+    gap: 6px;
+    padding: 0 10px;
+  }
+  .dz-right .pricing-link,
+  .dz-right .save-state,
+  .dz-right #details-btn,
+  .dz-right #storm-btn,
+  .agent-btn > span:not(.orbs) {
+    display: none;
+  }
+  .dz-crumbs {
+    min-width: 0;
+    flex: 1;
+  }
+  .dz-crumbs .proj,
+  .dz-crumbs > .icon {
+    display: none;
+  }
+  .dz-title input {
+    min-width: 0;
+    width: 100%;
+  }
+  .dz-title > .muted {
+    display: none;
+  }
+}

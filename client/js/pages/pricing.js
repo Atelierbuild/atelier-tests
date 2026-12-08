@@ -27,7 +27,7 @@ function render() {
         <ul>${p.features.map((f) => `<li>${icon('check')}${f}</li>`).join('')}</ul>
         <button class="btn ${p.featured ? 'btn-dark' : 'btn-light'} btn-block mt-auto" data-plan="${p.name}" style="margin-top:auto">${p.cta}</button></div>`;
     }).join('')}</div>
-    <p class="placeholder-note" style="display:inline-block;margin-top:24px">Billing isn’t connected in this build. Plans are shown for design and testing.</p>
+    <p class="placeholder-note" style="display:inline-block;margin-top:24px">Paid plans are coming soon. Everything on Starter is free to use today.</p>
   </div>`;
   $$('[data-bill]').forEach((b) => b.addEventListener('click', () => ((yearly = b.dataset.bill === 'y'), render())));
   $$('[data-plan]').forEach((b) =>

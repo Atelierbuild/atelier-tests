@@ -49,14 +49,14 @@ export function workCard(w, opts = {}) {
   </a>`;
 }
 
-// Creator card: their two most-viewed pieces as the cover (blank if they have none).
+// Creator card: their two most-viewed pieces as the cover (one fills it; none shows a note).
 export function creatorCard(u) {
   const tiles = (u.covers || [])
     .map((x) => {
       const c = coverAttrs(x.cover_url, x.gradient);
       return `<span class="cc-tile ${c.cls}" ${c.style} title="${esc(x.title)}"></span>`;
     })
-    .join('') + ((u.covers || []).length === 1 ? '<span class="cc-tile cc-blank"></span>' : '');
+    .join(''); // one piece fills the whole cover
   const count = (u.project_count || 0) + (u.work_count || 0);
   return `<a class="gal-card creator-card" href="/profile.html?u=${esc(u.handle)}">
     <div class="cc-covers${u.covers && u.covers.length ? '' : ' empty'}">${tiles || '<span class="cc-empty">No public work yet</span>'}</div>

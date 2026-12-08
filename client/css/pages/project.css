@@ -540,3 +540,21 @@ input.switch:checked {
 .swatch.active {
   outline-color: var(--pink);
 }
+/* Phase headers stay on one line on small screens */
+.phase .section-head {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+.phase .section-head > .row {
+  min-width: 0;
+}
+.phase-toggle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.phase .section-link {
+  flex: none;
+  white-space: nowrap;
+}

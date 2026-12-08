@@ -3,6 +3,8 @@ import { icon } from './icons.js';
 import { dossierPreviewSvg } from './dossier-preview.js';
 
 export const $ = (sel, root = document) => root.querySelector(sel);
+// Running on your own computer: show setup hints (keys, demo account) that real users never need.
+export const isDev = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
 export function esc(s) {

@@ -1,6 +1,6 @@
 import { icon, LOGO_SVG } from '../icons.js';
 import { mountShell } from '../layout.js';
-import { $ } from '../ui.js';
+import { $, isDev } from '../ui.js';
 
 await mountShell({ publicPage: true, crumbs: '<span class="current">Help Center</span>' });
 
@@ -24,7 +24,7 @@ $('#content').innerHTML = `
     <p class="muted mt-8">Everything you need to get going with Atelier.</p>
     <section class="help-section faq"><h2 class="h2">Getting started</h2>${FAQ.map(([q, a], i) => `<details ${i < 2 ? 'open' : ''}><summary>${q}</summary><p>${a}</p></details>`).join('')}</section>
     <section class="help-section" id="shortcuts"><h2 class="h2">Keyboard shortcuts</h2><div class="panel kbd-table">${KEYS.map(([k, v]) => `<span>${v}</span><span class="kbd">${k}</span>`).join('')}</div></section>
-    <section class="help-section" id="storm-ai"><h2 class="h2">Connect a free AI to Storm</h2>
+    ${isDev ? `<section class="help-section" id="storm-ai"><h2 class="h2">Server setup: connect Storm and Spring to a free AI</h2>
       <div class="panel help-steps">
         <p class="small">Storm works with free AI services. Without one it gives a general outline. With one, it writes steps for your exact tools and, with Gemini, looks at your reference images.</p>
         <ol class="small">
@@ -33,8 +33,8 @@ $('#content').innerHTML = `
           <li>Paste the key after <code>GEMINI_API_KEY=</code> (or <code>GROQ_API_KEY=</code>) and save.</li>
           <li>Restart the server (Ctrl + C, then <code>npm start</code>). Storm shows which AI it’s using under the Build button.</li>
         </ol>
-        <p class="tiny muted">Keys stay on your server and are never sent to the browser. Without a key Storm tries Pollinations, a free service that needs no key but can be slow or busy.</p>
-      </div></section>
+        <p class="tiny muted">Keys stay on your server and are never sent to the browser. Without a key Storm tries Pollinations, a free service that needs no key but can be slow or busy. (Only shown when Atelier runs on your own computer.)</p>
+      </div></section>` : ''}
     <section class="help-section" id="brand"><h2 class="h2">Brand kit</h2>
       <div class="panel"><div class="brand-row">
         <span style="width:64px;height:60px;color:#111">${LOGO_SVG.replace('class="logo-mark"', 'class="logo-mark" width="64" height="60"')}</span>

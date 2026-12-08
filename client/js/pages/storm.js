@@ -3,7 +3,7 @@
 import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { mountShell } from '../layout.js';
-import { $, $$, esc, timeAgo, toast, handleError, attachMic, openModal } from '../ui.js';
+import { $, $$, esc, timeAgo, toast, handleError, attachMic, openModal, isDev } from '../ui.js';
 import { runStorm } from '../storm-client.js';
 
 await mountShell({ active: 'storm', crumbs: '<span class="current">Storm</span>' });
@@ -83,7 +83,7 @@ const guideOf = (it) => (it.guide && it.guide.length ? it.guide : (it.steps || [
 
 function renderEngine() {
   const el = $('#engine');
-  if (!status) return;
+  if (!status || !isDev) return; // setup details are only for whoever runs the server
   el.innerHTML =
     status.provider === 'offline'
       ? `${icon('info', 'icon-sm')} No AI connected, so Storm gives a general outline. <a href="/help.html#storm-ai">Add a free key</a> for steps written for your tools.`
@@ -155,7 +155,7 @@ function renderResult(r) {
         <div class="row gap-8"><button class="btn btn-light btn-sm" id="wf-copy">${icon('copy', 'icon-sm')} Copy</button><button class="btn btn-dark btn-sm" id="wf-place">${icon('layers', 'icon-sm')} Add to a task’s canvas</button></div>
       </div>
       ${wf.summary ? `<p class="wf-summary">${esc(wf.summary)}</p>` : ''}
-      ${r.ai_error ? `<p class="wf-warn">${icon('info', 'icon-sm')} AI unavailable: ${esc(r.ai_error)} This is a general outline instead.</p>` : wf.warning ? `<p class="wf-warn">${icon('info', 'icon-sm')} ${esc(wf.warning)}</p>` : ''}
+      ${r.ai_error ? `<p class="wf-warn">${icon('info', 'icon-sm')} Storm couldn’t write detailed steps just now, so here’s a general outline instead.${isDev ? ' ' + esc(r.ai_error) : ''}</p>` : wf.warning ? `<p class="wf-warn">${icon('info', 'icon-sm')} ${esc(wf.warning)}</p>` : ''}
       ${wf.reference_notes ? `<p class="wf-ref">${icon('image', 'icon-sm')} ${esc(wf.reference_notes)}</p>` : ''}
       <div class="row between mt-16"><span class="small muted">${wf.depth === 'deep' ? 'Deep guide' : wf.depth === 'quick' ? 'Quick steps' : ''}</span><button type="button" class="link-btn small" id="wf-toggle-all">Collapse all</button></div>
       <ol class="wf-parts">${wf.items

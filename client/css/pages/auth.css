@@ -110,3 +110,13 @@
   right: 4px;
   top: 3px;
 }
+.float-head .back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.float-head .back-link:hover {
+  color: var(--text);
+}

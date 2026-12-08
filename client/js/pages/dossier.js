@@ -3,7 +3,7 @@ import { api } from '../api.js';
 import { icon } from '../icons.js';
 import {
   $, $$, esc, params, avatar, avatarStack, toast, handleError, openMenu, openModal, confirmDialog,
-  timeAgo, STATUS_LABEL, APPROVAL_LABEL,
+  timeAgo, STATUS_LABEL, APPROVAL_LABEL, isDev,
 } from '../ui.js';
 import { openAssignMenu } from '../tasks-shared.js';
 import { initCanvas } from '../canvas.js';
@@ -653,7 +653,7 @@ function renderStormRefs() {
 }
 
 function stormEngineHtml() {
-  if (!stormStatus) return '';
+  if (!stormStatus || !isDev) return ''; // setup details are only for whoever runs the server
   if (stormStatus.provider === 'offline') return `${icon('info', 'icon-sm')} Offline outline. <a href="/help.html#storm-ai">Add a free AI key</a> for real steps.`;
   return `${icon('sparkles', 'icon-sm')} ${esc(stormStatus.label)}${stormStatus.vision ? ' · reads images' : ''}${stormStatus.keyed ? '' : ' · <a href="/help.html#storm-ai">add a free key for faster, sharper results</a>'}`;
 }

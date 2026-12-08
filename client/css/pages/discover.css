@@ -95,3 +95,28 @@
   border-color: var(--pink);
   color: var(--pink);
 }
+@media (max-width: 640px) {
+  /* category tabs scroll sideways instead of pushing the page wider */
+  .disc-head > div:first-child {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .disc-head .tabs-big {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    scrollbar-width: none;
+  }
+  .disc-head .tabs-big::-webkit-scrollbar {
+    display: none;
+  }
+  .disc-head .tabs-big .tab {
+    flex: none;
+    font-size: 21px;
+  }
+  .disc-sub {
+    overflow-wrap: anywhere;
+  }
+  .disc-search {
+    width: 100%;
+  }
+}

@@ -255,7 +255,7 @@
   background-color: var(--surface-3);
 }
 .cc-tile:only-child {
-  grid-column: 1;
+  grid-column: 1 / -1;
 }
 .cc-covers.empty {
   grid-template-columns: 1fr;

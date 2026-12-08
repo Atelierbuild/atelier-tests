@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { mountShell, currentUser } from '../layout.js';
-import { $, $$, esc, params, emptyState, openModal, toast, handleError } from '../ui.js';
+import { $, $$, esc, params, emptyState, openModal, toast, handleError, isDev } from '../ui.js';
 import { lessonCard, academyNav, levelChip, LEVEL_LABEL } from '../spring-shared.js';
 import { openWorkEditor } from '../works-ui.js';
 
@@ -79,15 +79,15 @@ async function render() {
           ? `<div class="building-card">${icon('sparkles')}<div><strong>Writing your ${esc(field.name)} path…</strong>
               <p class="small muted">Spring is planning the lessons, from first steps to professional work, and finding free videos for each. This takes up to a minute.</p></div></div>
              <div class="lesson-grid mt-16">${'<div class="skeleton" style="height:200px"></div>'.repeat(6)}</div>`
-          : `${field.error ? `<p class="tiny muted mt-16">${esc(field.error)}${field.can_rebuild ? ' <button class="link-btn" id="rebuild">Try the AI again</button>' : ''}</p>` : field.can_rebuild ? `<p class="tiny muted mt-16">Not quite right? <button class="link-btn" id="rebuild">Rebuild this path</button></p>` : ''}
+          : `${field.error ? `<p class="tiny muted mt-16">${esc(field.error)}${field.can_rebuild ? ' <button class="link-btn" id="rebuild">Try again</button>' : ''}</p>` : field.can_rebuild ? `<p class="tiny muted mt-16">Not quite right? <button class="link-btn" id="rebuild">Rebuild this path</button></p>` : ''}
             ${!d.upgrading && !d.personal && field.upgrade_error && !field.detailed && field.can_upgrade ? `<div class="notice-card mt-16">${icon('info')}<div class="grow"><strong>Spring couldn’t write a more detailed path yet</strong>
-                <p class="small muted">${esc(/quota|limit|429/i.test(field.upgrade_error) ? 'The AI’s free limit is used up for now. It resets within a day; adding a second free key (Groq) in .env avoids this.' : field.upgrade_error)}</p></div>
+                <p class="small muted">${esc(/quota|limit|429/i.test(field.upgrade_error) ? 'Spring has reached its limit for writing paths today. It resets within a day.' + (isDev ? ' Adding a second free key (Groq) in .env avoids this.' : '') : isDev ? field.upgrade_error : 'Something went wrong on our side. You can try again in a little while.')}</p></div>
                 <button class="btn btn-light btn-sm" id="upgrade">Try again</button></div>` : ''}
-            ${d.upgrading && !d.personal && !field.started ? `<div class="building-card mt-16">${icon('sparkles')}<div><strong>${field.detailed ? 'Regenerating this path…' : 'Writing a more detailed path…'}</strong><p class="small muted">Spring’s AI is expanding this path with more lessons, videos and stage deliverables. It updates here when it’s ready.</p></div></div>` : ''}
+            ${d.upgrading && !d.personal && !field.started ? `<div class="building-card mt-16">${icon('sparkles')}<div><strong>${field.detailed ? 'Regenerating this path…' : 'Writing a more detailed path…'}</strong><p class="small muted">Spring is expanding this path with more lessons, videos and stage deliverables. It updates here when it’s ready.</p></div></div>` : ''}
             <div class="section-head mt-24" id="path"><h2 class="h3">Your path</h2><span class="row gap-12"><span class="small muted">${me.done}/${lessons.length} lessons · hand in each stage’s 3 deliverables to level up</span>
               ${field.can_regenerate && !d.regenerating ? `<button class="btn btn-light btn-sm" id="regenerate">${icon('refresh', 'icon-sm')} Regenerate for me</button>` : ''}</span></div>
             ${d.regenerating ? `<div class="building-card mt-8">${icon('sparkles')}<div><strong>Writing your own version of this path…</strong><p class="small muted">Only you will see it. Your current path stays here until it’s ready.</p></div></div>` : ''}
-            ${!d.regenerating && d.personal_error ? `<div class="notice-card mt-8">${icon('info')}<div class="grow"><strong>Your path couldn’t be regenerated</strong><p class="small muted">${esc(/quota|limit|429/i.test(d.personal_error) ? 'The AI’s free limit is used up for now. Try again later.' : d.personal_error)}</p></div></div>` : ''}
+            ${!d.regenerating && d.personal_error ? `<div class="notice-card mt-8">${icon('info')}<div class="grow"><strong>Your path couldn’t be regenerated</strong><p class="small muted">${esc(/quota|limit|429/i.test(d.personal_error) ? 'Spring has reached its limit for writing paths today. Try again later.' : isDev ? d.personal_error : 'Something went wrong on our side. Try again in a little while.')}</p></div></div>` : ''}
             ${d.personal && !d.regenerating ? `<p class="tiny muted mt-8">${icon('user', 'icon-sm')} You’re on your own version of this path. <button class="link-btn" id="to-shared">Switch to the latest shared path</button></p>` : ''}
             <nav class="stage-tabs">${STAGES.map((lv) => `<a href="#stage-${lv}" class="${me.level === lv ? 'on' : ''}">${me.stages[lv].complete ? icon('checkCircle', 'icon-sm') : ''}${LEVEL_LABEL[lv]}<span>${me.stages[lv].done}/${me.stages[lv].of}</span></a>`).join('')}</nav>
             ${lessons.length ? STAGES.map((lv) => stageSection(lv, lessons, deliverables, me)).join('') : emptyState('cap', 'No lessons yet', 'This path is being written.')}
@@ -103,13 +103,13 @@ async function render() {
   $('#regenerate')?.addEventListener('click', () =>
     openModal({
       title: `Regenerate ${field.name} for you?`,
-      subtitle: 'Spring’s AI writes a fresh version of this path: new lessons, videos and stage deliverables. Only you will see it; everyone else keeps their path.',
+      subtitle: 'Spring writes a fresh version of this path: new lessons, videos and stage deliverables. Only you will see it; everyone else keeps their path.',
       confirm: 'Regenerate for me',
       body: `<ul class="confirm-points">
         <li>${icon('check', 'icon-sm')} Your current path stays up until the new one is ready.</li>
         <li>${icon('check', 'icon-sm')} You can switch back to the shared path any time.</li>
         <li>${icon('info', 'icon-sm')} Lessons you’ve marked complete start again on the new version.</li>
-        <li>${icon('info', 'icon-sm')} If the AI isn’t available (e.g. its free limit is used up), nothing changes.</li></ul>`,
+        <li>${icon('info', 'icon-sm')} If Spring can’t write a new version right now, nothing changes.</li></ul>`,
       onConfirm: async () => {
         try {
           await api.post(`/spring/fields/${field.slug}/regenerate`);

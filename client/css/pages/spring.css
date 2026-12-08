@@ -247,7 +247,9 @@ html[data-theme='dark'] .learn-hero .chip-static {
 .lesson-art span.main {
   width: 48px;
   height: 48px;
-  background: var(--ink);
+  /* always a dark tile with a white icon, in both themes */
+  background: #111113;
+  color: #fff;
 }
 .lesson-art .done-badge {
   position: absolute;
@@ -278,8 +280,42 @@ html[data-theme='dark'] .learn-hero .chip-static {
   .academy {
     grid-template-columns: 1fr;
   }
+  /* phones: the Spring menu becomes one swipeable row of lessons */
   .academy-nav {
     position: static;
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 8px;
+    scrollbar-width: none;
+  }
+  .academy-nav::-webkit-scrollbar {
+    display: none;
+  }
+  .academy-nav .sb-label,
+  .academy-nav .sb-sep,
+  .academy-nav .nav-hint,
+  .academy-nav .sb-link .icon:last-child:not(:first-child) {
+    display: none;
+  }
+  .academy-nav .sb-link {
+    flex: none;
+    height: 34px;
+    padding: 0 12px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    white-space: nowrap;
+  }
+  .academy-nav .sb-link .truncate {
+    max-width: 180px;
+  }
+  .academy-nav .sb-link.active {
+    background: var(--text);
+    color: var(--bg);
+  }
+  .stage-tabs {
+    overflow-x: auto;
+    scrollbar-width: none;
   }
 }
 

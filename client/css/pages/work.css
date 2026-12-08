@@ -163,3 +163,16 @@ html[data-theme='dark'] .wk-stage:not([class*='g-']) {
     gap: 26px;
   }
 }
+@media (max-width: 640px) {
+  /* the plaque cover keeps its 16:9 shape inside the screen */
+  .wk-stage {
+    margin-inline: 0;
+  }
+  .wk-stage[class*='g-'] {
+    min-height: 0;
+    width: 100%;
+  }
+  .wk-plaque-title {
+    padding: 0 18px;
+  }
+}

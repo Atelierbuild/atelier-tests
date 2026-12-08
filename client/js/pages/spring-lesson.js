@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { mountShell, currentUser } from '../layout.js';
-import { $, esc, params, emptyState, toast, handleError } from '../ui.js';
+import { $, esc, params, emptyState, toast, handleError, isDev } from '../ui.js';
 import { academyNav, levelChip } from '../spring-shared.js';
 
 await mountShell({ active: 'spring', publicPage: true, rail: true });
@@ -59,7 +59,7 @@ async function render() {
           : ''
       }
       <div class="section-head mt-24" id="resources"><h2 class="h3">Videos</h2><span class="small muted">${resources.length} free video${resources.length === 1 ? '' : 's'}</span></div>
-      ${videos === 'search' ? `<p class="tiny muted" style="margin:-6px 0 12px">These open a YouTube search for each topic. Add a free YouTube API key to the server to load the videos here and play them in Atelier.</p>` : ''}
+      ${videos === 'search' ? `<p class="tiny muted" style="margin:-6px 0 12px">Each one opens a YouTube search for the topic in a new tab.${isDev ? ' (Add a YouTube API key to the server to play videos inside Atelier.)' : ''}</p>` : ''}
       <div class="lesson-grid">${resources.map(videoCard).join('')}</div>
 
       <div class="section-head mt-24"><h2 class="h3">Free courses on this</h2></div>

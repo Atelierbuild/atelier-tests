@@ -1,6 +1,6 @@
 import { api } from '../api.js';
 import { icon, LOGO_SVG } from '../icons.js';
-import { $, params, esc } from '../ui.js';
+import { $, params, esc, isDev } from '../ui.js';
 
 const { mode: startMode, next } = params();
 const safeNext = next && next.startsWith('/') && !next.startsWith('//') ? next : '/';
@@ -14,7 +14,7 @@ function render(error = '') {
   $('#root').innerHTML = `
   <div class="ambient">
     <div class="float-card">
-      <div class="float-head"><span class="brand">${LOGO_SVG}Atelier</span></div>
+      <div class="float-head"><a class="brand" href="/" aria-label="Back to Atelier">${LOGO_SVG}Atelier</a><a class="back-link" href="/">${icon('arrowLeft', 'icon-sm')} Back</a></div>
       <div class="auth-tabs" role="tablist">
         <button type="button" role="tab" data-mode="signin" class="${signup ? '' : 'active'}" aria-selected="${!signup}">Sign in</button>
         <button type="button" role="tab" data-mode="signup" class="${signup ? 'active' : ''}" aria-selected="${signup}">Create account</button>
@@ -34,7 +34,7 @@ function render(error = '') {
         <button class="btn btn-dark btn-lg btn-block" type="submit">${signup ? 'Create account' : 'Sign in'}</button>
       </form>
       ${
-        signup
+        signup || !isDev
           ? ''
           : `<div class="demo-hint">Trying it out? Use the demo account: <code>demo@atelier.app</code> / <code>atelier123</code>
              <button class="btn btn-light btn-sm mt-8" id="use-demo" type="button">Fill in demo account</button></div>`

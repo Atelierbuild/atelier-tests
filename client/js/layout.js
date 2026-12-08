@@ -4,20 +4,21 @@ import { icon, LOGO_SVG } from './icons.js';
 import { $, esc, avatar, openMenu, closeMenu, timeAgo, openModal, handleError } from './ui.js';
 
 const NAV = [
-  { key: 'home', label: 'Home', icon: 'home', href: '/' },
+  { key: 'home', label: 'Home', icon: 'home', href: '/', open: true },
   { key: 'search', label: 'Search', icon: 'search', action: 'palette' },
-  { key: 'gallery', label: 'Gallery', icon: 'grid', href: '/gallery.html' },
-  { key: 'discover', label: 'Explore', icon: 'compass', href: '/discover.html' },
+  { key: 'gallery', label: 'Gallery', icon: 'grid', href: '/gallery.html', open: true },
+  { key: 'discover', label: 'Explore', icon: 'compass', href: '/discover.html', open: true },
   { key: 'projects', label: 'Projects', icon: 'folder', href: '/projects.html' },
   { key: 'conversations', label: 'Messages', icon: 'chat', href: '/conversations.html', badge: 'messages' },
 ];
 const NAV2 = [
   { key: 'tasks', label: 'My tasks', icon: 'checkCircle', href: '/projects.html?view=upcoming' },
   { key: 'storm', label: 'Storm', icon: 'zap', href: '/storm.html' },
-  { key: 'spring', label: 'Spring Academy', icon: 'cap', href: '/spring.html' },
+  { key: 'spring', label: 'Spring Academy', icon: 'cap', href: '/spring.html', open: true },
   { key: 'mygallery', label: 'Your Gallery', icon: 'image', href: '/gallery.html?tab=mine' },
-  { key: 'newproject', label: 'New project', icon: 'plus', href: '/new-project.html' },
 ];
+// Signed-out visitors only see the pages they can actually use.
+const visible = (list) => (currentUser ? list : list.filter((n) => n.open));
 
 export let currentUser = null;
 
@@ -93,9 +94,9 @@ function renderSidebar(active) {
         ? `<button class="sb-link sb-create" id="create-btn" aria-haspopup="menu" data-tip="Create"><span class="create-tile">${icon('plus')}</span><span>Create</span></button>`
         : `<a class="sb-link sb-create" href="/login.html?mode=signup" data-tip="Join Atelier"><span class="create-tile">${icon('plus')}</span><span>Join Atelier</span></a>`
     }
-    <nav class="sb-nav">${NAV.map((n) => navLink(n, active)).join('')}</nav>
+    <nav class="sb-nav">${visible(NAV).map((n) => navLink(n, active)).join('')}</nav>
     <div class="sb-sep"></div>
-    <nav class="sb-nav sb-nav-2">${NAV2.map((n) => navLink(n, active)).join('')}</nav>
+    <nav class="sb-nav sb-nav-2">${visible(NAV2).map((n) => navLink(n, active)).join('')}</nav>
     <div class="sb-bottom">
       <a class="icon-btn" href="/help.html" aria-label="Help" data-tip="Help">${icon('help')}</a>
       <a class="icon-btn" href="/spring.html" aria-label="Spring Academy" data-tip="Spring Academy">${icon('cap')}</a>
@@ -120,7 +121,7 @@ function renderSidebar(active) {
     app.classList.toggle('rail');
     localStorage.setItem('atelier.rail', app.classList.contains('rail') ? '1' : '0');
   });
-  sb.querySelector('[data-action="palette"]').addEventListener('click', openPalette);
+  sb.querySelector('[data-action="palette"]')?.addEventListener('click', openPalette);
   const create = $('#create-btn');
   create && create.addEventListener('click', () => openCreateMenu(create));
   const nb = $('#notif-btn');
@@ -174,7 +175,6 @@ function renderTopbar({ crumbs, search, actions, offer }) {
       ${
         currentUser
           ? `<button class="btn btn-soft" id="invite-btn">${icon('user', 'icon-sm')} Invite</button>
-             <a class="icon-btn boxed" href="/settings.html" aria-label="Settings">${icon('settings')}</a>
              <a class="icon-btn boxed outlined" href="/conversations.html" aria-label="Messages">${icon('chat')}<span class="badge" data-badge="messages" hidden></span></a>
              <button class="avatar-btn" id="avatar-btn" aria-label="Account menu">${avatar(currentUser)}</button>`
           : `<a class="btn btn-soft" href="/login.html">Sign in</a><a class="btn btn-dark" href="/login.html?mode=signup">Join Atelier</a>`

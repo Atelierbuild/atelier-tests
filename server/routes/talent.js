@@ -5,6 +5,7 @@ const { requireAuth } = require('../auth');
 const { route, httpError, clean, userBrief, notify, isMember } = require('../helpers');
 const { myOpenRoles } = require('../talent');
 const { termsText } = require('../terms');
+const { assertRoomOnTeam } = require('../plans');
 
 const router = express.Router();
 
@@ -62,6 +63,7 @@ router.post(
       roleId = r.id;
       roleTitle = r.title;
     }
+    assertRoomOnTeam(p.id);
     const pending = db.prepare("SELECT id FROM project_invites WHERE project_id = ? AND to_user = ? AND status = 'pending'").get(p.id, to.id);
     if (pending) throw httpError(400, `You’ve already asked ${to.name} to join ${p.name}. They haven’t answered yet.`);
     const id = db
@@ -110,6 +112,7 @@ router.post(
     if (i.status !== 'pending') throw httpError(400, `You’ve already ${i.status} this invitation.`);
     const p = db.prepare('SELECT * FROM projects WHERE id = ?').get(i.project_id);
     const r = i.role_id ? db.prepare('SELECT * FROM open_roles WHERE id = ?').get(i.role_id) : null;
+    if (!isMember(p.id, req.user.id)) assertRoomOnTeam(p.id);
     const terms = r ? termsText(r.share_pct || 0, r.pay) || r.share || '' : '';
     const level = r && LEVELS.includes(r.level) ? r.level : '';
     db.prepare('INSERT OR IGNORE INTO project_members (project_id, user_id, role, level, terms) VALUES (?, ?, ?, ?, ?)').run(

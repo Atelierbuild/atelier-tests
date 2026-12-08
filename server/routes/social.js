@@ -289,13 +289,24 @@ router.get(
   route((req, res) => {
     const c = assertInConv(req.params.id, req.user.id);
     const after = Number(req.query.after) || 0;
-    const msgs = db
-      .prepare(
-        `SELECT m.*, u.name, u.avatar_url, u.avatar_color FROM messages m JOIN users u ON u.id = m.user_id
-         WHERE conversation_id = ? AND m.id > ? ORDER BY m.id LIMIT 300`
-      )
-      .all(c.id, after);
-    db.prepare("UPDATE conversation_members SET last_read_at = datetime('now') WHERE conversation_id = ? AND user_id = ?").run(c.id, req.user.id);
+    // First load: the latest 300 messages (oldest first). Polling: only what's new since `after`.
+    const msgs = after
+      ? db
+          .prepare(
+            `SELECT m.*, u.name, u.avatar_url, u.avatar_color FROM messages m JOIN users u ON u.id = m.user_id
+             WHERE conversation_id = ? AND m.id > ? ORDER BY m.id LIMIT 300`
+          )
+          .all(c.id, after)
+      : db
+          .prepare(
+            `SELECT * FROM (SELECT m.*, u.name, u.avatar_url, u.avatar_color FROM messages m JOIN users u ON u.id = m.user_id
+             WHERE conversation_id = ? ORDER BY m.id DESC LIMIT 300) ORDER BY id`
+          )
+          .all(c.id);
+    // Mark read only when something was actually seen, so quiet polling doesn't write to the database.
+    if (!after || msgs.length) {
+      db.prepare("UPDATE conversation_members SET last_read_at = datetime('now') WHERE conversation_id = ? AND user_id = ?").run(c.id, req.user.id);
+    }
     res.json({ conversation: convSummary(c, req.user.id), messages: msgs });
   })
 );

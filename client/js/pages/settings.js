@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { mountShell } from '../layout.js';
-import { $, esc, avatar, toast, handleError } from '../ui.js';
+import { $, esc, avatar, toast, handleError, openModal } from '../ui.js';
 
 let user = await mountShell({ crumbs: '<span class="current">Settings</span>' });
 const { fields } = await api.get('/spring/fields').catch(() => ({ fields: [] }));
@@ -43,17 +43,38 @@ function render() {
             .join('')}
         </div>
       </section>
+      <section class="panel" id="plan-panel">
+        <div class="row between gap-12"><h2 class="h3" style="margin:0">Plan</h2><a class="btn btn-light btn-sm" href="/pricing.html">See plans</a></div>
+        <div id="plan-body" class="mt-12"><div class="skeleton" style="height:64px"></div></div>
+      </section>
       <section class="panel">
         <h2 class="h3">Password</h2>
         <form id="pw-form" class="form-grid">
           <label class="field"><span class="label">Current password</span><input class="input" type="password" name="current" autocomplete="current-password" required></label>
-          <label class="field"><span class="label">New password</span><input class="input" type="password" name="next" autocomplete="new-password" minlength="8" required></label>
+          <label class="field"><span class="label">New password</span><input class="input" type="password" name="next" autocomplete="new-password" minlength="8" required>
+            <span class="hint">At least 8 characters. Changing it signs you out on your other devices.</span></label>
           <div class="full"><button class="btn btn-light">Change password</button></div>
         </form>
       </section>
       <section class="panel">
-        <h2 class="h3">Account</h2>
-        <div class="row between gap-12"><div><strong class="small">${esc(user.email)}</strong><p class="tiny muted">Signed in on this browser</p></div><button class="btn btn-danger btn-sm" id="logout">${icon('logout', 'icon-sm')} Sign out</button></div>
+        <h2 class="h3">Email</h2>
+        <form id="email-form" class="form-grid">
+          <label class="field"><span class="label">Email you sign in with</span><input class="input" type="email" name="email" autocomplete="email" value="${esc(user.email)}" required></label>
+          <label class="field"><span class="label">Current password</span><input class="input" type="password" name="password" autocomplete="current-password" required></label>
+          <div class="full"><button class="btn btn-light">Change email</button></div>
+        </form>
+      </section>
+      <section class="panel">
+        <h2 class="h3">Where you’re signed in</h2>
+        <div class="row between gap-12 wrap">
+          <div><strong class="small" id="sess-count">Signed in on this browser</strong><p class="tiny muted">You stay signed in for 30 days after you last use Atelier on a device.</p></div>
+          <div class="row gap-8"><button class="btn btn-light btn-sm" id="revoke">Sign out other devices</button><button class="btn btn-dark btn-sm" id="logout">${icon('logout', 'icon-sm')} Sign out</button></div>
+        </div>
+      </section>
+      <section class="panel danger-zone">
+        <h2 class="h3">Delete account</h2>
+        <p class="small muted">Deletes your profile, your work and the projects you lead, for good. You’ll be removed from other teams.</p>
+        <button class="btn btn-danger btn-sm mt-12" id="delete-account">${icon('trash', 'icon-sm')} Delete my account</button>
       </section>
     </div>
   </div>`;
@@ -107,8 +128,77 @@ function bind() {
   });
   $('#logout').addEventListener('click', async () => {
     await api.post('/auth/logout');
-    location.href = '/login.html';
+    location.href = '/';
   });
+  $('#email-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.currentTarget;
+    try {
+      ({ user } = await api.post('/auth/email', { email: f.email.value.trim(), password: f.password.value }));
+      toast('Email changed');
+      render();
+    } catch (err) {
+      handleError(err);
+    }
+  });
+  $('#revoke').addEventListener('click', async () => {
+    try {
+      const { signed_out } = await api.post('/auth/sessions/revoke-others');
+      toast(signed_out ? `Signed out of ${signed_out} other device${signed_out === 1 ? '' : 's'}` : 'You weren’t signed in anywhere else');
+      loadSessions();
+    } catch (err) {
+      handleError(err);
+    }
+  });
+  $('#delete-account').addEventListener('click', () =>
+    openModal({
+      title: 'Delete your account?',
+      subtitle: 'This can’t be undone. Your profile, your work and the projects you lead are deleted, and you’re removed from other teams.',
+      confirm: 'Delete my account',
+      danger: true,
+      body: `<label class="field"><span class="label">Your password</span><input class="input" type="password" name="password" autocomplete="current-password" required></label>
+        <label class="field mt-12"><span class="label">Type DELETE to confirm</span><input class="input" name="confirm" autocomplete="off" required></label>`,
+      onConfirm: async (_m, f) => {
+        await api.del('/auth/me', { password: f.password.value, confirm: f.confirm.value });
+        location.href = '/';
+      },
+    })
+  );
+  loadPlan();
+  loadSessions();
+}
+
+async function loadSessions() {
+  try {
+    const { count } = await api.get('/auth/sessions');
+    $('#sess-count').textContent = count > 1 ? `Signed in on ${count} devices or browsers` : 'Signed in on this browser only';
+  } catch {
+    /* optional */
+  }
+}
+
+// Plan, limits and usage: projects against the cap, and each project's team against the team cap.
+async function loadPlan() {
+  const box = $('#plan-body');
+  try {
+    const u = await api.get('/auth/plan');
+    const cap = (v) => (v === 'unlimited' ? Infinity : Number(v));
+    const bar = (used, max) => {
+      const pct = max === Infinity ? Math.min(100, used * 4) : Math.min(100, (used / max) * 100);
+      return `<i class="plan-bar${max !== Infinity && used >= max ? ' full' : ''}"><i style="width:${pct}%"></i></i>`;
+    };
+    const pMax = cap(u.plan.projects);
+    const mMax = cap(u.plan.members);
+    box.innerHTML = `
+      <p><strong>${esc(u.plan.name)}</strong> <span class="muted small">· ${u.plan.price ? `$${u.plan.price}/month` : 'Free'}</span></p>
+      <div class="plan-row"><span class="small">Active projects you lead</span><span class="small muted">${u.active_projects} of ${esc(u.plan.projects)}</span></div>${bar(u.active_projects, pMax)}
+      ${u.projects
+        .map((p) => `<div class="plan-row"><span class="small">${esc(p.name)} team</span><span class="small muted">${p.members} of ${esc(u.plan.members)} people</span></div>${bar(p.members, mMax)}`)
+        .join('')}
+      <p class="tiny muted mt-12">Finished projects don’t count towards your project limit.${u.plan.id !== 'plus' ? ' Paid plans are coming soon.' : ''}</p>`;
+  } catch (err) {
+    box.innerHTML = '';
+  }
 }
 
 render();

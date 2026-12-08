@@ -15,8 +15,16 @@ const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
 const db = new DatabaseSync(path.join(DATA_DIR, 'atelier.db'));
+// WAL lets reads continue while a write happens; NORMAL sync is safe with WAL and much faster;
+// busy_timeout makes a second writer wait briefly instead of failing; a bigger page cache and
+// memory-mapped reads keep hot data in RAM.
 db.exec('PRAGMA journal_mode = WAL');
+db.exec('PRAGMA synchronous = NORMAL');
+db.exec('PRAGMA busy_timeout = 5000');
 db.exec('PRAGMA foreign_keys = ON');
+db.exec('PRAGMA cache_size = -64000'); // ~64 MB
+db.exec('PRAGMA mmap_size = 268435456'); // 256 MB
+db.exec('PRAGMA temp_store = MEMORY');
 
 // Run a function inside a transaction: db.transaction(fn)(...args)
 db.transaction = (fn) => (...args) => {
@@ -456,5 +464,69 @@ for (const r of db.prepare("SELECT id, share FROM open_roles WHERE share_pct = 0
   const n = parseFloat(String(r.share).replace(',', '.'));
   if (n > 0) db.prepare('UPDATE open_roles SET share_pct = ? WHERE id = ?').run(n, r.id);
 }
+
+// ---- Accounts: plans and safer sessions ----
+addColumn('users', 'plan', "TEXT DEFAULT 'free'");
+{
+  // Sessions now store a hash of the token and expire. Old rows held raw tokens, so they're
+  // cleared once (everyone signs in again after this upgrade).
+  const cols = db.prepare('PRAGMA table_info(sessions)').all();
+  if (!cols.some((c) => c.name === 'expires_at')) {
+    db.exec('DELETE FROM sessions');
+    addColumn('sessions', 'expires_at', 'TEXT');
+    addColumn('sessions', 'last_seen', 'TEXT');
+    addColumn('sessions', 'user_agent', "TEXT DEFAULT ''");
+  }
+}
+
+// ---- Indexes for the lookups every page makes (safe to run on every start) ----
+const INDEXES = [
+  ['sessions', 'user_id'],
+  ['sessions', 'expires_at'],
+  ['users', 'email'],
+  ['projects', 'owner_id'],
+  ['projects', 'is_public, finished, created_at'],
+  ['projects', 'views'],
+  ['project_members', 'user_id'],
+  ['open_roles', 'project_id'],
+  ['role_applications', 'user_id'],
+  ['phases', 'project_id, position'],
+  ['tasks', 'project_id'],
+  ['tasks', 'phase_id'],
+  ['task_assignees', 'user_id'],
+  ['dossier_pages', 'task_id'],
+  ['dossier_comments', 'page_id'],
+  ['deliverables', 'task_id'],
+  ['works', 'owner_id'],
+  ['works', 'is_public, created_at'],
+  ['works', 'is_public, views'],
+  ['work_credits', 'work_id'],
+  ['work_credits', 'user_id'],
+  ['conversation_members', 'user_id'],
+  ['conversations', 'project_id'],
+  ['messages', 'conversation_id, id'],
+  ['messages', 'conversation_id, created_at'],
+  ['notifications', 'user_id, is_read, id'],
+  ['gallery_saves', 'user_id'],
+  ['follows', 'followee_id'],
+  ['moodboard_items', 'project_id'],
+  ['storm_ideas', 'user_id'],
+  ['spring_lessons', 'field_id'],
+  ['spring_resources', 'lesson_id'],
+  ['spring_progress', 'user_id'],
+  ['spring_group_members', 'user_id'],
+  ['spring_deliverables', 'field_id'],
+  ['spring_submissions', 'user_id'],
+  ['project_invites', 'project_id, status'],
+];
+for (const [table, cols] of INDEXES) {
+  const name = `ix_${table}_${cols.replace(/[^a-z_]+/g, '_')}`;
+  try {
+    db.exec(`CREATE INDEX IF NOT EXISTS ${name} ON ${table} (${cols})`);
+  } catch {
+    /* a column this install doesn't have yet */
+  }
+}
+db.exec('PRAGMA optimize');
 
 module.exports = db;

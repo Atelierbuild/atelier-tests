@@ -163,9 +163,9 @@ function renderTopbar({ crumbs, search, actions, offer }) {
     <button class="icon-btn mobile-menu-btn" id="mobile-menu" aria-label="Open menu">${icon('menu')}</button>
     <div class="crumbs">${crumbs}</div>
     ${
-      offer && !offerHidden
-        ? `<div class="offer-bar" id="offer-bar"><span class="offer-tag">ANNUAL OFFER</span><strong>Pay for 11 months, get 12</strong><span class="muted offer-more">Every plan includes approvals and public previews</span>
-            <a class="btn btn-dark btn-sm" href="/pricing.html">See annual plans</a><button class="icon-btn" id="offer-close" aria-label="Dismiss offer">${icon('x', 'icon-sm')}</button></div>`
+      offer && !offerHidden && !(currentUser && currentUser.plan === 'plus')
+        ? `<div class="offer-bar" id="offer-bar"><span class="offer-tag">PLANS</span><strong>Unlimited projects from $5 a month</strong><span class="muted offer-more">Starter stays free: 3 projects, teams of 4</span>
+            <a class="btn btn-dark btn-sm" href="/pricing.html">See plans</a><button class="icon-btn" id="offer-close" aria-label="Dismiss offer">${icon('x', 'icon-sm')}</button></div>`
         : ''
     }
     ${search ? `<button class="topbar-search" id="topbar-search">${icon('search', 'icon-sm')}<span>Search, navigate, or create anything</span><span class="kbd">⌘K</span></button>` : ''}

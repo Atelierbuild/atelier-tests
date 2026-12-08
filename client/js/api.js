@@ -1,8 +1,9 @@
 // Thin wrapper around fetch for the Atelier JSON API.
 export class ApiError extends Error {
-  constructor(message, status) {
+  constructor(message, status, code) {
     super(message);
     this.status = status;
+    this.code = code; // e.g. 'plan_limit'
   }
 }
 
@@ -26,7 +27,7 @@ async function request(method, url, body) {
       const next = encodeURIComponent(location.pathname + location.search);
       location.href = `/login.html?next=${next}`;
     }
-    throw new ApiError(data.error || 'Something went wrong.', res.status);
+    throw new ApiError(data.error || 'Something went wrong.', res.status, data.code);
   }
   return data;
 }
@@ -36,7 +37,7 @@ export const api = {
   post: (url, body = {}) => request('POST', url, body),
   patch: (url, body = {}) => request('PATCH', url, body),
   put: (url, body = {}) => request('PUT', url, body),
-  del: (url) => request('DELETE', url),
+  del: (url, body) => request('DELETE', url, body),
   upload: (file) => {
     const fd = new FormData();
     fd.append('file', file);

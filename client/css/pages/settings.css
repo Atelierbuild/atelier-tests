@@ -237,3 +237,31 @@
   background: var(--surface-2);
   font-size: 12px;
 }
+
+/* Plan usage */
+.plan-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+}
+.plan-bar {
+  display: block;
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.plan-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--text);
+}
+.plan-bar.full > i {
+  background: var(--accent, #f4317f);
+}
+.danger-zone {
+  border-color: color-mix(in srgb, #ef4444 35%, var(--border));
+}

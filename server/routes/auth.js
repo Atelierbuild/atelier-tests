@@ -4,11 +4,26 @@ const {
   publicUser,
   hashPassword,
   checkPassword,
+  burnPasswordCheck,
   createSession,
   destroySession,
+  destroyOtherSessions,
   requireAuth,
 } = require('../auth');
 const { route, httpError, clean } = require('../helpers');
+const { limit, check } = require('../security');
+const { usage } = require('../plans');
+
+const MIN = 60 * 1000;
+// Passwords: 8+ characters, not just a common one.
+const COMMON = new Set(['password', 'password1', '12345678', '123456789', '1234567890', 'qwerty123', 'iloveyou', 'atelier123', 'abc12345', 'password123', '11111111', '00000000']);
+function passwordProblem(pw) {
+  if (pw.length < 8) return 'Use at least 8 characters for your password.';
+  if (pw.length > 200) return 'That password is too long.';
+  if (COMMON.has(pw.toLowerCase())) return 'That password is too common. Try a longer phrase only you would think of.';
+  return '';
+}
+const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 const router = express.Router();
 const COLORS = ['#6366f1', '#ec4899', '#f59e0b', '#10b981', '#0ea5e9', '#8b5cf6', '#ef4444'];
@@ -25,23 +40,31 @@ function makeHandle(name) {
 
 router.post(
   '/signup',
-  route((req, res) => {
+  limit('signup', 10, 60 * MIN, (req) => req.ip, 'Too many new accounts from this network. Try again in an hour.'),
+  route(async (req, res) => {
     const name = clean(req.body.name, 80);
     const email = clean(req.body.email, 160).toLowerCase();
     const password = String(req.body.password || '');
     if (!name) throw httpError(400, 'Please enter your name.');
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw httpError(400, 'Please enter a valid email.');
-    if (password.length < 8) throw httpError(400, 'Password must be at least 8 characters.');
+    if (!EMAIL.test(email)) throw httpError(400, 'Please enter a valid email.');
+    const problem = passwordProblem(password);
+    if (problem) throw httpError(400, problem);
     if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(email)) {
-      throw httpError(409, 'An account with this email already exists.');
+      throw httpError(409, 'An account with this email already exists. Try signing in instead.');
     }
+    const hash = await hashPassword(password);
     const color = COLORS[Math.floor(Math.random() * COLORS.length)];
-    const info = db
-      .prepare(
-        'INSERT INTO users (name, handle, email, password_hash, avatar_color) VALUES (?, ?, ?, ?, ?)'
-      )
-      .run(name, makeHandle(name), email, hashPassword(password), color);
-    createSession(res, info.lastInsertRowid);
+    let info;
+    try {
+      info = db
+        .prepare('INSERT INTO users (name, handle, email, password_hash, avatar_color) VALUES (?, ?, ?, ?, ?)')
+        .run(name, makeHandle(name), email, hash, color);
+    } catch (e) {
+      // two sign-ups with the same email at the same moment
+      if (/UNIQUE/i.test(e.message)) throw httpError(409, 'An account with this email already exists. Try signing in instead.');
+      throw e;
+    }
+    createSession(req, res, info.lastInsertRowid);
     const user = db.prepare('SELECT * FROM users WHERE id = ?').get(info.lastInsertRowid);
     db.prepare('INSERT INTO notifications (user_id, text, link) VALUES (?, ?, ?)').run(
       user.id,
@@ -54,14 +77,22 @@ router.post(
 
 router.post(
   '/login',
-  route((req, res) => {
+  limit('login-ip', 40, 15 * MIN, (req) => req.ip),
+  route(async (req, res) => {
     const email = clean(req.body.email, 160).toLowerCase();
     const password = String(req.body.password || '');
+    // At most 8 tries per account every 15 minutes, whoever is trying.
+    const per = check(`login:${email}`, 8, 15 * MIN);
+    if (!per.ok) throw httpError(429, `Too many sign-in attempts for this account. Try again in ${Math.ceil(per.retry / 60)} minutes.`);
     const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
-    if (!user || !checkPassword(password, user.password_hash)) {
+    if (!user) {
+      await burnPasswordCheck(password);
       throw httpError(401, 'That email and password don’t match an account.');
     }
-    createSession(res, user.id);
+    const r = await checkPassword(password, user.password_hash);
+    if (!r.ok) throw httpError(401, 'That email and password don’t match an account.');
+    if (r.upgrade) db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(await hashPassword(password), user.id);
+    createSession(req, res, user.id);
     res.json({ user: publicUser(user) });
   })
 );
@@ -110,16 +141,78 @@ router.patch(
   })
 );
 
+// Re-check the password before anything sensitive.
+async function confirmPassword(req) {
+  const per = check(`confirm:${req.user.id}`, 10, 15 * MIN);
+  if (!per.ok) throw httpError(429, `Too many attempts. Try again in ${Math.ceil(per.retry / 60)} minutes.`);
+  const r = await checkPassword(String(req.body.password ?? req.body.current ?? ''), req.user.password_hash);
+  if (!r.ok) throw httpError(400, 'Your current password is incorrect.');
+}
+
+// Change password. Signs out every other device.
 router.post(
   '/password',
   requireAuth,
+  route(async (req, res) => {
+    await confirmPassword(req);
+    const next = String(req.body.next || '');
+    const problem = passwordProblem(next);
+    if (problem) throw httpError(400, problem);
+    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(await hashPassword(next), req.user.id);
+    const others = destroyOtherSessions(req, req.user.id);
+    res.json({ ok: true, signed_out: others });
+  })
+);
+
+// Change the email you sign in with.
+router.post(
+  '/email',
+  requireAuth,
+  route(async (req, res) => {
+    await confirmPassword(req);
+    const email = clean(req.body.email, 160).toLowerCase();
+    if (!EMAIL.test(email)) throw httpError(400, 'Please enter a valid email.');
+    const taken = db.prepare('SELECT id FROM users WHERE email = ?').get(email);
+    if (taken && taken.id !== req.user.id) throw httpError(409, 'Another account already uses that email.');
+    db.prepare('UPDATE users SET email = ? WHERE id = ?').run(email, req.user.id);
+    res.json({ user: publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id)) });
+  })
+);
+
+// Where you're signed in, and signing out everywhere else.
+router.get(
+  '/sessions',
+  requireAuth,
   route((req, res) => {
-    const { current, next } = req.body;
-    if (!checkPassword(String(current || ''), req.user.password_hash)) {
-      throw httpError(400, 'Your current password is incorrect.');
-    }
-    if (String(next || '').length < 8) throw httpError(400, 'New password must be at least 8 characters.');
-    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(next), req.user.id);
+    const n = db.prepare("SELECT COUNT(*) c FROM sessions WHERE user_id = ? AND expires_at > datetime('now')").get(req.user.id).c;
+    res.json({ count: n });
+  })
+);
+router.post(
+  '/sessions/revoke-others',
+  requireAuth,
+  route((req, res) => res.json({ signed_out: destroyOtherSessions(req, req.user.id) }))
+);
+
+// Your plan, its limits and what you're using.
+router.get(
+  '/plan',
+  requireAuth,
+  route((req, res) => res.json(usage(req.user)))
+);
+
+// Delete your account for good. Projects you lead go with it; on other teams you're removed.
+router.delete(
+  '/me',
+  requireAuth,
+  route(async (req, res) => {
+    await confirmPassword(req);
+    if (String(req.body.confirm || '').trim().toUpperCase() !== 'DELETE') throw httpError(400, 'Type DELETE to confirm.');
+    db.transaction(() => {
+      db.prepare('DELETE FROM projects WHERE owner_id = ?').run(req.user.id);
+      db.prepare('DELETE FROM users WHERE id = ?').run(req.user.id);
+    })();
+    destroySession(req, res);
     res.json({ ok: true });
   })
 );

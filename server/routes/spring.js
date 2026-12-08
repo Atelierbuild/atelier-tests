@@ -10,6 +10,7 @@ const db = require('../db');
 const ai = require('../ai');
 const { requireAuth } = require('../auth');
 const { route, httpError, clean, notify } = require('../helpers');
+const { assertRoomOnTeam } = require('../plans');
 const { roleOut, MIN_SHARE } = require('./projects');
 const { termsText } = require('../terms');
 
@@ -779,6 +780,7 @@ router.post(
     if (db.prepare('SELECT 1 FROM project_members WHERE project_id = ? AND user_id = ?').get(p.id, req.user.id)) {
       throw httpError(400, 'You’re already on this project.');
     }
+    assertRoomOnTeam(p.id);
     const pct = Math.max(r.share_pct || 0, r.pay ? 0 : MIN_SHARE);
     const terms = termsText(pct, r.pay);
     db.prepare('INSERT INTO project_members (project_id, user_id, role, level, terms, spring_pct, spring_pay) VALUES (?, ?, ?, ?, ?, ?, ?)').run(p.id, req.user.id, r.title, r.level || 'beginner', terms, pct, r.pay || '');

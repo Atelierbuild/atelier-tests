@@ -16,6 +16,7 @@ const {
   notify,
   countView,
 } = require('../helpers');
+const { assertCanCreateProject, assertRoomOnTeam, planOf } = require('../plans');
 
 const router = express.Router();
 
@@ -93,6 +94,7 @@ router.post(
   route((req, res) => {
     const name = clean(req.body.name, 80);
     if (!name) throw httpError(400, 'Give your project a name.');
+    assertCanCreateProject(req.user);
     const count = db.prepare('SELECT COUNT(*) c FROM projects WHERE owner_id = ?').get(req.user.id).c;
     const color = PROJECT_COLORS[count % PROJECT_COLORS.length];
     const gradient = GRADIENTS[count % GRADIENTS.length];
@@ -133,7 +135,8 @@ router.post(
           .prepare('INSERT INTO moodboard_items (project_id, label, url, position) VALUES (?, ?, ?, ?)')
           .run(pid, clean(m.label, 40), clean(m.url, 500), i)
       );
-      const invites = Array.isArray(req.body.invites) ? req.body.invites.slice(0, 20) : [];
+      const room = planOf(req.user).members - 1; // the lead is already on the team
+      const invites = Array.isArray(req.body.invites) ? req.body.invites.slice(0, Math.max(0, Math.min(20, room))) : [];
       const invited = [];
       for (const email of invites) {
         const u = db.prepare('SELECT * FROM users WHERE email = ?').get(clean(email, 160).toLowerCase());
@@ -302,6 +305,7 @@ router.post(
     const q = clean(req.body.email || req.body.handle, 160).toLowerCase().replace(/^@/, '');
     const u = db.prepare('SELECT * FROM users WHERE email = ? OR handle = ?').get(q, q);
     if (!u) throw httpError(404, 'No Atelier user with that email or handle yet.');
+    if (!isMember(p.id, u.id)) assertRoomOnTeam(p.id);
     db.prepare('INSERT OR IGNORE INTO project_members (project_id, user_id, role) VALUES (?, ?, ?)').run(
       p.id,
       u.id,
@@ -459,6 +463,7 @@ router.post(
     const t = split({ pct: st.spring_pct, pay: st.spring_pay }, { extra_pct: extraPct, extra_pay: extraPay });
     db.prepare('UPDATE project_members SET terms = ? WHERE project_id = ? AND user_id = ?').run(`${t.student} (supervised)`, p.id, sid);
     if (!db.prepare('SELECT 1 FROM project_members WHERE project_id = ? AND user_id = ?').get(p.id, sup.id)) {
+      assertRoomOnTeam(p.id);
       db.prepare("INSERT INTO project_members (project_id, user_id, role, level) VALUES (?, ?, ?, 'expert')").run(p.id, sup.id, `Supervisor · ${st.role}`);
       const conv = db.prepare('SELECT id FROM conversations WHERE project_id = ?').get(p.id);
       if (conv) db.prepare('INSERT OR IGNORE INTO conversation_members (conversation_id, user_id) VALUES (?, ?)').run(conv.id, sup.id);

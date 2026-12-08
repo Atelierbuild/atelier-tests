@@ -1,7 +1,7 @@
 // Demo data so every screen has something to show on first run.
 // Run `npm run seed` to wipe and reseed the database.
 const db = require('./db');
-const { hashPassword } = require('./auth');
+const { hashPasswordSync: hashPassword } = require('./auth');
 const { buildTemplate } = require('./templates');
 
 const PASSWORD = 'atelier123';
@@ -37,6 +37,8 @@ function seed() {
     oscar: ['Abuja', 'Nigeria'],
     daniel: ['Nairobi', 'Kenya'],
   };
+  // The demo lead runs big demo teams, so they're on the top plan; everyone else is on Starter.
+  db.prepare("UPDATE users SET plan = 'plus' WHERE id = ?").run(ids.emmanuel);
   const setPlace = db.prepare('UPDATE users SET city = ?, country = ?, location = ? WHERE id = ?');
   for (const [h, [city, country]] of Object.entries(PLACES)) setPlace.run(city, country, `${city}, ${country}`, ids[h]);
 

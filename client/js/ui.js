@@ -118,6 +118,19 @@ export function toast(message, type = 'ok') {
 
 export function handleError(e) {
   console.error(e);
+  // Hitting a plan limit isn't an error to shrug off: say what the limit is and where to upgrade.
+  if (e && e.code === 'plan_limit') {
+    openModal({
+      title: 'You’ve reached your plan’s limit',
+      body: `<p class="muted">${esc(e.message)}</p>`,
+      confirm: 'See plans',
+      cancel: 'Not now',
+      onConfirm: () => {
+        location.href = '/pricing.html';
+      },
+    });
+    return;
+  }
   toast(e.message || 'Something went wrong.', 'error');
 }
 

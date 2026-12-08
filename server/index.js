@@ -10,13 +10,18 @@ const fs = require('fs');
 const crypto = require('crypto');
 const express = require('express');
 const cookieParser = require('cookie-parser');
+const compression = require('compression');
 const multer = require('multer');
 
 const db = require('./db');
-const { loadUser, requireAuth } = require('./auth');
+const { loadUser, requireAuth, pruneSessions } = require('./auth');
 const { seedIfEmpty } = require('./seed');
+const security = require('./security');
 
-seedIfEmpty();
+const PROD = process.env.NODE_ENV === 'production';
+// Demo accounts (known password) are for your own computer only. On the live site they'd be a
+// way in for anyone, so they're never created there unless SEED_DEMO=1 is set on purpose.
+if (!PROD || process.env.SEED_DEMO === '1') seedIfEmpty();
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -26,17 +31,22 @@ const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(DATA_DIR, 'uploads');
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 app.disable('x-powered-by');
+// Render (and most hosts) put a proxy in front: trust it so req.ip is the visitor's address.
+app.set('trust proxy', process.env.TRUST_PROXY ? Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY : 1);
+app.use(compression());
+app.use(security.headers);
 app.use(express.json({ limit: '3mb' }));
 app.use(cookieParser());
+app.use('/api', security.sameOrigin);
 app.use(loadUser);
-
-// Basic security headers
-app.use((req, res, next) => {
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Referrer-Policy', 'same-origin');
-  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
-  next();
-});
+// A ceiling for everyone (generous for people, stops scripts hammering the API)…
+app.use('/api', security.limit('api', 600, 60 * 1000));
+// …and tighter ones for the expensive or spammy actions.
+app.use('/api/storm', security.limit('storm', 30, 60 * 60 * 1000, null, 'You’ve used Storm a lot this hour. Try again a little later.'));
+app.use('/api/spring/fields', (req, res, next) => (req.method === 'GET' ? next() : security.limit('spring-build', 20, 60 * 60 * 1000)(req, res, next)));
+app.use('/api/uploads', security.limit('uploads', 60, 60 * 60 * 1000, null, 'Too many uploads this hour. Try again later.'));
+app.use(/^\/api\/projects\/\d+\/invites$/, security.limit('invites', 60, 60 * 60 * 1000, null, 'You’ve sent a lot of invitations this hour. Try again later.'));
+app.use(/^\/api\/conversations\/\d+\/messages$/, (req, res, next) => (req.method === 'POST' ? security.limit('messages', 120, 60 * 1000)(req, res, next) : next()));
 
 // ---- Uploads (images only) ----
 const upload = multer({
@@ -58,10 +68,18 @@ app.post('/api/uploads', requireAuth, upload.single('file'), (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No file received.' });
   res.status(201).json({ url: '/uploads/' + req.file.filename });
 });
-app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '7d' }));
+// Uploaded files never change (each gets a new random name), so browsers can keep them for a year.
+app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '365d', immutable: true }));
 
 // ---- API ----
-app.get('/api/health', (_req, res) => res.json({ ok: true, time: new Date().toISOString() }));
+app.get('/api/health', (_req, res) => {
+  try {
+    db.prepare('SELECT 1').get();
+    res.json({ ok: true, time: new Date().toISOString() });
+  } catch {
+    res.status(503).json({ ok: false });
+  }
+});
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api', require('./routes/projects'));
 app.use('/api', require('./routes/tasks'));
@@ -81,7 +99,18 @@ app.get(['/', '/index.html'], (req, res, next) => {
   res.setHeader('Cache-Control', 'no-cache');
   res.sendFile(path.join(CLIENT_DIR, 'landing.html'));
 });
-app.use(express.static(CLIENT_DIR, { extensions: ['html'] }));
+// Pages are checked for changes on every visit; scripts, styles and images are cached for an
+// hour and revalidated, so a deploy shows up quickly without re-downloading everything.
+app.use(
+  express.static(CLIENT_DIR, {
+    extensions: ['html'],
+    setHeaders: (res, file) => {
+      if (file.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache');
+      else if (/\/assets\/fonts\//.test(file)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      else res.setHeader('Cache-Control', 'public, max-age=3600, must-revalidate');
+    },
+  })
+);
 app.use((req, res) => res.status(404).sendFile(path.join(CLIENT_DIR, '404.html')));
 
 // ---- Errors ----
@@ -90,11 +119,50 @@ app.use((err, req, res, _next) => {
   const status = err.status || (err.code === 'LIMIT_FILE_SIZE' ? 400 : 500);
   if (status >= 500) console.error(err);
   const message = err.code === 'LIMIT_FILE_SIZE' ? 'Images must be under 8 MB.' : status >= 500 ? 'Something went wrong on our side.' : err.message;
-  res.status(status).json({ error: message });
+  res.status(status).json(err.code === 'plan_limit' ? { error: message, code: 'plan_limit' } : { error: message });
 });
 
+// ---- Housekeeping: expired sessions and a daily database backup ----
+const BACKUP_DIR = process.env.BACKUP_DIR || path.join(DATA_DIR, 'backups');
+const KEEP_BACKUPS = Number(process.env.KEEP_BACKUPS) || 7;
+function backup() {
+  try {
+    fs.mkdirSync(BACKUP_DIR, { recursive: true });
+    const file = path.join(BACKUP_DIR, `atelier-${new Date().toISOString().slice(0, 10)}.db`);
+    if (fs.existsSync(file)) return;
+    db.exec(`VACUUM INTO '${file.replace(/'/g, "''")}'`); // a consistent copy while the app keeps running
+    const old = fs.readdirSync(BACKUP_DIR).filter((f) => /^atelier-.*\.db$/.test(f)).sort();
+    for (const f of old.slice(0, Math.max(0, old.length - KEEP_BACKUPS))) fs.unlinkSync(path.join(BACKUP_DIR, f));
+    console.log('Database backup written:', path.basename(file));
+  } catch (e) {
+    console.error('Backup failed:', e.message);
+  }
+}
+
 if (require.main === module) {
-  app.listen(PORT, () => console.log(`Atelier running at http://localhost:${PORT}`));
+  const server = app.listen(PORT, () => console.log(`Atelier running at http://localhost:${PORT}${PROD ? ' (production)' : ''}`));
+  server.keepAliveTimeout = 65 * 1000; // longer than the proxy's, so connections aren't cut mid-request
+  server.headersTimeout = 66 * 1000;
+  pruneSessions();
+  setInterval(pruneSessions, 6 * 60 * 60 * 1000).unref();
+  if (PROD || process.env.BACKUPS === '1') {
+    setTimeout(backup, 60 * 1000).unref();
+    setInterval(backup, 6 * 60 * 60 * 1000).unref();
+  }
+  // Finish in-flight requests and close the database cleanly when the host restarts us.
+  const stop = () => {
+    server.close(() => {
+      try {
+        db.close();
+      } catch {
+        /* already closed */
+      }
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(0), 10 * 1000).unref();
+  };
+  process.on('SIGTERM', stop);
+  process.on('SIGINT', stop);
 }
 
 module.exports = { app, db };

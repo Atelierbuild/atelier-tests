@@ -150,3 +150,45 @@ test('people filters: fits your open roles, near you, and invitations to join', 
   assert.equal(proj.status, 200, 'accepting makes you a member');
   await call('POST', '/auth/logout');
 });
+
+test('accounts: weak passwords, plan limits, sessions and deleting an account', async () => {
+  await call('POST', '/auth/logout');
+  assert.equal((await call('POST', '/auth/signup', { name: 'Ada', email: 'ada@example.com', password: 'password' })).status, 400, 'common passwords are refused');
+  const s = await call('POST', '/auth/signup', { name: 'Ada', email: 'ada@example.com', password: 'a long safe phrase' });
+  assert.equal(s.status, 201);
+  assert.equal(s.body.user.plan, 'free');
+
+  // Starter: 3 active projects
+  const ids = [];
+  for (let i = 0; i < 3; i++) {
+    const r = await call('POST', '/projects', { name: `Ada ${i}` });
+    assert.equal(r.status, 201);
+    ids.push(r.body.project.id);
+  }
+  const fourth = await call('POST', '/projects', { name: 'One too many' });
+  assert.equal(fourth.status, 403);
+  assert.equal(fourth.body.code, 'plan_limit');
+
+  // Starter: teams of 4 (Ada + 3)
+  for (const h of ['helena', 'mario', 'marina']) assert.equal((await call('POST', `/projects/${ids[0]}/members`, { handle: h })).status, 201);
+  const fifth = await call('POST', `/projects/${ids[0]}/members`, { handle: 'sandra' });
+  assert.equal(fifth.status, 403);
+  assert.equal(fifth.body.code, 'plan_limit');
+  const plan = await call('GET', '/auth/plan');
+  assert.equal(plan.body.active_projects, 3);
+
+  // Changing the password keeps this session and checks the old one
+  assert.equal((await call('POST', '/auth/password', { current: 'wrong', next: 'another long phrase' })).status, 400);
+  assert.equal((await call('POST', '/auth/password', { current: 'a long safe phrase', next: 'another long phrase' })).status, 200);
+  assert.equal((await call('GET', '/auth/me')).body.user.email, 'ada@example.com');
+
+  // Requests from other sites are refused
+  const res = await fetch(base + '/projects', { method: 'POST', headers: { 'Content-Type': 'application/json', cookie, origin: 'https://evil.example' }, body: '{"name":"x"}' });
+  assert.equal(res.status, 403);
+
+  // Delete the account
+  assert.equal((await call('DELETE', '/auth/me', { password: 'another long phrase', confirm: 'nope' })).status, 400);
+  assert.equal((await call('DELETE', '/auth/me', { password: 'another long phrase', confirm: 'DELETE' })).status, 200);
+  assert.equal((await call('GET', '/auth/me')).body.user, null);
+  assert.equal((await call('POST', '/auth/login', { email: 'ada@example.com', password: 'another long phrase' })).status, 401);
+});

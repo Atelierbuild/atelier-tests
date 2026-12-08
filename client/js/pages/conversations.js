@@ -464,4 +464,5 @@ try {
 } catch (e) {
   handleError(e);
 }
-setInterval(poll, 4000);
+// Only poll while the tab is visible: hidden tabs cost the server nothing.
+setInterval(() => !document.hidden && poll(), 4000);

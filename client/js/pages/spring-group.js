@@ -88,7 +88,7 @@ async function render() {
   lastId = 0;
   await loadMessages(group.conversation_id);
   clearInterval(timer);
-  timer = setInterval(() => loadMessages(group.conversation_id), 4000);
+  timer = setInterval(() => !document.hidden && loadMessages(group.conversation_id), 4000);
   $('#gm-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = e.currentTarget;

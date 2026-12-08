@@ -3,7 +3,7 @@
 //   npm run seed:works -- --remove   take them out again
 // Any of the demo creators missing from your database are created (password: atelier123).
 const db = require('./db');
-const { hashPassword } = require('./auth');
+const { hashPasswordSync: hashPassword } = require('./auth');
 
 const IMG = (f) => `/assets/demo-works/${f}.jpg`;
 

@@ -7,7 +7,7 @@
 @property --l-bg { syntax: '<color>'; inherits: true; initial-value: #5a0000; }
 @property --l1 { syntax: '<color>'; inherits: true; initial-value: #c20018; }
 @property --l2 { syntax: '<color>'; inherits: true; initial-value: #e0197a; }
-@property --l3 { syntax: '<color>'; inherits: true; initial-value: #ff9a3c; }
+@property --l3 { syntax: '<color>'; inherits: true; initial-value: #8be01e; }
 
 .lp {
   --paper: #f4f2ee;
@@ -192,6 +192,11 @@
     linear-gradient(0deg, rgba(8, 6, 10, 0.7) 0%, transparent 35%);
   pointer-events: none;
 }
+.lp-hero .lava i:nth-child(1) { width: 34%; }
+.lp-hero .lava i:nth-child(2) { width: 28%; }
+.lp-hero .lava i:nth-child(3) { width: 38%; }
+.lp-hero .lava i:nth-child(4) { width: 13%; }
+.lp-hero .lava i:nth-child(5) { width: 8%; }
 .lp-hero-in {
   position: relative;
   z-index: 1;
@@ -842,6 +847,11 @@
   gap: 10px;
   padding: 24px;
 }
+.lp-spring-art .lava i:nth-child(1) { width: 30%; }
+.lp-spring-art .lava i:nth-child(2) { width: 26%; }
+.lp-spring-art .lava i:nth-child(3) { width: 34%; }
+.lp-spring-art .lava i:nth-child(4) { width: 12%; }
+.lp-spring-art .lava i:nth-child(5) { width: 8%; }
 .lp-spring-art .st {
   padding: 8px 14px;
   border-radius: 999px;
@@ -1101,6 +1111,11 @@
   }
 }
 @media (max-width: 640px) {
+  .lp-hero .lava i:nth-child(1) { width: 70%; }
+  .lp-hero .lava i:nth-child(2) { width: 58%; }
+  .lp-hero .lava i:nth-child(3) { width: 80%; }
+  .lp-hero .lava i:nth-child(4) { width: 26%; }
+  .lp-hero .lava i:nth-child(5) { width: 16%; }
   .lp-sec {
     padding: 80px 0;
   }

@@ -26,6 +26,19 @@ function seed() {
   for (const [name, handle, email, title, bio, color, field] of people) {
     ids[handle] = addUser.run({ name, handle, email, hash, title, bio, color, field }).lastInsertRowid;
   }
+  // Where everyone is, for the gallery's "near me" filters.
+  const PLACES = {
+    emmanuel: ['Lagos', 'Nigeria'],
+    helena: ['London', 'United Kingdom'],
+    mario: ['Lagos', 'Nigeria'],
+    marina: ['Abuja', 'Nigeria'],
+    sandra: ['Accra', 'Ghana'],
+    carlo: ['Lagos', 'Nigeria'],
+    oscar: ['Abuja', 'Nigeria'],
+    daniel: ['Nairobi', 'Kenya'],
+  };
+  const setPlace = db.prepare('UPDATE users SET city = ?, country = ?, location = ? WHERE id = ?');
+  for (const [h, [city, country]] of Object.entries(PLACES)) setPlace.run(city, country, `${city}, ${country}`, ids[h]);
 
   const addProject = db.prepare(
     `INSERT INTO projects (owner_id, name, type, category, description, logline, team_name, color, gradient, year, duration_days, is_public, notes, methodology)

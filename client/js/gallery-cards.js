@@ -50,7 +50,9 @@ export function workCard(w, opts = {}) {
 }
 
 // Creator card: their two most-viewed pieces as the cover (one fills it; none shows a note).
-export function creatorCard(u) {
+// opts.invite adds an "Invite" button (when you lead a project); c.fits lists your roles they fit.
+export function creatorCard(u, opts = {}) {
+  if (typeof opts !== 'object') opts = {};
   const tiles = (u.covers || [])
     .map((x) => {
       const c = coverAttrs(x.cover_url, x.gradient);
@@ -58,8 +60,14 @@ export function creatorCard(u) {
     })
     .join(''); // one piece fills the whole cover
   const count = (u.project_count || 0) + (u.work_count || 0);
+  const fits = u.fits || [];
+  const fit = fits[0];
+  const fitText = fit ? `Fits ${esc(fit.title)} · ${esc(fit.project_name)}${fits.length > 1 ? ` +${fits.length - 1}` : ''}` : '';
   return `<a class="gal-card creator-card" href="/profile.html?u=${esc(u.handle)}">
     <div class="cc-covers${u.covers && u.covers.length ? '' : ' empty'}">${tiles || '<span class="cc-empty">No public work yet</span>'}</div>
-    <div class="gal-meta"><div class="row gap-12">${avatar(u, 'md')}<div><strong>${esc(u.name)}</strong><br><span class="small muted">${esc(u.title || u.role_field || 'Creator')}${count ? ` · ${count} piece${count === 1 ? '' : 's'}` : ''}</span></div></div></div>
+    <div class="gal-meta"><div class="row gap-12">${avatar(u, 'md')}<div class="grow" style="min-width:0"><strong>${esc(u.name)}</strong><br><span class="small muted">${esc(u.title || u.role_field || 'Creator')}${count ? ` · ${count} piece${count === 1 ? '' : 's'}` : ''}</span>
+      ${u.location ? `<span class="cc-place">${icon('pin', 'icon-sm')}${esc(u.location)}</span>` : ''}</div>
+      ${opts.invite ? `<button type="button" class="btn btn-dark btn-sm cc-invite" data-invite="${u.id}" data-name="${esc(u.name)}"${fit ? ` data-role="${fit.role_id}"` : ''}>${icon('userPlus', 'icon-sm')} Invite</button>` : ''}</div>
+      ${fit ? `<span class="cc-fit">${icon('check', 'icon-sm')}${fitText}</span>` : ''}</div>
   </a>`;
 }

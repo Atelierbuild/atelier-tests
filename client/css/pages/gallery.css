@@ -80,3 +80,103 @@
 .gal-search + #gal-body .wall-bar {
   margin-top: -10px;
 }
+
+/* ---------- Find people: your open roles + where ---------- */
+.talent-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 18px;
+  padding: 10px 12px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.tb-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+.tb-field select {
+  min-width: 0;
+  max-width: 280px;
+  height: 34px;
+  padding: 0 28px 0 10px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+}
+.talent-bar .tabs.seg .tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.talent-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 18px;
+  padding: 12px 14px;
+  border-radius: var(--r-lg);
+  background: var(--surface-2);
+  font-size: var(--fs-sm);
+}
+.talent-note > span {
+  flex: 1;
+}
+.cc-place {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+.cc-fit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--done);
+  background: color-mix(in srgb, var(--done) 14%, transparent);
+}
+.cc-invite {
+  flex: none;
+  align-self: center;
+}
+@media (max-width: 640px) {
+  .talent-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .tb-field .tb-label {
+    display: none;
+  }
+  .tb-field select {
+    flex: 1;
+    max-width: none;
+  }
+  .talent-bar .tabs.seg {
+    overflow-x: auto;
+  }
+}
+.creator-card .gal-meta {
+  display: block;
+}
+.creator-card .cc-fit {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+}

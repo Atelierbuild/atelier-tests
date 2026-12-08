@@ -6,6 +6,10 @@ import { mountShell, currentUser } from '../layout.js';
 import { $, $$, esc, params, avatar, emptyState, toast, handleError, openModal } from '../ui.js';
 import { galleryProjectCard, workCard } from '../gallery-cards.js';
 import { openWorkEditor, openWorkMenu } from '../works-ui.js';
+import { openInviteModal } from '../invite-ui.js';
+
+// Suggestions for the country field (people can still type any country).
+const COUNTRIES = ['Nigeria', 'Ghana', 'Kenya', 'South Africa', 'Egypt', 'Morocco', 'Ethiopia', 'Rwanda', 'Senegal', 'Côte d’Ivoire', 'Cameroon', 'Uganda', 'Tanzania', 'United Kingdom', 'Ireland', 'United States', 'Canada', 'France', 'Germany', 'Netherlands', 'Spain', 'Italy', 'Portugal', 'Sweden', 'United Arab Emirates', 'Saudi Arabia', 'India', 'China', 'Japan', 'South Korea', 'Brazil', 'Mexico', 'Argentina', 'Australia', 'New Zealand'];
 
 await mountShell({ active: 'gallery', publicPage: true, rail: true });
 const handle = params().u || (currentUser && currentUser.handle);
@@ -50,6 +54,7 @@ function render() {
        <a class="btn btn-light btn-icon-only" href="${selfUrl}&view=public" title="View as public" aria-label="View as public">${icon('eye', 'icon-sm')}</a>`
     : currentUser
     ? `<a class="btn btn-light btn-icon-only" ${d.preview ? 'aria-disabled="true"' : `href="/conversations.html?to=${esc(u.handle)}"`} title="Message" aria-label="Message">${icon('chat', 'icon-sm')}</a>
+       <button class="btn btn-light" id="invite" ${d.preview ? 'disabled' : ''} title="Ask them to join one of your projects">${icon('userPlus', 'icon-sm')} Invite</button>
        <button class="btn ${d.following ? 'btn-light' : 'btn-dark'}" id="follow" ${d.preview ? 'disabled' : ''}>${d.following ? 'Following' : 'Follow'}</button>`
     : `<a class="btn btn-dark" href="/login.html?mode=signup">Follow</a>`;
 
@@ -114,6 +119,12 @@ function render() {
     toast('Profile link copied');
   });
   $('#edit-profile')?.addEventListener('click', editProfile);
+  $('#invite')?.addEventListener('click', () => openInviteModal(u));
+  // ?edit=1 (e.g. from "Add location" in the gallery) opens the editor straight away
+  if (owner && params().edit && !window.__editedOnce) {
+    window.__editedOnce = true;
+    editProfile();
+  }
   const f = $('#follow');
   f &&
     !d.preview &&
@@ -183,9 +194,12 @@ function editProfile() {
       <label class="field"><span class="label">Title</span><input class="input" name="title" maxlength="80" value="${esc(u.title || '')}" placeholder="e.g. Illustrator & animator"></label>
       <label class="field"><span class="label">Bio</span><textarea class="textarea" name="bio" rows="3" maxlength="280">${esc(u.bio || '')}</textarea></label>
       <div class="row gap-12">
-        <label class="field grow"><span class="label">Location</span><input class="input" name="location" maxlength="60" value="${esc(u.location || '')}" placeholder="e.g. Lagos, Nigeria"></label>
-        <label class="field grow"><span class="label">Website</span><input class="input" name="website" maxlength="200" value="${esc(u.website || '')}" placeholder="yoursite.com"></label>
-      </div>`,
+        <label class="field grow"><span class="label">City</span><input class="input" name="city" maxlength="60" value="${esc(u.city || '')}" placeholder="e.g. Lagos" autocomplete="address-level2"></label>
+        <label class="field grow"><span class="label">Country</span><input class="input" name="country" maxlength="60" value="${esc(u.country || '')}" placeholder="e.g. Nigeria" list="ep-countries" autocomplete="country-name"></label>
+      </div>
+      <datalist id="ep-countries">${COUNTRIES.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
+      <p class="tiny muted" style="margin-top:-6px">Shown on your profile, and lets project leads near you find you.</p>
+      <label class="field"><span class="label">Website</span><input class="input" name="website" maxlength="200" value="${esc(u.website || '')}" placeholder="yoursite.com"></label>`,
     onOpen: (el) => {
       const up = async (input, done) => {
         const f = input.files[0];
@@ -231,7 +245,8 @@ function editProfile() {
         name: f.name.value,
         title: f.title.value,
         bio: f.bio.value,
-        location: f.location.value,
+        city: f.city.value.trim(),
+        country: f.country.value.trim(),
         website: f.website.value,
         banner_url: banner,
         banner_gradient: lava,

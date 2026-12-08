@@ -117,10 +117,13 @@ router.get(
         `SELECT w.* FROM works w JOIN users u ON u.id = w.owner_id
          WHERE w.is_public = 1 AND (@kind = '' OR w.kind = @kind)
          AND (@q = '' OR w.title LIKE @like OR w.kind LIKE @like OR w.tools LIKE @like OR u.name LIKE @like)
-         ORDER BY ${sort} LIMIT 80`
+         ORDER BY ${sort} LIMIT 300`
       )
       .all({ q, kind, like: `%${q}%` });
-    res.json({ works: rows.map((w) => workOut(w)) });
+    // Same people filters as the Creators tab: fits your open roles and/or near you.
+    const tf = require('../talent').talentFilter(req.user, req.query);
+    const list = (tf ? rows.filter((w) => tf.ok(w.owner_id)) : rows).slice(0, 80);
+    res.json({ works: list.map((w) => workOut(w)), need_location: tf ? tf.needLocation : false });
   })
 );
 

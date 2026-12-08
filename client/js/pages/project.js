@@ -539,6 +539,42 @@ const LEVELS = ['beginner', 'intermediate', 'expert'];
 const LEVEL_LABEL = { beginner: 'Beginner', intermediate: 'Intermediate', expert: 'Expert' };
 const GRADS = ['indigo', 'crimson', 'lagoon', 'sunset', 'teal', 'plum', 'rose', 'ember', 'forest', 'aurora'];
 
+// People you've asked to join who haven't answered yet (lead only), with Withdraw.
+async function loadPendingInvites() {
+  const box = $('#pending-invites');
+  if (!box) return;
+  try {
+    const { invites } = await api.get(`/invites?project=${projectId}`);
+    if (!box.isConnected) return;
+    if (!invites.length) {
+      box.innerHTML = '';
+      return;
+    }
+    box.innerHTML = `<div class="section-head mt-16"><h3 class="small" style="margin:0">Waiting for an answer</h3><a class="tiny section-link" href="/gallery.html?tab=creators&role=all">Find more people ${icon('chevronRight', 'icon-sm')}</a></div>
+      ${invites
+        .map(
+          (i) => `<div class="role-row"><div class="row gap-8">${avatar(i.to, 'sm')}<span class="small"><a href="/profile.html?u=${esc(i.to.handle)}"><strong>${esc(i.to.name)}</strong></a> <span class="muted">invited as ${esc(i.role_title)} · ${esc(timeAgo(i.created_at))}</span></span></div>
+            <button class="btn btn-light btn-sm" data-withdraw="${i.id}">Withdraw</button></div>`
+        )
+        .join('')}`;
+    box.querySelectorAll('[data-withdraw]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        b.disabled = true;
+        try {
+          await api.post(`/invites/${b.dataset.withdraw}/decline`);
+          toast('Invitation withdrawn');
+          loadPendingInvites();
+        } catch (e) {
+          b.disabled = false;
+          handleError(e);
+        }
+      })
+    );
+  } catch {
+    /* optional panel */
+  }
+}
+
 function renderTeam() {
   const pr = p();
   $('#tab-body').innerHTML = `
@@ -570,7 +606,9 @@ function renderTeam() {
             ${r.description ? `<p class="role-desc">${esc(r.description)}</p>` : `<p class="role-desc faint">No description yet: applicants see this before they apply.</p>`}</div>
           <button class="icon-btn" data-edit-role="${r.id}" aria-label="Edit description" title="Edit description">${icon('edit', 'icon-sm')}</button>
           <label class="spring-toggle" title="${isOwner() ? 'Let Spring learners join this role' : 'Set by the project lead'}"><input type="checkbox" class="switch" data-spring-role="${r.id}" ${r.spring ? 'checked' : ''} ${isOwner() ? '' : 'disabled'}><span>Spring</span></label>
+          ${isOwner() ? `<a class="icon-btn" href="/gallery.html?tab=creators&role=${r.id}" aria-label="Find people for this role" title="Find people for this role">${icon('userPlus', 'icon-sm')}</a>` : ''}
           <button class="icon-btn" data-del-role="${r.id}" aria-label="Remove role">${icon('trash', 'icon-sm')}</button></div>`).join('') || '<p class="muted small">No open roles.</p>'}</div>
+        ${isOwner() ? '<div id="pending-invites"></div>' : ''}
         <form class="role-form mt-16" id="role-form">
           <input class="input" name="title" placeholder="e.g. Cinematographer" aria-label="Role title">
           <select class="select" name="level" aria-label="Experience level">${LEVELS.map((l) => `<option value="${l}">${LEVEL_LABEL[l]}</option>`).join('')}</select>
@@ -720,6 +758,7 @@ function renderTeam() {
     })
   );
   $$('[data-supervise]').forEach((b) => b.addEventListener('click', () => openSupervisor(pr.members.find((m) => m.id === +b.dataset.supervise))));
+  loadPendingInvites();
   $$('[data-del-role]').forEach((b) =>
     b.addEventListener('click', async () => {
       await api.del(`/roles/${b.dataset.delRole}`).catch(handleError);

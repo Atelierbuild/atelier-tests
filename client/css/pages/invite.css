@@ -1,0 +1,75 @@
+.inv {
+  max-width: 640px;
+  margin: 24px auto;
+  border-radius: var(--r-xl, 20px);
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.inv-cover {
+  position: relative;
+  padding: 72px 28px 28px;
+  color: #fff;
+  background-size: cover;
+  background-position: center;
+}
+.inv-cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: linear-gradient(0deg, rgba(0, 0, 0, 0.6), transparent 75%);
+}
+.inv-cover > * {
+  position: relative;
+  z-index: 1;
+}
+.inv-kicker {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+.inv-cover h1 {
+  margin: 6px 0 0;
+  font-size: 34px;
+  letter-spacing: -0.03em;
+}
+.inv-cover p {
+  margin: 8px 0 0;
+  opacity: 0.9;
+}
+.inv-body {
+  padding: 24px 28px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.inv-from {
+  display: flex;
+  gap: 12px;
+}
+.inv-msg {
+  margin: 8px 0 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+.inv-role {
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+}
+.inv-role-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.inv-status {
+  margin: 0;
+  font-weight: 600;
+}

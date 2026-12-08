@@ -37,12 +37,15 @@ content.innerHTML = `
     <button class="tool all" id="all-tools"><span class="tile">${icon('grid')}</span><span>All tools</span></button>
   </nav>
 
+  <div id="home-invites"></div>
+
   ${
     localStorage.getItem('atelier.strip.dismissed')
       ? ''
       : `<div class="strip" id="strip">
           <strong>Get more from Atelier</strong>
           <a href="/discover.html"><span class="bubble">${icon('compass', 'icon-sm')}</span>Open roles ${icon('external', 'go')}</a>
+          <a href="/gallery.html?tab=creators&role=all"><span class="bubble">${icon('userPlus', 'icon-sm')}</span>Find people ${icon('external', 'go')}</a>
           <a href="/spring.html"><span class="bubble">${icon('cap', 'icon-sm')}</span>Spring Academy ${icon('external', 'go')}</a>
           <a href="/help.html#shortcuts"><span class="bubble">${icon('keyboard', 'icon-sm')}</span>Shortcuts ${icon('external', 'go')}</a>
           <a href="/help.html"><span class="bubble">${icon('help', 'icon-sm')}</span>Help ${icon('external', 'go')}</a>
@@ -81,6 +84,29 @@ $('#strip-close')?.addEventListener('click', () => {
   localStorage.setItem('atelier.strip.dismissed', '1');
   $('#strip').remove();
 });
+
+// Invitations waiting for you: answer them right from Home.
+async function loadInvites() {
+  try {
+    const { invites } = await api.get('/invites');
+    if (!invites.length) return;
+    $('#home-invites').innerHTML = `<section class="inv-strip" aria-label="Invitations">
+      ${invites
+        .slice(0, 3)
+        .map(
+          (i) => `<a class="inv-item" href="/invite.html?id=${i.id}">
+            <span class="inv-dot g-${esc(i.project.gradient || 'plum')}"></span>
+            <span class="grow"><strong>${esc(i.from.name)}</strong> asked you to join <strong>${esc(i.project.name)}</strong> as ${esc(i.role_title)}</span>
+            <span class="btn btn-dark btn-sm">View</span></a>`
+        )
+        .join('')}
+      ${invites.length > 3 ? `<p class="small muted">+${invites.length - 3} more in your notifications</p>` : ''}
+    </section>`;
+  } catch {
+    /* Home still works without them */
+  }
+}
+loadInvites();
 
 async function loadPanels() {
   try {

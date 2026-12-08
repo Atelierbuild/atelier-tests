@@ -118,3 +118,35 @@ test('storm parses fenced JSON from AI replies', () => {
   const { parseJSON } = require('../ai');
   assert.deepEqual(parseJSON('Sure!\n```json\n{"title":"x","items":[]}\n```'), { title: 'x', items: [] });
 });
+
+test('people filters: fits your open roles, near you, and invitations to join', async () => {
+  await call('POST', '/auth/login', { email: 'demo@atelier.app', password: 'atelier123' });
+  // Seeded: demo user is in Lagos, Nigeria and leads Project Ivy, which needs a Cinematographer.
+  const fit = await call('GET', '/gallery/creators?role=all');
+  const carlo = fit.body.creators.find((c) => c.handle === 'carlo');
+  assert.ok(carlo, 'a cinematographer fits the Cinematographer role');
+  assert.ok(carlo.fits.some((f) => f.title === 'Cinematographer'));
+  assert.ok(!fit.body.creators.some((c) => c.handle === 'emmanuel'), 'you never match yourself');
+  const city = await call('GET', '/gallery/creators?near=city');
+  assert.ok(city.body.creators.every((c) => c.location.startsWith('Lagos')));
+  const country = await call('GET', '/gallery/creators?near=country');
+  assert.ok(country.body.creators.length >= city.body.creators.length);
+  assert.ok(country.body.creators.every((c) => c.location.endsWith('Nigeria')));
+
+  const mine = await call('GET', '/talent/mine');
+  const role = mine.body.roles.find((r) => r.title === 'Cinematographer');
+  const sent = await call('POST', `/projects/${role.project_id}/invites`, { user_id: carlo.id, role_id: role.id, message: 'Join us' });
+  assert.equal(sent.status, 201);
+  assert.equal((await call('POST', `/projects/${role.project_id}/invites`, { user_id: carlo.id })).status, 400, 'no duplicate invites');
+
+  await call('POST', '/auth/logout');
+  await call('POST', '/auth/login', { email: 'carlo@atelier.app', password: 'atelier123' });
+  const inbox = await call('GET', '/invites');
+  assert.equal(inbox.body.invites.length, 1);
+  assert.equal(inbox.body.invites[0].role.terms, '10% share');
+  const ok = await call('POST', `/invites/${inbox.body.invites[0].id}/accept`);
+  assert.equal(ok.status, 200);
+  const proj = await call('GET', `/projects/${role.project_id}`);
+  assert.equal(proj.status, 200, 'accepting makes you a member');
+  await call('POST', '/auth/logout');
+});

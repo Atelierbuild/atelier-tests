@@ -26,6 +26,8 @@ function publicUser(u) {
     banner_url: u.banner_url || '',
     banner_gradient: u.banner_gradient || '',
     location: u.location || '',
+    city: u.city || '',
+    country: u.country || '',
     website: u.website || '',
     created_at: u.created_at,
   };

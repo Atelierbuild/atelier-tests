@@ -86,6 +86,12 @@ router.patch(
     }
     const updates = {};
     for (const f of fields) if (req.body[f] !== undefined) updates[f] = clean(req.body[f], f === 'bio' ? 600 : 200);
+    if (req.body.city !== undefined || req.body.country !== undefined) {
+      const me = db.prepare('SELECT city, country FROM users WHERE id = ?').get(req.user.id);
+      updates.city = req.body.city !== undefined ? clean(req.body.city, 60) : me.city;
+      updates.country = req.body.country !== undefined ? clean(req.body.country, 60) : me.country;
+      updates.location = [updates.city, updates.country].filter(Boolean).join(', ');
+    }
     if (req.body.website !== undefined) {
       let w = clean(req.body.website, 200);
       if (w && !/^https?:\/\//i.test(w)) w = 'https://' + w;

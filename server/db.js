@@ -298,6 +298,30 @@ addColumn('users', 'banner_url', "TEXT DEFAULT ''");
 addColumn('users', 'banner_gradient', "TEXT DEFAULT ''"); // lava colour for the profile banner
 addColumn('users', 'location', "TEXT DEFAULT ''");
 addColumn('users', 'website', "TEXT DEFAULT ''");
+// City and country kept apart so the gallery can find people nearby; location stays "City, Country".
+addColumn('users', 'city', "TEXT DEFAULT ''");
+addColumn('users', 'country', "TEXT DEFAULT ''");
+for (const u of db.prepare("SELECT id, location FROM users WHERE location != '' AND city = '' AND country = ''").all()) {
+  const parts = u.location.split(',').map((x) => x.trim()).filter(Boolean);
+  db.prepare('UPDATE users SET city = ?, country = ? WHERE id = ?').run(parts.length > 1 ? parts[0] : '', parts.length ? parts[parts.length - 1] : '', u.id);
+}
+
+// Asking someone to join your project (optionally for one of its open roles).
+db.exec(`
+CREATE TABLE IF NOT EXISTS project_invites (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  role_id INTEGER REFERENCES open_roles(id) ON DELETE SET NULL,
+  role_title TEXT DEFAULT '',
+  from_user INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  to_user INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  message TEXT DEFAULT '',
+  status TEXT DEFAULT 'pending',
+  created_at TEXT DEFAULT (datetime('now')),
+  answered_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_invites_to ON project_invites(to_user, status);
+`);
 addColumn('projects', 'views', 'INTEGER DEFAULT 0');
 // Finished projects get the complete showcase look; showcase_tasks lets visitors see
 // every completed task and who did it.

@@ -3,6 +3,7 @@ const db = require('../db');
 const { requireAuth, publicUser } = require('../auth');
 const { route, httpError, clean, userBrief, projectStats, isMember } = require('../helpers');
 const { workOut } = require('./works');
+const { talentFilter } = require('../talent');
 
 const router = express.Router();
 
@@ -139,14 +140,19 @@ router.get(
     const q = clean(req.query.q, 80);
     const rows = db
       .prepare(
-        `SELECT * FROM users WHERE (@q = '' OR name LIKE @like OR title LIKE @like OR role_field LIKE @like)
-         ORDER BY id LIMIT 60`
+        `SELECT * FROM users WHERE (@q = '' OR name LIKE @like OR title LIKE @like OR role_field LIKE @like OR location LIKE @like)
+         ORDER BY id LIMIT 200`
       )
       .all({ q, like: `%${q}%` });
+    // Optional filters: people who fit your open roles (?role=all|<id>) and/or are near you (?near=city|country).
+    const tf = talentFilter(req.user, req.query);
+    const list = (tf ? rows.filter((u) => tf.ok(u.id)) : rows).slice(0, 60);
     res.json({
-      creators: rows.map((u) => ({
+      need_location: tf ? tf.needLocation : false,
+      creators: list.map((u) => ({
         ...publicUser(u),
         email: undefined,
+        fits: tf ? tf.fitsFor(u.id) : [],
         // Their two most-viewed public pieces (projects they're on or works they made).
         covers: db
           .prepare(

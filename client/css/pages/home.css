@@ -776,3 +776,30 @@ html[data-theme='dark'] .dossier-card .preview {
   height: calc(100% - 12px);
   filter: drop-shadow(0 1px 1px rgba(17, 17, 19, 0.04));
 }
+
+/* Invitations to join projects */
+.inv-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 20px;
+}
+.inv-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: var(--fs-sm);
+}
+.inv-item:hover {
+  border-color: var(--border-strong);
+}
+.inv-dot {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 10px;
+}

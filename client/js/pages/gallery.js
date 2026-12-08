@@ -24,21 +24,18 @@ let near = user && ['city', 'country'].includes(params().near) ? params().near :
 let talent = null; // { roles, city, country }
 
 const content = $('#content');
-content.classList.add('with-subnav', 'gallery-page');
+content.classList.add('gallery-page');
 content.innerHTML = `
-  <aside class="subnav" aria-label="Gallery views">
-    <div class="sb-label" style="padding:0 10px 10px">Gallery</div>
-    <nav class="stack gap-4">${Object.entries(TABS)
-      .filter(([k]) => k !== 'mine' || user)
-      .map(([k, t]) => `<a class="sb-link" href="?tab=${k}" data-tab="${k}">${icon(t.icon, 'icon-sm')}<span>${t.label}</span></a>`)
-      .join('')}
-      ${user ? `<a class="sb-link" href="/profile.html?u=${encodeURIComponent(user.handle)}&view=public">${icon('globe', 'icon-sm')}<span>Public view</span></a>` : ''}</nav>
-  </aside>
-  <section class="subnav-body" style="max-width:1100px;margin:0 auto;width:100%">
+  <section class="gal-page">
     <header class="gal-top">
       <div class="gal-top-text"><h1 id="gal-title"></h1><p class="muted" id="gal-sub"></p></div>
       ${user ? `<button class="btn btn-dark btn-sm" id="share-work">${icon('plus', 'icon-sm')} Share your work</button>` : `<a class="btn btn-dark btn-sm" href="/login.html?mode=signup">${icon('plus', 'icon-sm')} Share your work</a>`}
     </header>
+    <nav class="gal-tabs" aria-label="Gallery views">${Object.entries(TABS)
+      .filter(([k]) => k !== 'mine' || user)
+      .map(([k, t]) => `<a class="gal-tab" href="?tab=${k}" data-tab="${k}">${icon(t.icon, 'icon-sm')}<span>${t.label}</span></a>`)
+      .join('')}
+      ${user ? `<a class="gal-tab" href="/profile.html?u=${encodeURIComponent(user.handle)}&view=public">${icon('globe', 'icon-sm')}<span>Public view</span></a>` : ''}</nav>
     <div class="gal-tools">
       <form class="gal-find" id="gal-form" role="search">${icon('search', 'icon-sm')}<input id="gal-q" aria-label="Search gallery" autocomplete="off"></form>
       <div class="gal-ctl" id="gal-ctl"></div>

@@ -688,12 +688,12 @@ button.chip:hover {
   background: var(--c, #f5b301);
 }
 
-/* ---------- Lava lamp palettes (stand-ins for cover art) ----------
-   Each g-<name> sets a base colour and three blob colours (middle → rim). js/lava.js adds
-   the moving blobs; without it (or on tiny elements) the same colours show as a still
-   lava picture. */
+/* ---------- Fluid paint palettes (stand-ins for cover art) ----------
+   Each g-<name> sets a base colour and three paint colours (body → rim). js/lava.js paints
+   flowing marbled paint in them; without WebGL (or on tiny elements) the same colours show
+   as a still gradient. */
 .g-indigo { --l-bg: #120e6a; --l1: #1d2ee6; --l2: #7b2fe0; --l3: #ff3d5e; }
-.g-crimson { --l-bg: #5a0000; --l1: #c20018; --l2: #e0197a; --l3: #8be01e; }
+.g-crimson { --l-bg: #5a0000; --l1: #c20018; --l2: #e0197a; --l3: #ff9a3c; }
 .g-sunset { --l-bg: #7a1410; --l1: #e8112d; --l2: #f97316; --l3: #ffe14d; }
 .g-teal { --l-bg: #062f36; --l1: #11717c; --l2: #1fb8b0; --l3: #c3ff9e; }
 .g-plum { --l-bg: #1f1640; --l1: #4b36a8; --l2: #a04fe0; --l3: #ffa3d6; }
@@ -726,52 +726,19 @@ button.chip:hover {
   -webkit-mask-image: -webkit-radial-gradient(white, black);
   transform: translateZ(0);
 }
-.lava-goo {
-  /* a little bigger than the card, so blobs leaving the edge don't get a soft rim */
+.lava canvas {
+  /* the paint is rendered small and scaled up; it's soft by nature */
   position: absolute;
-  inset: -12%;
-  filter: url(#lava-goo-m);
-}
-.lava-goo[data-size='s'] { filter: url(#lava-goo-s); }
-.lava-goo[data-size='l'] { filter: url(#lava-goo-l); }
-.lava i {
-  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   display: block;
-  aspect-ratio: 1;
-  border-radius: 43% 57% 62% 38% / 46% 38% 62% 54%;
-  /* deep middle, bright body, glowing rim, like the wax in a lava lamp */
-  background: radial-gradient(circle at 45% 42%, var(--l1) 0%, var(--l1) 26%, var(--l2) 60%, var(--l3) 86%);
-  animation:
-    lava-rise var(--dur, 24s) ease-in-out var(--lava-t, 0s) infinite alternate,
-    lava-wobble var(--wob, 9s) ease-in-out var(--lava-t, 0s) infinite alternate;
-  animation-play-state: paused;
-  will-change: transform, border-radius;
+  opacity: 0;
+  transition: opacity 0.6s ease;
 }
-.lava-on > .lava i {
-  animation-play-state: running;
-}
-/* Blobs rise and sink across the card, passing close enough to merge and split again */
-.lava i:nth-child(1) { width: 46%; left: 6%;  top: 8%;  --dur: 26s; --wob: 9s;  --x1: 8%;   --y1: 55%;  --x2: 22%;  --y2: -10%; }
-.lava i:nth-child(2) { width: 38%; left: 52%; top: 46%; --dur: 21s; --wob: 7s;  --x1: -30%; --y1: -60%; --x2: -8%;  --y2: 20%; }
-.lava i:nth-child(3) { width: 54%; left: 30%; top: 70%; --dur: 30s; --wob: 11s; --x1: 12%;  --y1: -48%; --x2: -24%; --y2: -18%; }
-.lava i:nth-child(4) { width: 20%; left: 18%; top: 62%; --dur: 17s; --wob: 6s;  --x1: 70%;  --y1: -120%; --x2: 30%; --y2: -40%; }
-.lava i:nth-child(5) { width: 12%; left: 64%; top: 14%; --dur: 15s; --wob: 5s;  --x1: -90%; --y1: 160%; --x2: -40%; --y2: 60%; }
-@keyframes lava-rise {
-  0% { transform: translate(0, 0) scale(1); }
-  45% { transform: translate(var(--x1), var(--y1)) scale(1.12, 0.92); }
-  100% { transform: translate(var(--x2), var(--y2)) scale(0.92, 1.1); }
-}
-/* the outline keeps changing, so it reads as liquid rather than a turning shape */
-@keyframes lava-wobble {
-  0% { border-radius: 43% 57% 62% 38% / 46% 38% 62% 54%; }
-  33% { border-radius: 58% 42% 36% 64% / 55% 61% 39% 45%; }
-  66% { border-radius: 38% 62% 54% 46% / 40% 52% 48% 60%; }
-  100% { border-radius: 52% 48% 44% 56% / 62% 42% 58% 38%; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .lava i {
-    animation: none;
-  }
+.lava-on > .lava canvas,
+.lava canvas[width] {
+  opacity: 1;
 }
 .cover {
   background-size: cover;

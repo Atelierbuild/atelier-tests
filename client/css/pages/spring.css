@@ -1084,11 +1084,6 @@ html[data-theme='dark'] .spring-hero.lava-host {
   background: radial-gradient(closest-side, color-mix(in srgb, var(--l-bg) 75%, transparent), transparent);
   pointer-events: none;
 }
-.spring-hero .lava i:nth-child(1) { width: 26%; }
-.spring-hero .lava i:nth-child(2) { width: 22%; }
-.spring-hero .lava i:nth-child(3) { width: 30%; }
-.spring-hero .lava i:nth-child(4) { width: 11%; }
-.spring-hero .lava i:nth-child(5) { width: 6%; }
 /* Let the lava palette fade from one colour set to the next */
 @property --l-bg { syntax: '<color>'; inherits: true; initial-value: #120e6a; }
 @property --l1 { syntax: '<color>'; inherits: true; initial-value: #1d2ee6; }

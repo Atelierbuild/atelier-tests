@@ -11,7 +11,8 @@
     "seed:works": "node server/seed-works.js",
     "spring:build": "node scripts/spring-build.js",
     "test": "node --test server/tests/*.test.js",
-    "plan": "node scripts/set-plan.js"
+    "plan": "node scripts/set-plan.js",
+    "start:preview": "node -e \"require('./server/seed').seedIfEmpty()\" && node server/seed-works.js && node server/index.js"
   },
   "engines": {
     "node": ">=22.13"

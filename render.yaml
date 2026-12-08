@@ -1,27 +1,38 @@
-# Render Blueprint: one web service with a persistent disk for the database and uploads.
-# In Render: New + → Blueprint → pick this repository. Then add your secret keys in the dashboard.
+# Render Blueprint. In Render: New + → Blueprint → pick this repository.
+#
+# FREE PREVIEW (current setup). Good for showing Atelier to people, NOT for real users yet:
+#   - the free plan has no persistent disk, so the database and uploads are wiped whenever the
+#     server restarts or redeploys (every push to main, and Render restarts free servers on its own)
+#   - it sleeps after ~15 minutes without visitors; the next visit takes up to a minute to wake it
+#   - SEED_DEMO=1 fills it with the demo projects and works each time it starts, so it never looks
+#     empty. Anyone can sign in as demo@atelier.app / atelier123 on a preview.
+#
+# GOING LIVE: change `plan: free` to `plan: starter`, uncomment the `disk:` block and DATA_DIR,
+# delete SEED_DEMO, and push. Render keeps the same address. (See DEPLOY.md.)
 services:
   - type: web
     name: atelier
     runtime: node
-    plan: starter # the free plan can't keep a disk, so data would be wiped on every deploy
+    plan: free
     region: frankfurt # closest Render region to West Africa
     branch: main
     buildCommand: npm ci --omit=dev
-    startCommand: npm start
+    startCommand: npm run start:preview
     healthCheckPath: /api/health
     autoDeploy: true
-    disk:
-      name: atelier-data
-      mountPath: /data
-      sizeGB: 10
+    # disk:
+    #   name: atelier-data
+    #   mountPath: /data
+    #   sizeGB: 10
     envVars:
       - key: NODE_ENV
         value: production
       - key: NODE_VERSION
         value: "22.14.0"
-      - key: DATA_DIR
-        value: /data
+      # - key: DATA_DIR
+      #   value: /data
+      - key: SEED_DEMO
+        value: "1"
       # Secrets: set these in the dashboard (Environment tab), never in this file.
       - key: GEMINI_API_KEY
         sync: false

@@ -3,19 +3,35 @@
 Atelier runs as one Node server with a persistent disk. The database (SQLite) and everyone's
 uploads live on that disk at `/data`. `render.yaml` describes the whole setup.
 
-## First deploy
+## Free preview first (current setup)
 
-1. Push this repository to GitHub (already done if you're reading this on `main`).
-2. In Render: **New +** → **Blueprint** → choose the repository. Render reads `render.yaml` and creates:
-   - a **Starter** web service (about $7/month) in **Frankfurt**,
-   - a **10 GB disk** mounted at `/data` (about $2.50/month).
-3. When it asks for secret values, paste your **new** Gemini key into `GEMINI_API_KEY`
-   (make a fresh one; the old one appeared in screenshots) and your `YOUTUBE_API_KEY`.
-   Both are optional: without them Storm gives general outlines and lessons link to YouTube search.
-4. Click **Apply**. The first build takes a few minutes. When it's live, open the `.onrender.com`
-   address Render shows and create your account.
-5. Give your own account the top plan: in the service's **Shell** tab run
-   `npm run plan -- you@example.com plus`
+`render.yaml` is set to Render's **free** plan so you can put Atelier online at no cost and show it to people.
+Know what free means before sharing the link:
+
+- **Data doesn't stay.** The free plan has no disk, so accounts, projects and uploads are wiped whenever
+  the server restarts or redeploys (every push to `main`, and whenever Render restarts free servers).
+  Don't invite real users to sign up on the preview.
+- **It sleeps** after about 15 minutes without visitors; the next visit takes up to a minute to wake it.
+- **It's filled with the demo content** every time it starts (`SEED_DEMO=1`), so it never looks empty.
+  Anyone can sign in with `demo@atelier.app` / `atelier123` to look around.
+
+Steps:
+
+1. In Render: **New +** → **Blueprint** → choose the repository → **Apply**.
+2. Optional: in the service's **Environment** tab add a **new** `GEMINI_API_KEY` (make a fresh one; the
+   old one appeared in screenshots) and `YOUTUBE_API_KEY`.
+3. Open the `xxxx.onrender.com` address Render shows.
+
+## Going live (paid, keeps data)
+
+When you're ready for real users, edit `render.yaml`:
+
+1. `plan: free` → `plan: starter` (about $7/month),
+2. uncomment the `disk:` block (10 GB, about $2.50/month) and the `DATA_DIR` lines,
+3. delete the `SEED_DEMO` lines and change `startCommand` to `npm start`,
+
+then push. The demo content and demo account don't come across: the live site starts empty.
+In the service's **Shell** tab, give your own account the top plan: `npm run plan -- you@example.com plus`
 
 ## Your domain (atelier.diurnallogic.com)
 

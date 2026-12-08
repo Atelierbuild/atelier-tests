@@ -1,4 +1,55 @@
-# Putting Atelier online (Render)
+# Putting Atelier online
+
+Two ways: **Oracle Cloud Always Free** (a free server that keeps your data; a bit more setup, below)
+or **Render** (easiest; free preview wipes data, paid keeps it; further down).
+
+## Oracle Cloud Always Free (free, keeps data)
+
+### 1. Account
+Sign up at oracle.com/cloud/free. Pick your **home region** carefully: free storage only works there
+and it can't be changed. Frankfurt, London or Johannesburg are closest to Nigeria.
+
+### 2. Server
+Console → **Compute → Instances → Create instance**:
+- **Image:** Canonical Ubuntu 24.04
+- **Shape:** Ampere → `VM.Standard.A1.Flex`, 2 OCPUs and 12 GB memory (all Always Free).
+  If it says "Out of host capacity", try again later or another availability domain; the fallback
+  `VM.Standard.E2.1.Micro` (AMD, 1 GB) also works for a start.
+- **SSH keys:** "Generate a key pair for me" → **download the private key** (you need it to log in).
+- Create, wait for **Running**, copy the **Public IP address**.
+
+### 3. Open the web ports
+Instance page → the **subnet** link → **Security Lists** → the default list → **Add Ingress Rules**:
+source `0.0.0.0/0`, TCP, destination port `80`; add another for `443`.
+
+### 4. Install Atelier (one command)
+On your Mac: `chmod 400 ~/Downloads/ssh-key-*.key` then
+`ssh -i ~/Downloads/ssh-key-*.key ubuntu@YOUR_IP`. On the server paste:
+
+```
+curl -fsSL https://raw.githubusercontent.com/Atelierbuild/atelier-tests/main/scripts/oracle-setup.sh | sudo bash
+```
+
+It takes a few minutes, then prints the address (`http://YOUR_IP`). Open it and sign up.
+Give yourself the top plan: `sudo atelier-plan you@example.com plus`
+
+### 5. Your domain with HTTPS
+Add a DNS **A record**: name `atelier`, value `YOUR_IP` (Cloudflare: "DNS only", grey cloud). Then run the
+same command again with the domain on the end:
+`curl -fsSL https://raw.githubusercontent.com/Atelierbuild/atelier-tests/main/scripts/oracle-setup.sh | sudo bash -s -- atelier.diurnallogic.com`
+
+### Day to day on Oracle
+- **Update** after pushing to GitHub: `sudo atelier-update`
+- **Keys** (Gemini, YouTube): `sudo nano /etc/atelier.env`, then `sudo systemctl restart atelier`
+- **Logs:** `sudo journalctl -u atelier -f`
+- **Backups:** written daily to `/var/lib/atelier/backups` (last 7 kept). Copy one off the server now and then:
+  `scp -i KEY ubuntu@YOUR_IP:/var/lib/atelier/backups/*.db .`
+- Oracle may reclaim Always Free servers that sit almost completely idle for a week. Upgrading the
+  account to "Pay As You Go" stops that and still costs nothing while you stay within the free limits.
+
+---
+
+# Render
 
 Atelier runs as one Node server with a persistent disk. The database (SQLite) and everyone's
 uploads live on that disk at `/data`. `render.yaml` describes the whole setup.

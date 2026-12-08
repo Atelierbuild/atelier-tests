@@ -6,32 +6,8 @@ import { FIELD_ICON } from '../spring-shared.js';
 
 await mountShell({ active: 'spring', publicPage: true, search: true });
 
-// Spring blossoms: petals drifting down across the lava, and a few flowers slowly turning
-// at the edges. Petals take a tint from the lava's rim colour, so they change with it.
-const PETAL = '<svg viewBox="0 0 20 24"><path d="M10 23C4 19 1 13 2 7c1-4 4-6 6-5l2 3 2-3c2-1 5 1 6 5 1 6-2 12-8 16z"/></svg>';
-const BLOSSOM = `<svg viewBox="-50 -50 100 100">${[0, 72, 144, 216, 288]
-  .map((a) => `<path transform="rotate(${a})" d="M0 -6C-14 -14 -18 -34 -8 -44c4-3 6 0 8 4 2-4 4-7 8-4 10 10 6 30-8 38z"/>`)
-  .join('')}<circle r="7" class="core"/>${[0, 60, 120, 180, 240, 300].map((a) => `<circle r="1.8" class="dot" transform="rotate(${a}) translate(0 -11)"/>`).join('')}</svg>`;
-function flora() {
-  const rnd = (a, b) => a + Math.random() * (b - a);
-  const petals = Array.from({ length: 18 }, () => {
-    const size = rnd(10, 22).toFixed(0);
-    return `<span class="petal" style="left:${rnd(-5, 100).toFixed(1)}%;--s:${size}px;--fall:${rnd(9, 17).toFixed(1)}s;--delay:-${rnd(0, 17).toFixed(1)}s;--drift:${rnd(-80, 80).toFixed(0)}px;--spin:${rnd(-1, 1) > 0 ? 1 : -1};--o:${rnd(0.55, 0.95).toFixed(2)}"><i>${PETAL}</i></span>`;
-  }).join('');
-  const blooms = [
-    ['left:-46px;top:-40px', 150, 0],
-    ['right:-36px;bottom:-56px', 180, -20],
-    ['left:9%;bottom:-62px', 96, -8],
-    ['right:14%;top:-44px', 84, -30],
-  ]
-    .map(([pos, size, d]) => `<span class="bloom" style="${pos};--b:${size}px;animation-delay:${d}s">${BLOSSOM}</span>`)
-    .join('');
-  return blooms + petals;
-}
-
 $('#content').innerHTML = `
   <section class="spring-hero g-crimson" id="spring-hero">
-    <div class="spring-flora" aria-hidden="true">${flora()}</div>
     <div class="spring-hero-copy">
       <div class="crumb">Spring / <strong>Atelier</strong></div>
       <h1>Spring<br>by<br>Atelier</h1>

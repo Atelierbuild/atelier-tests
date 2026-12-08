@@ -73,6 +73,13 @@ app.use('/api', require('./routes/works').router);
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found.' }));
 
 // ---- Front end ----
+// "/" is the landing page for visitors and the Home dashboard for signed-in users.
+app.get(['/', '/index.html'], (req, res, next) => {
+  res.setHeader('Vary', 'Cookie');
+  if (req.user) return next();
+  res.setHeader('Cache-Control', 'no-cache');
+  res.sendFile(path.join(CLIENT_DIR, 'landing.html'));
+});
 app.use(express.static(CLIENT_DIR, { extensions: ['html'] }));
 app.use((req, res) => res.status(404).sendFile(path.join(CLIENT_DIR, '404.html')));
 

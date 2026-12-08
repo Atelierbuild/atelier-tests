@@ -1162,3 +1162,57 @@
     transition: none;
   }
 }
+
+/* Illustrated cards (field cards and the bento): a picture behind the text instead of lava */
+.lp-img {
+  isolation: isolate;
+  background-color: #111;
+  background-image: var(--img);
+  background-size: cover;
+  background-position: center top;
+  transition: transform 0.3s var(--ease), background-size 0.6s var(--ease);
+}
+.lp-use.lp-img {
+  background-size: 100% auto;
+  background-position: center top;
+}
+.lp-use.lp-img:hover {
+  background-size: 106% auto;
+}
+.lp-b2.lp-img {
+  background-position: right center;
+}
+.lp-b3.lp-img,
+.lp-b4.lp-img {
+  background-position: right top;
+}
+/* keep the text readable over the pictures */
+.lp-b2.lp-img::after {
+  background: linear-gradient(90deg, rgba(10, 9, 34, 0.92) 0%, rgba(10, 9, 34, 0.75) 45%, transparent 75%);
+}
+.lp-b3.lp-img,
+.lp-b4.lp-img {
+  background-size: 100% auto;
+  background-position: center top;
+}
+.lp-b3.lp-img {
+  background-color: #0e0604;
+}
+.lp-b4.lp-img {
+  background-color: #020810;
+}
+.lp-b3.lp-img::after,
+.lp-b4.lp-img::after {
+  background: linear-gradient(0deg, rgba(0, 0, 0, 0.75) 35%, transparent 70%);
+}
+.lp-img {
+  background-repeat: no-repeat;
+}
+@media (max-width: 640px) {
+  .lp-b2.lp-img {
+    background-position: 70% center;
+  }
+  .lp-b2.lp-img::after {
+    background: linear-gradient(0deg, rgba(10, 9, 34, 0.92) 40%, rgba(10, 9, 34, 0.55));
+  }
+}

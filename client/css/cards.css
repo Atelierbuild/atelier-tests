@@ -530,3 +530,29 @@
     display: none;
   }
 }
+
+/* Wide cards: finished projects and wide pictures take two card spaces, same row height */
+.work-wall {
+  grid-auto-flow: row dense;
+}
+.work-wall > .work-card.wide {
+  grid-column: span 2;
+}
+.work-wall > .work-card.wide .work-cover {
+  aspect-ratio: auto;
+  height: var(--cover-h, auto);
+}
+.work-wall > .work-card.wide .work-cover:not(.has-img) {
+  min-height: 220px;
+}
+.work-card.is-project .work-cover > .tag {
+  z-index: 2;
+}
+.work-card.is-project .people-pill {
+  flex: none;
+}
+@media (max-width: 640px) {
+  .work-card.is-project .people-pill {
+    display: none;
+  }
+}

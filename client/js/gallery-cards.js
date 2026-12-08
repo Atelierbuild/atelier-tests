@@ -26,6 +26,53 @@ export function galleryProjectCard(p, opts = {}) {
   </a>`;
 }
 
+// A finished team project on the gallery wall: always two card spaces wide.
+export function projectWallCard(p) {
+  const c = coverAttrs(p.cover_url, p.gradient);
+  const team = p.team || [];
+  return `<a class="work-card wide is-project" href="/public.html?id=${p.id}">
+    <div class="work-cover ${c.cls}" ${c.style}>
+      <span class="tag tag-glass tag-done">${icon('checkCircle', 'icon-sm')} Finished project</span>
+    </div>
+    <div class="work-title truncate">${esc(p.name)}</div>
+    <div class="work-meta">
+      <span class="work-by"><span class="people-pill">${avatarStack(team, 3, 'xs')}</span><span class="truncate">${esc(p.team_name || 'Team')}</span>${team.length > 1 ? `<span class="work-more">${team.length} people</span>` : ''}</span>
+      <span class="work-stats" title="${p.views || 0} views">${icon('eye', 'icon-sm')} ${fmtViews(p.views)}</span>
+    </div>
+    <div class="work-kind">${esc(p.category || 'Project')}${p.logline ? ' · ' + esc(p.logline) : ''}</div>
+  </a>`;
+}
+
+// Wide pictures (landscape art, film stills) take two card spaces so they aren't cropped,
+// and wide cards keep the row's height: --cover-h is one normal cover's height on that wall.
+const WIDE = 1.3;
+function sizeWall(wall) {
+  const col = parseFloat(getComputedStyle(wall).gridTemplateColumns);
+  if (col) wall.style.setProperty('--cover-h', `${Math.round(col * 1.25)}px`);
+}
+if (typeof window !== 'undefined' && !window.__wallWatch) {
+  window.__wallWatch = true;
+  const ro = new ResizeObserver((entries) => entries.forEach((e) => sizeWall(e.target)));
+  const seen = new WeakSet();
+  const scan = () =>
+    document.querySelectorAll('.work-wall').forEach((w) => {
+      if (seen.has(w)) return;
+      seen.add(w);
+      ro.observe(w);
+      sizeWall(w);
+    });
+  new MutationObserver(scan).observe(document.documentElement, { childList: true, subtree: true });
+  document.addEventListener(
+    'load',
+    (e) => {
+      const img = e.target;
+      if (img.tagName !== 'IMG' || !img.closest('.work-wall .work-cover')) return;
+      if (img.naturalWidth / img.naturalHeight >= WIDE) img.closest('.work-card')?.classList.add('wide');
+    },
+    true
+  );
+}
+
 // A finished piece (painting, drawing, film…). Collaborators show as a small stack.
 export function workCard(w, opts = {}) {
   const c = coverAttrs(w.cover_url, w.gradient);

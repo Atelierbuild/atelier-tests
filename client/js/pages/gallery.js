@@ -2,7 +2,7 @@ import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { mountShell } from '../layout.js';
 import { $, $$, esc, params, emptyState, handleError, attachMic } from '../ui.js';
-import { galleryProjectCard, creatorCard, workCard } from '../gallery-cards.js';
+import { galleryProjectCard, creatorCard, workCard, projectWallCard } from '../gallery-cards.js';
 import { openWorkEditor, openWorkMenu, KINDS } from '../works-ui.js';
 import { myTalent, openInviteModal } from '../invite-ui.js';
 
@@ -137,6 +137,18 @@ document.addEventListener('click', (e) => {
   openWorkMenu(b, b.dataset.workMenu, () => render());
 });
 
+// One wall: a finished project after every few works (each takes two card spaces).
+function mixWall(works, projects, mine) {
+  const out = [];
+  let pi = 0;
+  works.forEach((w, i) => {
+    if (i % 6 === 2 && pi < projects.length) out.push(projectWallCard(projects[pi++]));
+    out.push(workCard(w, { owner: mine(w) }));
+  });
+  while (pi < projects.length) out.push(projectWallCard(projects[pi++]));
+  return out.join('');
+}
+
 async function render() {
   const t = TABS[tab];
   $$('[data-tab]').forEach((a) => a.classList.toggle('active', a.dataset.tab === tab));
@@ -170,13 +182,9 @@ async function render() {
         bar +
         (w.need_location ? locationNote() : '') +
         filters() +
-        (finished.length
-          ? `<div class="gal-section"><div class="section-head"><h2 class="h3">Finished projects</h2><span class="small muted">Made by teams on Atelier</span></div>
-              <div class="gal-grid">${finished.map((x) => galleryProjectCard(x, { publicLink: true })).join('')}</div></div>`
-          : '') +
-        (works.length
-          ? `<div class="gal-section">${finished.length ? `<div class="section-head"><h2 class="h3">Works</h2><span class="small muted">Shared by creators, solo or together</span></div>` : ''}
-              <div class="work-wall">${works.map((x) => workCard(x, { owner: mine(x) })).join('')}</div></div>`
+        // finished projects sit on the same wall as wide cards, spread between the works
+        (works.length || finished.length
+          ? `<div class="gal-section"><div class="work-wall">${mixWall(works, finished, mine)}</div></div>`
           : '') +
         (!works.length && !finished.length && !w.need_location
           ? filtering()

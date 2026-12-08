@@ -180,3 +180,130 @@
   width: fit-content;
   max-width: 100%;
 }
+
+/* ---------- Compact header: title + action, then one toolbar ---------- */
+.gal-top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 8px 0 20px;
+}
+.gal-top h1 {
+  margin: 0;
+  font-size: 30px;
+  letter-spacing: -0.03em;
+}
+.gal-top p {
+  margin: 4px 0 0;
+  font-size: var(--fs-sm);
+}
+.gal-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.gal-find {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+.gal-find:focus-within {
+  border-color: var(--border-strong);
+}
+.gal-find input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+}
+.gal-ctl {
+  display: flex;
+  gap: 8px;
+}
+.gal-ctl .ctl {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.gal-ctl .ctl.on {
+  border-color: var(--text);
+  color: var(--text);
+}
+.gal-ctl select {
+  appearance: none;
+  -webkit-appearance: none;
+  max-width: 190px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+/* type chips: one row that scrolls, fading out at the edge instead of cutting a word */
+.gallery-page .wall-bar {
+  margin-bottom: 22px;
+}
+.gal-chips {
+  -webkit-mask-image: linear-gradient(90deg, #000 92%, transparent);
+  mask-image: linear-gradient(90deg, #000 92%, transparent);
+  padding-right: 32px;
+}
+@media (max-width: 900px) {
+  .gal-tools {
+    flex-wrap: wrap;
+  }
+  .gal-find {
+    flex-basis: 100%;
+  }
+  .gal-ctl {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}
+@media (max-width: 640px) {
+  .gal-top {
+    align-items: center;
+  }
+  .gal-top h1 {
+    font-size: 24px;
+  }
+  .gal-top p {
+    display: none;
+  }
+  .gal-ctl select {
+    max-width: 140px;
+  }
+}
+.wall-bar + .gal-section,
+.talent-note + .wall-bar + .gal-section {
+  margin-top: 0;
+}
+.gal-ctl #tb-role {
+  max-width: 160px;
+}

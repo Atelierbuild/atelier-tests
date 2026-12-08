@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { mountShell } from '../layout.js';
-import { $, $$, esc, params, emptyState, handleError, attachMic } from '../ui.js';
+import { $, $$, esc, params, emptyState, handleError } from '../ui.js';
 import { galleryProjectCard, creatorCard, workCard, projectWallCard } from '../gallery-cards.js';
 import { openWorkEditor, openWorkMenu, KINDS } from '../works-ui.js';
 import { myTalent, openInviteModal } from '../invite-ui.js';
@@ -35,48 +35,49 @@ content.innerHTML = `
       ${user ? `<a class="sb-link" href="/profile.html?u=${encodeURIComponent(user.handle)}&view=public">${icon('globe', 'icon-sm')}<span>Public view</span></a>` : ''}</nav>
   </aside>
   <section class="subnav-body" style="max-width:1100px;margin:0 auto;width:100%">
-    <header class="gal-head"><h1 id="gal-title"></h1><p class="muted mt-8" id="gal-sub"></p>
-      ${user ? `<button class="btn btn-dark btn-sm mt-16" id="share-work">${icon('plus', 'icon-sm')} Share your work</button>` : `<a class="btn btn-dark btn-sm mt-16" href="/login.html?mode=signup">${icon('plus', 'icon-sm')} Share your work</a>`}</header>
-    <form class="composer gal-search" id="gal-form" role="search">
-      <input id="gal-q" aria-label="Search gallery">
-      <div class="composer-actions"><span></span><span class="row gap-8"><button type="button" class="mic-btn" id="gal-mic" aria-label="Search by voice" style="background:transparent;color:var(--text-muted)">${icon('mic', 'icon-sm')}</button><button class="btn btn-light btn-sm">Search</button></span></div>
-    </form>
+    <header class="gal-top">
+      <div class="gal-top-text"><h1 id="gal-title"></h1><p class="muted" id="gal-sub"></p></div>
+      ${user ? `<button class="btn btn-dark btn-sm" id="share-work">${icon('plus', 'icon-sm')} Share your work</button>` : `<a class="btn btn-dark btn-sm" href="/login.html?mode=signup">${icon('plus', 'icon-sm')} Share your work</a>`}
+    </header>
+    <div class="gal-tools">
+      <form class="gal-find" id="gal-form" role="search">${icon('search', 'icon-sm')}<input id="gal-q" aria-label="Search gallery" autocomplete="off"></form>
+      <div class="gal-ctl" id="gal-ctl"></div>
+    </div>
     <div id="gal-body"></div>
   </section>`;
 
-attachMic($('#gal-mic'), $('#gal-q'));
 
 const wallSkeleton = `<div class="work-wall">${[260, 200, 320, 220, 280, 240].map((h) => `<div class="skeleton" style="height:${h}px;margin-bottom:18px"></div>`).join('')}</div>`;
 const filters = () => `
   <div class="wall-bar">
-    <div class="chip-row" role="group" aria-label="Type of work">
+    <div class="chip-row gal-chips" role="group" aria-label="Type of work">
       <button class="chip${kind === '' ? ' on' : ''}" data-kind="">All</button>
       <button class="chip${kind === 'projects' ? ' on' : ''}" data-kind="projects">Finished projects</button>
       ${KINDS.map((k) => `<button class="chip${kind === k ? ' on' : ''}" data-kind="${esc(k)}">${esc(k)}</button>`).join('')}
     </div>
-    <div class="tabs seg" role="tablist" aria-label="Sort">
-      <button class="tab${sort === 'new' ? ' active' : ''}" data-sort="new">Newest</button>
-      <button class="tab${sort === 'popular' ? ' active' : ''}" data-sort="popular">Popular</button>
-    </div>
   </div>`;
 
-// "Find people for" (your open roles) + "Where" (anywhere, your country, your city).
-function talentBar() {
-  if (!user || !talent) return '';
-  const roleOpts = talent.roles
-    .map((r) => `<option value="${r.id}"${String(role) === String(r.id) ? ' selected' : ''}>${esc(r.title)} · ${esc(r.project_name)}</option>`)
-    .join('');
-  const place = { '': 'Anywhere', country: talent.country ? `In ${talent.country}` : 'My country', city: talent.city ? `In ${talent.city}` : 'My city' };
-  return `<div class="talent-bar" role="group" aria-label="Find people">
-    <label class="tb-field">${icon('users', 'icon-sm')}<span class="tb-label">Find people for</span>
+// Toolbar controls: "For" (your open roles), "Where" (anywhere, your country, your city) and sort.
+function controls() {
+  const out = [];
+  if (user && talent && (tab === 'wall' || tab === 'creators')) {
+    const roleOpts = talent.roles
+      .map((r) => `<option value="${r.id}"${String(role) === String(r.id) ? ' selected' : ''}>${esc(r.title)} · ${esc(r.project_name)}</option>`)
+      .join('');
+    out.push(`<label class="ctl${role ? ' on' : ''}" title="Show people who fit your open roles">${icon('users', 'icon-sm')}
       <select id="tb-role" aria-label="Find people for">
         <option value="">Anyone</option>
-        ${talent.roles.length ? `<option value="all"${role === 'all' ? ' selected' : ''}>All my open roles</option>${roleOpts}` : '<option disabled>You have no open roles yet</option>'}
-      </select></label>
-    <div class="tabs seg" role="tablist" aria-label="Where">
-      ${Object.entries(place).map(([k, l]) => `<button class="tab${near === k ? ' active' : ''}" data-near="${k}">${k ? icon('pin', 'icon-sm') : ''}${esc(l)}</button>`).join('')}
-    </div>
-  </div>`;
+        ${talent.roles.length ? `<option value="all"${role === 'all' ? ' selected' : ''}>Fits my open roles</option>${roleOpts}` : '<option disabled>No open roles yet</option>'}
+      </select></label>`);
+    const place = [['', 'Anywhere'], ['country', talent.country ? `In ${talent.country}` : 'My country'], ['city', talent.city ? `In ${talent.city}` : 'My city']];
+    out.push(`<label class="ctl${near ? ' on' : ''}" title="Where they are">${icon('pin', 'icon-sm')}
+      <select id="tb-near" aria-label="Where">${place.map(([k, l]) => `<option value="${k}"${near === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`);
+  }
+  if (tab === 'wall') {
+    out.push(`<label class="ctl" title="Sort">${icon('sliders', 'icon-sm')}
+      <select id="tb-sort" aria-label="Sort"><option value="new"${sort === 'new' ? ' selected' : ''}>Newest</option><option value="popular"${sort === 'popular' ? ' selected' : ''}>Popular</option></select></label>`);
+  }
+  return out.join('');
 }
 const locationNote = () =>
   `<div class="talent-note">${icon('pin', 'icon-sm')}<span>Add your city and country to your profile to find people near you.</span>
@@ -88,19 +89,23 @@ function syncUrl() {
   if (near) u.set('near', near);
   history.replaceState(null, '', '?' + u);
 }
-function bindTalent(body) {
-  body.querySelector('#tb-role')?.addEventListener('change', (e) => {
+function bindControls() {
+  const box = $('#gal-ctl');
+  box.innerHTML = controls();
+  box.querySelector('#tb-role')?.addEventListener('change', (e) => {
     role = e.target.value;
     syncUrl();
     render();
   });
-  body.querySelectorAll('[data-near]').forEach((b) =>
-    b.addEventListener('click', () => {
-      near = b.dataset.near;
-      syncUrl();
-      render();
-    })
-  );
+  box.querySelector('#tb-near')?.addEventListener('change', (e) => {
+    near = e.target.value;
+    syncUrl();
+    render();
+  });
+  box.querySelector('#tb-sort')?.addEventListener('change', (e) => {
+    sort = e.target.value;
+    render();
+  });
 }
 const talentQs = () => (role ? `&role=${encodeURIComponent(role)}` : '') + (near ? `&near=${near}` : '');
 
@@ -117,12 +122,6 @@ function bindWall(body) {
   body.querySelectorAll('[data-kind]').forEach((b) =>
     b.addEventListener('click', () => {
       kind = b.dataset.kind;
-      render();
-    })
-  );
-  body.querySelectorAll('[data-sort]').forEach((b) =>
-    b.addEventListener('click', () => {
-      sort = b.dataset.sort;
       render();
     })
   );
@@ -163,10 +162,9 @@ async function render() {
       talent = { roles: [], city: '', country: '' };
     }
   }
-  const bar = tab === 'wall' || tab === 'creators' ? talentBar() : '';
-  body.innerHTML = bar + (tab === 'wall' ? filters() + wallSkeleton : `<div class="gal-grid">${'<div class="skeleton" style="aspect-ratio:4/3"></div>'.repeat(4)}</div>`);
+  bindControls();
+  body.innerHTML = (tab === 'wall' ? filters() + wallSkeleton : `<div class="gal-grid">${'<div class="skeleton" style="aspect-ratio:4/3"></div>'.repeat(4)}</div>`);
   if (tab === 'wall') bindWall(body);
-  bindTalent(body);
   try {
     if (tab === 'wall') {
       const qs = `q=${encodeURIComponent(q)}&sort=${sort}`;
@@ -179,7 +177,6 @@ async function render() {
       const finished = p.projects;
       const mine = (x) => user && x.owner && x.owner.id === user.id;
       body.innerHTML =
-        bar +
         (w.need_location ? locationNote() : '') +
         filters() +
         // finished projects sit on the same wall as wide cards, spread between the works
@@ -192,7 +189,6 @@ async function render() {
             : emptyState('image', q || kind ? 'Nothing matches yet' : 'The walls are empty', q || kind ? 'Try another type or search.' : 'Be the first to share a finished piece.')
           : '');
       bindWall(body);
-      bindTalent(body);
     } else if (tab === 'projects') {
       const { projects } = await api.get('/gallery/projects?status=active&q=' + encodeURIComponent(q));
       body.innerHTML = `<div class="section-head"><h2 class="h3">Projects</h2><a class="section-link" href="/discover.html">Open roles ${icon('chevronRight', 'icon-sm')}</a></div>` +
@@ -200,13 +196,11 @@ async function render() {
     } else if (tab === 'creators') {
       const d = await api.get('/gallery/creators?q=' + encodeURIComponent(q) + talentQs());
       const creators = d.creators;
-      const head = role
-        ? `<h2 class="h3">People who fit your roles</h2><span class="small muted">Matched on what they do and have made</span>`
-        : `<h2 class="h3">Creators</h2><span class="small muted">Covers show each creator’s two most viewed pieces</span>`;
+      // the page title already says "Creators"; only explain the list when it's filtered
+      const head = role ? `<h2 class="h3">People who fit your roles</h2><span class="small muted">Matched on what they do and have made</span>` : '';
       body.innerHTML =
-        bar +
         (d.need_location ? locationNote() : '') +
-        `<div class="section-head">${head}</div>` +
+        (head ? `<div class="section-head">${head}</div>` : '') +
         (creators.length
           ? `<div class="gal-grid">${creators.map((c) => creatorCard(c, { invite: !!user && c.id !== user.id && talent && talent.projects && talent.projects.length })).join('')}</div>`
           : d.need_location
@@ -214,7 +208,6 @@ async function render() {
             : filtering()
               ? emptyState('users', 'Nobody matches yet', role ? 'Try “Anywhere”, or describe the role differently so it matches more people.' : 'Try your country instead of your city.')
               : emptyState('search', 'No creators found', 'Try a field like “Cinematography”.'));
-      bindTalent(body);
     } else {
       const [{ projects, saved }, prof] = await Promise.all([api.get('/gallery/mine'), api.get(`/users/${encodeURIComponent(user.handle)}`)]);
       const f = (list, key = 'name') => list.filter((p) => !q || (p[key] || '').toLowerCase().includes(q.toLowerCase()));

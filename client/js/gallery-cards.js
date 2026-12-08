@@ -29,8 +29,7 @@ export function galleryProjectCard(p, opts = {}) {
 // A finished piece (painting, drawing, film…). Collaborators show as a small stack.
 export function workCard(w, opts = {}) {
   const c = coverAttrs(w.cover_url, w.gradient);
-  const people = [w.owner, ...w.credits.filter((x) => x.user).map((x) => x.user)].filter(Boolean);
-  const collab = w.credits.length ? `${w.credits.length + 1} collaborators` : 'Solo';
+  const others = w.credits.length;
   const role = w.credit_role || (opts.showRole && w.role) || '';
   return `<a class="work-card" href="/work.html?id=${w.id}" data-work="${w.id}">
     <div class="work-cover ${w.cover_url ? 'has-img' : c.cls}">
@@ -38,14 +37,13 @@ export function workCard(w, opts = {}) {
       ${role ? `<span class="role-badge">${esc(role)}</span>` : ''}
       ${w.is_public ? '' : `<span class="tag tag-glass">${icon('lock', 'icon-sm')} Private</span>`}
       ${opts.owner ? `<button class="icon-btn work-menu" data-work-menu="${w.id}" aria-label="Edit or delete">${icon('more', 'icon-sm')}</button>` : ''}
-      ${w.cover_url ? '' : `<span class="work-plaque"><span>${esc(w.kind)}</span><strong>${esc(w.title)}</strong></span>`}
-      <span class="work-overlay"><strong>${esc(w.title)}</strong><span>${esc(w.kind)}${w.year ? ' · ' + esc(w.year) : ''}</span></span>
     </div>
     <div class="work-title truncate">${esc(w.title)}</div>
     <div class="work-meta">
-      <span class="work-by">${avatarStack(people, 3, 'xs')}<span class="truncate">${esc(w.owner ? w.owner.name : '')}${w.credits.length ? ` <span class="faint">+ ${w.credits.length}</span>` : ''}</span></span>
-      <span class="work-stats"><span title="${collab}">${icon(w.credits.length ? 'users' : 'user', 'icon-sm')}</span><span>${icon('eye', 'icon-sm')} ${fmtViews(w.views)}</span></span>
+      <span class="work-by">${w.owner ? avatar(w.owner, 'xs') : ''}<span class="truncate">${esc(w.owner ? w.owner.name : '')}</span>${others ? `<span class="work-more" title="Made with ${others} other${others === 1 ? '' : 's'}">+${others}</span>` : ''}</span>
+      <span class="work-stats" title="${w.views || 0} views">${icon('eye', 'icon-sm')} ${fmtViews(w.views)}</span>
     </div>
+    <div class="work-kind">${esc(w.kind)}${w.year ? ' · ' + esc(w.year) : ''}</div>
   </a>`;
 }
 

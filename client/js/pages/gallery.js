@@ -33,11 +33,6 @@ content.innerHTML = `
       .map(([k, t]) => `<a class="sb-link" href="?tab=${k}" data-tab="${k}">${icon(t.icon, 'icon-sm')}<span>${t.label}</span></a>`)
       .join('')}
       ${user ? `<a class="sb-link" href="/profile.html?u=${encodeURIComponent(user.handle)}&view=public">${icon('globe', 'icon-sm')}<span>Public view</span></a>` : ''}</nav>
-    <nav class="stack gap-4" style="margin-top:auto">
-      <a class="sb-link" href="/help.html#brand">${icon('pen', 'icon-sm')}<span>Brand kits</span></a>
-      <a class="sb-link" href="/help.html">${icon('help', 'icon-sm')}<span>Help &amp; tutorial</span></a>
-      <a class="sb-link" href="/help.html#shortcuts">${icon('keyboard', 'icon-sm')}<span>Keyboard shortcuts</span></a>
-    </nav>
   </aside>
   <section class="subnav-body" style="max-width:1100px;margin:0 auto;width:100%">
     <header class="gal-head"><h1 id="gal-title"></h1><p class="muted mt-8" id="gal-sub"></p>

@@ -133,7 +133,7 @@ function render() {
       ${
         tab === 'timeline'
           ? `<div class="row gap-8">
-              <button class="btn btn-ai btn-sm" id="ai-plan">${icon('sparkles', 'icon-sm')} Plan with AI</button>
+              <button class="btn btn-ai btn-sm" id="ai-plan">${icon('zap', 'icon-sm')} Plan with Storm</button>
               <button class="btn btn-dark btn-sm" id="new-task">${icon('plus', 'icon-sm')} New Task</button>
               <button class="btn btn-dark btn-sm" id="new-phase">${icon('plus', 'icon-sm')} New Phase</button>
               <button class="btn btn-light btn-sm" id="filters">${icon('sliders', 'icon-sm')} Filters ${filters.status.size || filters.mine ? '<span class="filter-dot"></span>' : ''}</button>
@@ -184,10 +184,10 @@ function renderPhases() {
   const noTasks = !allTasks().length;
   body.innerHTML = (noTasks
     ? `<div class="ai-start">
-        <span class="ai-start-icon">${icon('sparkles')}</span>
+        <span class="ai-start-icon">${icon('zap')}</span>
         <div class="grow"><strong>Start from a planned timeline</strong>
-          <span>Let AI suggest dated tasks for each phase of ${esc(p().type || p().category || 'your project')}. You choose what to keep.</span></div>
-        <button class="btn btn-dark btn-sm" id="ai-plan-empty">${icon('sparkles', 'icon-sm')} Plan with AI</button>
+          <span>Storm suggests dated tasks for each phase of ${esc(p().type || p().category || 'your project')}. You choose what to keep.</span></div>
+        <button class="btn btn-dark btn-sm" id="ai-plan-empty">${icon('zap', 'icon-sm')} Plan with Storm</button>
       </div>`
     : '') + (data.unphased.length
     ? `<section class="phase" data-phase="none">
@@ -259,7 +259,7 @@ function planWithAI() {
       .filter((ph) => ph.tasks.length);
 
   openModal({
-    title: 'Plan with AI',
+    title: 'Plan with Storm',
     subtitle: `Suggested tasks with due dates for ${p().name}. Untick anything you don’t want.`,
     wide: true,
     confirm: 'Build the plan',
@@ -301,7 +301,7 @@ function planWithAI() {
         }
         el.querySelector('.aip-setup').hidden = true;
         el.querySelector('#aip-preview').innerHTML =
-          (plan.source === 'template' ? `<p class="aip-note">${icon('info', 'icon-sm')} The AI is busy right now, so this is a starter plan for this kind of project.</p>` : '') + preview();
+          (plan.source === 'template' ? `<p class="aip-note">${icon('info', 'icon-sm')} Storm is busy right now, so this is a starter plan for this kind of project.</p>` : '') + preview();
         const n = plan.phases.reduce((a, ph) => a + ph.tasks.length, 0);
         btn.textContent = `Add ${n} tasks`;
         return false;

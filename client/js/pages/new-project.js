@@ -65,7 +65,7 @@ function aiCard() {
   const n = planCount();
   if (n) {
     return `<div class="ai-plan on">
-        <span class="ai-plan-icon">${icon('sparkles', 'icon-sm')}</span>
+        <span class="ai-plan-icon">${icon('zap', 'icon-sm')}</span>
         <div class="grow"><strong>${n} tasks planned over ${DURATIONS.find((d) => d[0] === state.days)?.[1] || state.days + ' days'}</strong>
           <span class="tiny muted">Rename phases, remove tasks you don’t need, or try again.</span></div>
         <button type="button" class="btn btn-light btn-sm" id="ai-again">Try again</button>
@@ -74,15 +74,15 @@ function aiCard() {
   }
   return `<div class="ai-plan">
       <div class="ai-plan-top">
-        <span class="ai-plan-icon">${icon('sparkles', 'icon-sm')}</span>
-        <div class="grow"><strong>Let AI build your timeline</strong>
+        <span class="ai-plan-icon">${icon('zap', 'icon-sm')}</span>
+        <div class="grow"><strong>Let Storm build your timeline</strong>
           <span class="tiny muted">Phases and dated tasks for ${esc(state.type || state.category || 'your project')}. You can edit everything.</span></div>
       </div>
       <div class="ai-plan-row">
         <div class="ai-durations" role="radiogroup" aria-label="How long will it take?">${DURATIONS.map(
           ([d, label]) => `<button type="button" class="chip${(state.days || 30) === d ? ' active' : ''}" data-days="${d}">${label}</button>`
         ).join('')}</div>
-        <button type="button" class="btn btn-dark btn-sm" id="ai-build" ${planning ? 'disabled' : ''}>${planning ? '<span class="spinner"></span> Planning…' : `${icon('sparkles', 'icon-sm')} Build my timeline`}</button>
+        <button type="button" class="btn btn-dark btn-sm" id="ai-build" ${planning ? 'disabled' : ''}>${planning ? '<span class="spinner"></span> Planning…' : `${icon('zap', 'icon-sm')} Build my timeline`}</button>
       </div>
     </div>`;
 }
@@ -307,7 +307,7 @@ function bindPhases() {
       state.phases = out.phases.map((p) => p.name);
       state.plan = out.phases.map((p) => p.tasks);
       save();
-      if (out.source === 'template') toast('The AI is busy, so here’s a starter plan for this kind of project. Edit it freely.');
+      if (out.source === 'template') toast('Storm is busy, so here’s a starter plan for this kind of project. Edit it freely.');
     } catch (e) {
       handleError(e);
     } finally {

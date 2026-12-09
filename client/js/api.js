@@ -22,6 +22,16 @@ async function request(method, url, body) {
     throw new ApiError('You appear to be offline. Check your connection and try again.', 0);
   }
   const data = await res.json().catch(() => ({}));
+  // Any change to your account (profile, plan, password…) forgets the copy pages draw from,
+  // as does the server saying you're signed out.
+  if ((method !== 'GET' && url.startsWith('/auth/')) || res.status === 401) {
+    try {
+      if (data.user) sessionStorage.setItem('atelier.me', JSON.stringify(data.user));
+      else sessionStorage.removeItem('atelier.me');
+    } catch {
+      /* storage blocked */
+    }
+  }
   if (!res.ok) {
     if (res.status === 401 && !url.startsWith('/auth/')) {
       const next = encodeURIComponent(location.pathname + location.search);

@@ -4,7 +4,12 @@ import { mountShell } from '../layout.js';
 import { $, esc, avatar, toast, handleError, openModal } from '../ui.js';
 
 let user = await mountShell({ crumbs: '<span class="current">Settings</span>' });
+// The form needs your latest details, not the copy remembered for drawing the sidebar.
+user = (await api.get('/auth/me')).user || user;
 const { fields } = await api.get('/spring/fields').catch(() => ({ fields: [] }));
+// Suggestions only: people can type any field they like.
+const COMMON_FIELDS = ['Film & TV', 'Directing', 'Screenwriting', 'Cinematography', 'Editing', 'Animation', 'Illustration', 'Digital art', 'Painting', 'Photography', 'Graphic design', 'UI/UX design', 'Product design', '3D & motion', 'Music production', 'Sound design', 'Songwriting', 'Writing', 'Fashion', 'Game design', 'Architecture', 'Theatre', 'Dance', 'Software development'];
+const fieldSuggestions = () => [...new Set([...fields.map((f) => f.name), ...COMMON_FIELDS])];
 
 function render() {
   $('#content').innerHTML = `
@@ -22,7 +27,8 @@ function render() {
             <label class="field"><span class="label">Full name</span><input class="input" name="name" value="${esc(user.name)}" required maxlength="80"></label>
             <label class="field"><span class="label">Title</span><input class="input" name="title" value="${esc(user.title)}" placeholder="e.g. Film Director"></label>
             <label class="field full"><span class="label">Bio</span><textarea class="textarea" name="bio" rows="3" placeholder="A line or two about you and your work">${esc(user.bio)}</textarea></label>
-            <label class="field"><span class="label">Creative field</span><select class="select" name="role_field"><option value="">Choose a field</option>${fields.map((f) => `<option ${f.name === user.role_field ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select>
+            <label class="field"><span class="label">Creative field</span><input class="input" name="role_field" list="field-suggestions" maxlength="60" value="${esc(user.role_field || '')}" placeholder="e.g. Film, Illustration, Music production" autocomplete="off">
+              <datalist id="field-suggestions">${fieldSuggestions().map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist>
               <span class="hint">Used to show matching open roles first in Discovery.</span></label>
             <label class="field"><span class="label">Handle</span><input class="input input-soft" value="@${esc(user.handle)}" readonly></label>
           </div>

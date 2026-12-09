@@ -90,7 +90,11 @@ function fields(body, partial) {
     f.title = clean(body.title, 120);
     if (!f.title) throw httpError(400, 'Give your work a title.');
   }
-  if (body.kind !== undefined) f.kind = KINDS.includes(body.kind) ? body.kind : 'Other';
+  // One of the listed types, or the person's own words (chosen as "Other").
+  if (body.kind !== undefined) {
+    const k = clean(body.kind, 40);
+    f.kind = KINDS.find((x) => x.toLowerCase() === k.toLowerCase()) || k || 'Other';
+  }
   if (body.description !== undefined) f.description = clean(body.description, 3000);
   if (body.year !== undefined) f.year = clean(body.year, 12);
   if (body.role !== undefined) f.role = clean(body.role, 60);
@@ -115,7 +119,7 @@ router.get(
     const rows = db
       .prepare(
         `SELECT w.* FROM works w JOIN users u ON u.id = w.owner_id
-         WHERE w.is_public = 1 AND (@kind = '' OR w.kind = @kind)
+         WHERE w.is_public = 1 AND (@kind = '' OR w.kind = @kind OR (@kind = 'Other' AND w.kind NOT IN (${KINDS.filter((k) => k !== 'Other').map((k) => `'${k}'`).join(', ')})))
          AND (@q = '' OR w.title LIKE @like OR w.kind LIKE @like OR w.tools LIKE @like OR u.name LIKE @like)
          ORDER BY ${sort} LIMIT 300`
       )

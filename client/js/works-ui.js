@@ -16,6 +16,8 @@ function creditRow(c = {}) {
 export function openWorkEditor(work = null, onSaved = () => {}, opts = {}) {
   const isNew = opts.isNew || !work || !work.id;
   const w = work || { title: '', kind: 'Digital art', year: String(new Date().getFullYear()), role: '', description: '', tools: '', link: '', cover_url: '', images: [], credits: [], is_public: true };
+  // A type the person wrote themselves (chosen as "Other")
+  const customKind = w.kind && !KINDS.includes(w.kind) ? w.kind : '';
   let cover = w.cover_url || '';
   let images = [...(w.images || [])].filter((u) => u !== cover);
   openModal({
@@ -32,9 +34,10 @@ export function openWorkEditor(work = null, onSaved = () => {}, opts = {}) {
         <div class="wf-fields">
           <label class="field"><span class="label">Title</span><input class="input" name="title" maxlength="120" value="${esc(w.title)}" placeholder="e.g. Lagos After Rain" required></label>
           <div class="row gap-12">
-            <label class="field grow"><span class="label">Type</span><select class="select" name="kind">${KINDS.map((k) => `<option ${k === w.kind ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
+            <label class="field grow"><span class="label">Type</span><select class="select" name="kind">${KINDS.map((k) => `<option ${k === (customKind ? 'Other' : w.kind) ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
             <label class="field" style="width:110px"><span class="label">Year</span><input class="input" name="year" maxlength="12" value="${esc(w.year || '')}"></label>
           </div>
+          <label class="field" id="wf-kind-other" ${customKind || w.kind === 'Other' ? '' : 'hidden'}><span class="label">What kind of work?</span><input class="input" name="kind_other" maxlength="40" value="${esc(customKind)}" placeholder="e.g. Ceramics, Poetry, Tattoo design"></label>
           <label class="field"><span class="label">Your role</span><input class="input" name="role" maxlength="60" value="${esc(w.role || '')}" placeholder="e.g. Illustrator, Director, UI Designer"></label>
         </div>
       </div>
@@ -51,6 +54,12 @@ export function openWorkEditor(work = null, onSaved = () => {}, opts = {}) {
         <p class="tiny muted mt-8">Use an @handle to link someone on Atelier; the work shows on their profile too. Anyone else, just type their name.</p></div>
       <label class="row gap-8 small"><input type="checkbox" name="is_public" ${w.is_public !== false ? 'checked' : ''}> Show in the public Gallery and on my profile</label>`,
     onOpen: (el) => {
+      const kindSel = el.querySelector('[name=kind]');
+      const kindOther = el.querySelector('#wf-kind-other');
+      kindSel.addEventListener('change', () => {
+        kindOther.hidden = kindSel.value !== 'Other';
+        if (!kindOther.hidden) kindOther.querySelector('input').focus();
+      });
       const pick = el.querySelector('#wf-cover');
       const paintCover = () => {
         pick.style.backgroundImage = cover ? `url('${cover}')` : '';
@@ -114,7 +123,7 @@ export function openWorkEditor(work = null, onSaved = () => {}, opts = {}) {
         .filter(Boolean);
       const body = {
         title: f.title.value,
-        kind: f.kind.value,
+        kind: f.kind.value === 'Other' ? f.kind_other.value.trim() || 'Other' : f.kind.value,
         year: f.year.value,
         role: f.role.value,
         description: f.description.value,

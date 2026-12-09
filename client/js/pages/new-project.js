@@ -9,7 +9,7 @@ if (!me) location.replace('/login.html?next=/new-project.html');
 const CATEGORIES = ['Film', 'Visual Art', 'Technology', 'Music', 'Writing', 'Other'];
 const draftKey = 'atelier.wizard.draft';
 const state = Object.assign(
-  { name: '', type: '', category: 'Film', description: '', team_name: '', moodboard: [], invites: [], is_public: false },
+  { name: '', type: '', category: 'Film', description: '', team_name: '', solo: false, moodboard: [], invites: [], is_public: false },
   JSON.parse(sessionStorage.getItem(draftKey) || '{}')
 );
 let step = 0;
@@ -73,17 +73,20 @@ function stepBody(s) {
       </div>`;
   }
   if (s.key === 'finish') {
-    return `<div class="composer"><input type="email" id="invite-input" placeholder="teammate@studio.com, press Enter" aria-label="Invite by email">
+    const invite = state.solo
+      ? `<div class="solo-note">${icon('user', 'icon-sm')}<span><strong>Just you for now.</strong> Invite people any time from the project’s Team tab.</span></div>`
+      : `<div class="composer"><input type="email" id="invite-input" placeholder="teammate@studio.com, press Enter" aria-label="Invite by email">
         <div class="composer-actions"><span class="hint">Only people with an Atelier account can be added for now.</span><button class="send-btn" id="invite-add" aria-label="Add">${icon('plus', 'icon-sm')}</button></div></div>
-      <div class="invite-list" id="invite-list">${state.invites.map((e, i) => `<span class="chip">${esc(e)}<button data-uninvite="${i}" aria-label="Remove ${esc(e)}">${icon('x', 'icon-sm')}</button></span>`).join('')}</div>
+      <div class="invite-list" id="invite-list">${state.invites.map((e, i) => `<span class="chip">${esc(e)}<button data-uninvite="${i}" aria-label="Remove ${esc(e)}">${icon('x', 'icon-sm')}</button></span>`).join('')}</div>`;
+    return `${invite}
       <div class="vis-toggle" role="radiogroup" aria-label="Visibility">
-        <label><input type="radio" name="vis" value="private" ${state.is_public ? '' : 'checked'}><span><strong>Private</strong><br><span class="muted tiny">Only your team</span></span></label>
+        <label><input type="radio" name="vis" value="private" ${state.is_public ? '' : 'checked'}><span><strong>Private</strong><br><span class="muted tiny">${state.solo ? 'Only you' : 'Only your team'}</span></span></label>
         <label><input type="radio" name="vis" value="public" ${state.is_public ? 'checked' : ''}><span><strong>Public preview</strong><br><span class="muted tiny">Listed in Discovery</span></span></label>
       </div>
       <dl class="summary">
         <div><dt>Project</dt><dd>${esc(state.name)}</dd></div>
         <div><dt>Type</dt><dd>${esc(state.type || state.category)}</dd></div>
-        <div><dt>Team</dt><dd>${esc(state.team_name || 'Team ' + state.name.replace(/^project\s+/i, ''))}</dd></div>
+        <div><dt>Team</dt><dd>${state.solo ? `Solo · ${esc(me?.name || 'You')}` : esc(state.team_name || 'Team ' + state.name.replace(/^project\s+/i, ''))}</dd></div>
         <div><dt>Phases</dt><dd>${(state.phases || PHASE_PRESETS[state.category] || []).map(esc).join(' → ') || 'None'}</dd></div>
         <div><dt>Mood board</dt><dd>${state.moodboard.length} image${state.moodboard.length === 1 ? '' : 's'}</dd></div>
       </dl>`;
@@ -98,6 +101,11 @@ function stepBody(s) {
         ${s.send ? `<button class="send-btn" id="send" type="button" aria-label="Next">${icon('send')}</button>` : ''}
       </div>
     </div>
+    ${
+      s.key === 'team_name'
+        ? `<label class="solo-check"><input type="checkbox" id="solo" ${state.solo ? 'checked' : ''}><span><strong>Just me: it’s a solo project</strong><span class="muted tiny">No team name or invites. You can add people later.</span></span></label>`
+        : ''
+    }
     ${s.chips ? `<div class="cat-chips" role="radiogroup" aria-label="Category">${CATEGORIES.map((c) => `<button type="button" class="chip${state.category === c ? ' active' : ''}" data-cat="${c}">${c}</button>`).join('')}</div>` : ''}`;
 }
 
@@ -111,8 +119,8 @@ function render() {
         <button class="icon-btn" id="wiz-close" aria-label="Close and discard">${icon('x', 'icon-sm')}</button></div>
       <div class="wiz-step">
         ${stepBody(s)}
-        <h1 class="wiz-title" id="wiz-title">${esc(s.title)}</h1>
-        <p class="wiz-sub">${esc(s.sub)}</p>
+        <h1 class="wiz-title" id="wiz-title">${esc(s.key === 'finish' && state.solo ? 'Ready to create' : s.title)}</h1>
+        <p class="wiz-sub">${esc(s.key === 'finish' && state.solo ? 'Choose who can see it, check the details, and you’re set.' : s.sub)}</p>
       </div>
       <div class="wiz-foot">${dots()}
         <div class="row gap-8">
@@ -169,6 +177,20 @@ function bind(s) {
     })
   );
 
+  const solo = $('#solo');
+  if (solo) {
+    const sync = () => {
+      $('.wiz-box').classList.toggle('is-off', solo.checked);
+      input.disabled = solo.checked;
+    };
+    solo.addEventListener('change', () => {
+      state.solo = solo.checked;
+      save();
+      sync();
+      if (!solo.checked) input.focus();
+    });
+    sync();
+  }
   if (s.key === 'moodboard') bindMood();
   if (s.key === 'phases') bindPhases();
   if (s.key === 'finish') bindInvites();
@@ -255,7 +277,14 @@ function bindMood() {
 }
 
 function bindInvites() {
+  document.querySelectorAll('[name=vis]').forEach((r) =>
+    r.addEventListener('change', () => {
+      state.is_public = r.value === 'public' && r.checked;
+      save();
+    })
+  );
   const input = $('#invite-input');
+  if (!input) return; // solo project: nobody to invite yet
   const add = () => {
     const emails = input.value.split(/[\s,;]+/).filter((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e));
     if (!emails.length && input.value.trim()) return toast('That doesn’t look like an email.', 'error');
@@ -278,12 +307,6 @@ function bindInvites() {
       render();
     })
   );
-  document.querySelectorAll('[name=vis]').forEach((r) =>
-    r.addEventListener('change', () => {
-      state.is_public = r.value === 'public' && r.checked;
-      save();
-    })
-  );
 }
 
 async function next() {
@@ -302,7 +325,8 @@ async function next() {
   btn.disabled = true;
   btn.textContent = 'Creating…';
   try {
-    const { project, invites_not_found } = await api.post('/projects', state);
+    const body = state.solo ? { ...state, team_name: me?.name || '', invites: [] } : state;
+    const { project, invites_not_found } = await api.post('/projects', body);
     sessionStorage.removeItem(draftKey);
     if (handin) {
       sessionStorage.removeItem('atelier.handin');

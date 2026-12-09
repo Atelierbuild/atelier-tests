@@ -228,3 +228,74 @@
 .phase-edit > .btn {
   align-self: flex-start;
 }
+
+/* Summary: long values (like a list of phases) wrap inside the box */
+.summary div {
+  min-width: 0;
+}
+.summary dd {
+  flex: 1;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+
+/* Solo project */
+.solo-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--bg-soft);
+  text-align: left;
+  cursor: pointer;
+}
+.solo-check:has(input:checked) {
+  border-color: var(--text);
+}
+.solo-check input {
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  flex: none;
+  accent-color: var(--pink);
+}
+.solo-check > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.solo-check strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.wiz-box.is-off {
+  opacity: 0.45;
+}
+.wiz-box.is-off textarea {
+  cursor: not-allowed;
+}
+.solo-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: var(--r-md);
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  text-align: left;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+.solo-note strong {
+  color: var(--text);
+}
+.solo-note .icon {
+  margin-top: 2px;
+  flex: none;
+}

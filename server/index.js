@@ -107,7 +107,9 @@ app.use(
     setHeaders: (res, file) => {
       if (file.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache');
       else if (/\/assets\/fonts\//.test(file)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-      else res.setHeader('Cache-Control', 'public, max-age=3600, must-revalidate');
+      // Styles, scripts and images: the browser checks for a newer copy each time (a quick
+      // "not modified" reply when nothing changed), so updates show up on the next refresh.
+      else res.setHeader('Cache-Control', 'no-cache');
     },
   })
 );

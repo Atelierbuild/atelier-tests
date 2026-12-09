@@ -127,6 +127,7 @@ function bind() {
     }
   });
   $('#logout').addEventListener('click', async () => {
+    sessionStorage.removeItem('atelier.me');
     await api.post('/auth/logout');
     location.href = '/';
   });

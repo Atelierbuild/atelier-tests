@@ -71,6 +71,7 @@ function bind() {
     btn.textContent = mode === 'signup' ? 'Creating account…' : 'Signing in…';
     const body = Object.fromEntries(new FormData(form));
     try {
+      sessionStorage.removeItem('atelier.me');
       if (mode === 'signup') {
         await api.post('/auth/signup', body);
         location.href = '/new-project.html?first=1';

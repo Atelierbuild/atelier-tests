@@ -35,23 +35,48 @@ export let currentUser = null;
 export async function mountShell(opts = {}) {
   const { active = '', crumbs = '', search = false, actions = '', publicPage = false } = opts;
   const app = $('#app');
-
-  try {
-    const { user } = await api.get('/auth/me');
-    currentUser = user;
-  } catch {
-    currentUser = null;
-  }
-  if (!currentUser && !publicPage) {
+  const goLogin = () => {
     location.replace('/login.html?next=' + encodeURIComponent(location.pathname + location.search));
     return new Promise(() => {});
-  }
+  };
+  const draw = () => {
+    renderSidebar(active);
+    renderTopbar({ crumbs, search, actions, offer: !!opts.offer });
+  };
 
   const rail = localStorage.getItem('atelier.rail') === '1';
   app.classList.toggle('rail', rail);
 
-  renderSidebar(active);
-  renderTopbar({ crumbs, search, actions, offer: !!opts.offer });
+  // Draw the shell straight away from the account remembered on the last page, so moving
+  // between pages doesn't flash an empty screen, then confirm with the server in the background.
+  const cached = readCachedUser();
+  const check = api
+    .get('/auth/me')
+    .then(({ user }) => user)
+    .catch(() => null);
+
+  if (cached) {
+    currentUser = cached;
+    draw();
+    check.then((user) => {
+      if (!user) {
+        cacheUser(null);
+        if (!publicPage) return goLogin();
+        currentUser = null;
+        return draw();
+      }
+      cacheUser(user);
+      if (JSON.stringify(user) !== JSON.stringify(cached)) {
+        currentUser = user;
+        draw();
+      }
+    });
+  } else {
+    currentUser = await check;
+    cacheUser(currentUser);
+    if (!currentUser && !publicPage) return goLogin();
+    draw();
+  }
   if (currentUser) refreshCounts();
 
   const content = $('#content');
@@ -236,7 +261,25 @@ async function openInvite() {
   }
 }
 
+const USER_KEY = 'atelier.me';
+function readCachedUser() {
+  try {
+    return JSON.parse(sessionStorage.getItem(USER_KEY) || 'null');
+  } catch {
+    return null;
+  }
+}
+export function cacheUser(user) {
+  try {
+    if (user) sessionStorage.setItem(USER_KEY, JSON.stringify(user));
+    else sessionStorage.removeItem(USER_KEY);
+  } catch {
+    /* storage blocked: the shell just waits for the server like before */
+  }
+}
+
 async function signOut() {
+  cacheUser(null);
   await api.post('/auth/logout');
   location.href = '/login.html';
 }

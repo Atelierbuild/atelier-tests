@@ -1353,3 +1353,37 @@ html[data-theme='dark'] .level-chip.lv-intermediate {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+
+/* ---------- Page-to-page navigation without a blank flash ----------
+   Browsers that support cross-document view transitions keep the old page on screen
+   until the new one is ready, then cross-fade quickly. The sidebar and top bar are
+   matched across pages so they stay put instead of redrawing. */
+html {
+  background: var(--bg);
+}
+@view-transition {
+  navigation: auto;
+}
+#sidebar {
+  view-transition-name: app-sidebar;
+}
+#topbar {
+  view-transition-name: app-topbar;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 140ms;
+}
+::view-transition-group(app-sidebar),
+::view-transition-group(app-topbar),
+::view-transition-old(app-sidebar),
+::view-transition-new(app-sidebar),
+::view-transition-old(app-topbar),
+::view-transition-new(app-topbar) {
+  animation-duration: 0s;
+}
+@media (prefers-reduced-motion: reduce) {
+  @view-transition {
+    navigation: none;
+  }
+}

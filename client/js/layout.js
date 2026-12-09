@@ -42,6 +42,7 @@ export async function mountShell(opts = {}) {
   const draw = () => {
     renderSidebar(active);
     renderTopbar({ crumbs, search, actions, offer: !!opts.offer });
+    renderTabbar(active);
   };
 
   const rail = localStorage.getItem('atelier.rail') === '1';
@@ -300,13 +301,40 @@ export async function refreshCounts() {
   }
 }
 
-function openCreateMenu(anchor) {
+// Phone navigation: the five places people go most, always one tap away.
+function renderTabbar(active) {
+  let bar = $('#tabbar');
+  if (!bar) {
+    bar = document.createElement('nav');
+    bar.id = 'tabbar';
+    bar.className = 'tabbar';
+    bar.setAttribute('aria-label', 'Main');
+    document.body.appendChild(bar);
+    document.body.classList.add('has-tabbar');
+  }
+  const tab = (key, href, ic, label, extra = '') =>
+    `<a class="tb-item${key === active ? ' active' : ''}" href="${href}" ${key === active ? 'aria-current="page"' : ''}>${icon(ic)}<span>${label}</span>${extra}</a>`;
+  bar.innerHTML = currentUser
+    ? tab('home', '/', 'home', 'Home') +
+      tab('projects', '/projects.html', 'folder', 'Projects') +
+      `<button class="tb-create" id="tb-create" aria-label="Create" aria-haspopup="menu">${icon('plus')}</button>` +
+      tab('conversations', '/conversations.html', 'chat', 'Messages', '<span class="badge" data-badge="messages" hidden></span>') +
+      tab('gallery', '/gallery.html', 'grid', 'Gallery')
+    : tab('home', '/', 'home', 'Home') +
+      tab('gallery', '/gallery.html', 'grid', 'Gallery') +
+      tab('discover', '/discover.html', 'compass', 'Explore') +
+      tab('spring', '/spring.html', 'cap', 'Spring') +
+      `<a class="tb-item tb-join" href="/login.html?mode=signup">${icon('plus')}<span>Join</span></a>`;
+  $('#tb-create')?.addEventListener('click', (e) => openCreateMenu(e.currentTarget, 'tb-menu'));
+}
+
+function openCreateMenu(anchor, className = '') {
   openMenu(anchor, [
     { label: 'New project', icon: 'folder', onClick: () => (location.href = '/new-project.html') },
     { label: 'New task', icon: 'plus', onClick: pickProjectForTask },
     { label: 'Storm an idea', icon: 'zap', onClick: () => (location.href = '/storm.html') },
     { label: 'Start a conversation', icon: 'chat', onClick: () => (location.href = '/conversations.html?new=1') },
-  ]);
+  ], { className });
 }
 
 async function pickProjectForTask() {

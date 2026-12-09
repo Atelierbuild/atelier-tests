@@ -1288,3 +1288,270 @@ html[data-theme='dark'] .modal-backdrop.palette-backdrop {
     margin-left: 4px;
   }
 }
+
+/* =====================================================================
+   Phones (≤ 760px): designed for one hand, not a shrunken desktop.
+   - a bottom tab bar for the five main places, with Create in the middle
+   - content runs edge to edge; rows of tabs and filters swipe sideways
+   - dialogs and menus rise from the bottom like native sheets
+   ===================================================================== */
+.tabbar {
+  display: none;
+}
+@media (max-width: 760px) {
+  :root {
+    --tabbar-h: 62px;
+    --gutter: 16px;
+  }
+  .app {
+    padding: 0;
+    gap: 0;
+  }
+  .main {
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .page {
+    padding: 14px var(--gutter) calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 28px);
+  }
+  .topbar {
+    height: 56px;
+    padding: 0 8px 0 6px;
+    padding-top: env(safe-area-inset-top);
+    height: calc(56px + env(safe-area-inset-top));
+    gap: 6px;
+  }
+
+  /* Bottom tab bar */
+  .tabbar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    align-items: center;
+    height: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
+    padding: 0 6px env(safe-area-inset-bottom);
+    background: color-mix(in srgb, var(--surface) 86%, transparent);
+    backdrop-filter: saturate(1.5) blur(18px);
+    -webkit-backdrop-filter: saturate(1.5) blur(18px);
+    border-top: 1px solid var(--border);
+  }
+  .tb-item {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    height: 100%;
+    color: var(--text-muted);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .tb-item .icon {
+    width: 22px;
+    height: 22px;
+    transition: transform 0.2s var(--ease);
+  }
+  .tb-item.active {
+    color: var(--text);
+  }
+  .tb-item.active .icon {
+    transform: translateY(-1px);
+  }
+  .tb-item.active::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    width: 22px;
+    height: 3px;
+    border-radius: 0 0 3px 3px;
+    background: var(--pink);
+  }
+  .tb-item:active .icon {
+    transform: scale(0.9);
+  }
+  .tb-item .badge {
+    position: absolute;
+    top: 8px;
+    left: calc(50% + 6px);
+  }
+  .tb-create {
+    justify-self: center;
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 40px;
+    border-radius: 14px;
+    color: #fff;
+    background: var(--pink);
+    box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--pink) 80%, transparent);
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 0.15s var(--ease);
+  }
+  .tb-create:active {
+    transform: scale(0.94);
+  }
+  .tb-create .icon {
+    width: 22px;
+    height: 22px;
+  }
+  .tb-join {
+    color: var(--pink);
+  }
+  /* The sidebar drawer opens over the tab bar */
+  .app.nav-open + .tabbar,
+  body:has(.app.nav-open) .tabbar {
+    visibility: hidden;
+  }
+
+  /* Phones never zoom into a field: 16px text in every input */
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+
+  /* Dialogs become bottom sheets */
+  .modal-backdrop {
+    place-items: end stretch;
+    padding: 0;
+  }
+  .modal {
+    width: 100% !important;
+    max-height: calc(100dvh - 40px - env(safe-area-inset-top));
+    border-radius: 22px 22px 0 0;
+    padding: 10px 18px calc(18px + env(safe-area-inset-bottom));
+    animation: sheetUp 0.28s var(--ease);
+  }
+  .modal::before {
+    content: '';
+    display: block;
+    width: 38px;
+    height: 4px;
+    margin: 0 auto 12px;
+    border-radius: 4px;
+    background: var(--border-strong);
+  }
+  .modal-foot {
+    position: sticky;
+    bottom: calc(-18px - env(safe-area-inset-bottom));
+    margin: 18px -18px calc(-18px - env(safe-area-inset-bottom));
+    padding: 12px 18px calc(12px + env(safe-area-inset-bottom));
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+  }
+  .modal-foot .btn {
+    flex: 1;
+    justify-content: center;
+    height: 44px;
+  }
+
+  /* Menus: bigger rows for fingers */
+  .menu {
+    min-width: 220px;
+    max-width: calc(100vw - 16px);
+    border-radius: 16px;
+    padding: 6px;
+  }
+  .menu-item {
+    min-height: 44px;
+    font-size: 15px;
+  }
+
+  /* Rows that don't fit swipe sideways, edge to edge, with a soft fade */
+  .tabs,
+  .tabs-big,
+  .chip-row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin-left: calc(var(--gutter) * -1);
+    margin-right: calc(var(--gutter) * -1);
+    padding-left: var(--gutter);
+    padding-right: var(--gutter);
+    scroll-padding: 0 var(--gutter);
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--gutter), #000 calc(100% - 28px), transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 var(--gutter), #000 calc(100% - 28px), transparent);
+  }
+  .tabs::-webkit-scrollbar,
+  .tabs-big::-webkit-scrollbar,
+  .chip-row::-webkit-scrollbar {
+    display: none;
+  }
+  .tabs > *,
+  .chip-row > * {
+    flex: none;
+  }
+
+  /* Card rails: one card and a peek of the next, snapping into place */
+  .rail-wrap {
+    margin-left: calc(var(--gutter) * -1);
+    margin-right: calc(var(--gutter) * -1);
+  }
+  .rail {
+    padding-left: var(--gutter);
+    padding-right: var(--gutter);
+    scroll-padding: 0 var(--gutter);
+    scroll-snap-type: x mandatory;
+  }
+  .rail > * {
+    scroll-snap-align: start;
+  }
+  .rail-wrap.has-more::after {
+    display: none;
+  }
+
+  /* Headings scale down a step */
+  .display {
+    font-size: 30px;
+    letter-spacing: -0.03em;
+  }
+}
+@keyframes sheetUp {
+  from {
+    transform: translateY(40px);
+    opacity: 0.4;
+  }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
+  .modal {
+    animation: none;
+  }
+}
+@media (max-width: 760px) {
+  /* Create menu rises from the + button, centred above the tab bar */
+  .menu.tb-menu {
+    left: 50% !important;
+    top: auto !important;
+    bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 10px);
+    transform: translateX(-50%);
+    width: min(320px, calc(100vw - 32px));
+    animation: sheetUp 0.22s var(--ease);
+  }
+  /* Dim the page behind the open drawer */
+  .app::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: 25;
+    background: rgba(0, 0, 0, 0.45);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s var(--ease);
+  }
+  .app.nav-open::after {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .sidebar {
+    z-index: 30;
+    padding-top: calc(18px + env(safe-area-inset-top));
+    padding-bottom: calc(10px + env(safe-area-inset-bottom));
+  }
+}

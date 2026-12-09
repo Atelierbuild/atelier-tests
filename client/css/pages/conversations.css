@@ -1068,3 +1068,54 @@ html[data-theme='dark'] .dm-send:hover {
   border-radius: 24px;
   color: var(--pink);
 }
+
+/* ---------- Phones: edge to edge, chats open full screen ---------- */
+@media (max-width: 760px) {
+  .page.chat-page {
+    height: calc(100dvh - 56px - env(safe-area-inset-top));
+    padding: 0;
+  }
+  .dm {
+    border: 0;
+    border-radius: 0;
+  }
+  .chat-page:not(.has-active) .dm {
+    padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
+  }
+  .dm-list {
+    border-right: 0;
+  }
+  .dm-list-head {
+    padding-left: var(--gutter);
+    padding-right: var(--gutter);
+  }
+  .dm-item {
+    padding-left: var(--gutter);
+    padding-right: var(--gutter);
+    min-height: 64px;
+  }
+  /* An open chat takes the whole screen: no tab bar under the composer */
+  body:has(.chat-page.has-active) .tabbar {
+    display: none;
+  }
+  .chat-page.has-active .dm-composer,
+  .chat-page.has-active .dm-compose {
+    padding-bottom: calc(10px + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 760px) {
+  .chat-page .dm-list,
+  .chat-page .dm-main,
+  .chat-page .dm-info {
+    border: 0;
+    border-radius: 0;
+    background: var(--bg);
+  }
+  .chat-page .dm {
+    gap: 0;
+    background: var(--bg);
+  }
+  .dm-list-head {
+    padding-top: 6px;
+  }
+}

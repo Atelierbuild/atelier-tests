@@ -92,28 +92,16 @@ app.use('/api', require('./routes/talent'));
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found.' }));
 
 // ---- Front end ----
+// Pages are rewritten to load versioned, long-cached scripts and styles (see static.js).
+const { createStatic } = require('./static');
+const front = createStatic(CLIENT_DIR);
 // "/" is the landing page for visitors and the Home dashboard for signed-in users.
-app.get(['/', '/index.html'], (req, res, next) => {
+app.get(['/', '/index.html'], (req, res) => {
   res.setHeader('Vary', 'Cookie');
-  if (req.user) return next();
-  res.setHeader('Cache-Control', 'no-cache');
-  res.sendFile(path.join(CLIENT_DIR, 'landing.html'));
+  front.sendPage(res, path.join(CLIENT_DIR, req.user ? 'index.html' : 'landing.html'));
 });
-// Pages are checked for changes on every visit; scripts, styles and images are cached for an
-// hour and revalidated, so a deploy shows up quickly without re-downloading everything.
-app.use(
-  express.static(CLIENT_DIR, {
-    extensions: ['html'],
-    setHeaders: (res, file) => {
-      if (file.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache');
-      else if (/\/assets\/fonts\//.test(file)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-      // Styles, scripts and images: the browser checks for a newer copy each time (a quick
-      // "not modified" reply when nothing changed), so updates show up on the next refresh.
-      else res.setHeader('Cache-Control', 'no-cache');
-    },
-  })
-);
-app.use((req, res) => res.status(404).sendFile(path.join(CLIENT_DIR, '404.html')));
+app.use(front.router);
+app.use((req, res) => front.sendPage(res, path.join(CLIENT_DIR, '404.html'), 404));
 
 // ---- Errors ----
 // eslint-disable-next-line no-unused-vars

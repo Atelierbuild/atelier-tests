@@ -803,3 +803,40 @@ html[data-theme='dark'] .dossier-card .preview {
   flex: none;
   border-radius: 10px;
 }
+
+/* Empty Projects / Dossiers panel: one calm, centred message instead of a lone tile */
+.box-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 230px;
+  padding: 24px 20px;
+  text-align: center;
+  border-radius: 18px;
+  background: var(--surface-2);
+}
+.box-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 8px;
+  border-radius: 15px;
+  background: var(--surface);
+  color: var(--pink);
+}
+.box-empty strong {
+  font-size: 16px;
+  letter-spacing: -0.01em;
+}
+.box-empty > span:not(.box-empty-icon) {
+  max-width: 300px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+.box-empty .btn {
+  margin-top: 12px;
+}

@@ -59,7 +59,7 @@ function renderNote() {
   const note = localStorage.getItem(NOTE_KEY);
   const b = $('#note-bubble');
   b.textContent = note || 'Share a thought…';
-  b.classList.toggle('empty', !note);
+  b.classList.toggle('is-empty', !note);
 }
 
 function shortAgo(s) {
@@ -84,7 +84,15 @@ function renderList() {
           </button>`;
         })
         .join('')
-    : `<p class="dm-none">${filter ? 'No chats match.' : tab === 'unread' ? 'You’re all caught up.' : tab === 'teams' ? 'No team chats yet.' : 'No messages yet.'}</p>`;
+    : filter
+      ? `<p class="dm-none">No chats match “${esc(filter)}”.</p>`
+      : tab === 'unread'
+        ? `<p class="dm-none">You’re all caught up.</p>`
+        : `<div class="dm-start">
+            <span class="dm-start-icon">${icon(tab === 'teams' ? 'users' : 'chat')}</span>
+            <strong>${tab === 'teams' ? 'No team chats yet' : 'No conversations yet'}</strong>
+            <span>${tab === 'teams' ? 'Every project gets a team chat once people join it.' : 'Message a collaborator, or someone you found in the Gallery.'}</span>
+          </div>`;
 }
 
 async function loadList() {

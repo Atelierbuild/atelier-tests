@@ -111,7 +111,17 @@ loadInvites();
 async function loadPanels() {
   try {
     const [{ projects }, { tasks }] = await Promise.all([api.get('/projects'), api.get('/tasks/pending?preview=1')]);
-    $('#home-projects').innerHTML =
+    const boxEmpty = (railId, ic, title, text, href, label) => {
+      const wrap = $('#' + railId).closest('.rail-wrap');
+      wrap.outerHTML = `<div class="box-empty">
+        <span class="box-empty-icon">${icon(ic)}</span>
+        <strong>${title}</strong><span>${text}</span>
+        <a class="btn btn-soft btn-sm" href="${href}">${label}</a></div>`;
+    };
+
+    if (!projects.length) {
+      boxEmpty('home-projects', 'folder', 'Start your first project', 'Plan it, invite your team and keep every task in one place.', '/new-project.html', `${icon('plus', 'icon-sm')} New project`);
+    } else $('#home-projects').innerHTML =
       projects
         .map(
           (p) => `<a class="proj-sq ${p.cover_url ? 'cover' : 'g-' + esc(p.gradient)}" href="/project.html?id=${p.id}" ${p.cover_url ? `style="background-image:url('${esc(p.cover_url)}')"` : ''}>
@@ -124,7 +134,16 @@ async function loadPanels() {
     const withCanvas = tasks.filter((t) => t.dossier_initialized).sort((a, b) => (b.dossier_updated_at > a.dossier_updated_at ? 1 : -1));
     const rest = tasks.filter((t) => !t.dossier_initialized);
     const list = [...withCanvas, ...rest].slice(0, 8);
-    $('#home-dossiers').innerHTML = list.length
+    if (!list.length) {
+      boxEmpty(
+        'home-dossiers',
+        'layers',
+        'No dossiers yet',
+        projects.length ? 'Each task gets a canvas for notes, references and drafts. Open a task to start one.' : 'Once you have tasks, each one gets a canvas for notes, references and drafts.',
+        projects.length ? '/projects.html?view=upcoming' : '/new-project.html',
+        projects.length ? 'Open my tasks' : 'Create a project first'
+      );
+    } else $('#home-dossiers').innerHTML = list.length
       ? list
           .map(
             (t) => `<a class="dossier-card" href="/dossier.html?task=${t.id}">

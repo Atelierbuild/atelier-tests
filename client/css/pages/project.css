@@ -558,3 +558,166 @@ input.switch:checked {
   flex: none;
   white-space: nowrap;
 }
+
+/* ---------- Plan with AI ---------- */
+.btn-ai {
+  color: #fff;
+  background: linear-gradient(135deg, var(--pink), color-mix(in srgb, var(--pink) 55%, #7c5cff));
+  border: 0;
+}
+.btn-ai:hover {
+  filter: brightness(1.08);
+}
+.ai-start {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 18px;
+  padding: 16px 18px;
+  border-radius: var(--r-lg);
+  border: 1px solid color-mix(in srgb, var(--pink) 30%, var(--border));
+  background:
+    radial-gradient(120% 160% at 0% 0%, color-mix(in srgb, var(--pink) 13%, transparent), transparent 60%),
+    var(--surface);
+}
+.ai-start .grow {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.ai-start .grow span {
+  font-size: 13.5px;
+  color: var(--text-muted);
+}
+.ai-start-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--pink);
+  color: #fff;
+}
+.aip-setup {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ai-durations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#aip-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-height: min(56vh, 520px);
+  overflow-y: auto;
+  margin: 0 -4px;
+  padding: 0 4px;
+}
+#aip-preview:empty {
+  display: none;
+}
+.aip-phase h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin: 0 0 6px;
+}
+.aip-new {
+  font-size: 11px;
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 600;
+  color: var(--pink);
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--pink) 14%, transparent);
+}
+.aip-task {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.aip-task:hover {
+  background: var(--surface-2);
+}
+.aip-task input {
+  margin-top: 3px;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--pink);
+}
+.aip-task .grow {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.aip-task strong {
+  font-size: 14px;
+  font-weight: 550;
+}
+.aip-task .grow span {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+.aip-task:has(input:not(:checked)) .grow {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+.aip-date {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  padding-top: 2px;
+}
+.aip-note {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+  color: var(--text-muted);
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+.spinner {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: spin 0.7s linear infinite;
+  vertical-align: -2px;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (max-width: 640px) {
+  .ai-start {
+    flex-wrap: wrap;
+  }
+  .ai-start .btn {
+    width: 100%;
+    justify-content: center;
+  }
+}

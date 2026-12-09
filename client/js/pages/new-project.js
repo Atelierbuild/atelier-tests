@@ -45,6 +45,59 @@ function dots() {
   return `<div class="dots" aria-label="Step ${step + 1} of ${STEPS.length}">${STEPS.map((_, i) => `<span class="${i === step ? 'on' : i < step ? 'done' : ''}"></span>`).join('')}</div>`;
 }
 
+// ---- AI timeline (on the phases step) ----
+const DURATIONS = [
+  [14, '2 weeks'],
+  [30, '1 month'],
+  [60, '2 months'],
+  [90, '3 months'],
+  [180, '6 months'],
+];
+const planCount = () => (state.plan || []).reduce((n, t) => n + (t ? t.length : 0), 0);
+const dayLabel = (day) => {
+  const d = new Date();
+  d.setDate(d.getDate() + day);
+  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+};
+let planning = false;
+
+function aiCard() {
+  const n = planCount();
+  if (n) {
+    return `<div class="ai-plan on">
+        <span class="ai-plan-icon">${icon('sparkles', 'icon-sm')}</span>
+        <div class="grow"><strong>${n} tasks planned over ${DURATIONS.find((d) => d[0] === state.days)?.[1] || state.days + ' days'}</strong>
+          <span class="tiny muted">Rename phases, remove tasks you don’t need, or try again.</span></div>
+        <button type="button" class="btn btn-light btn-sm" id="ai-again">Try again</button>
+        <button type="button" class="icon-btn" id="ai-clear" aria-label="Remove the planned tasks">${icon('x', 'icon-sm')}</button>
+      </div>`;
+  }
+  return `<div class="ai-plan">
+      <div class="ai-plan-top">
+        <span class="ai-plan-icon">${icon('sparkles', 'icon-sm')}</span>
+        <div class="grow"><strong>Let AI build your timeline</strong>
+          <span class="tiny muted">Phases and dated tasks for ${esc(state.type || state.category || 'your project')}. You can edit everything.</span></div>
+      </div>
+      <div class="ai-plan-row">
+        <div class="ai-durations" role="radiogroup" aria-label="How long will it take?">${DURATIONS.map(
+          ([d, label]) => `<button type="button" class="chip${(state.days || 30) === d ? ' active' : ''}" data-days="${d}">${label}</button>`
+        ).join('')}</div>
+        <button type="button" class="btn btn-dark btn-sm" id="ai-build" ${planning ? 'disabled' : ''}>${planning ? '<span class="spinner"></span> Planning…' : `${icon('sparkles', 'icon-sm')} Build my timeline`}</button>
+      </div>
+    </div>`;
+}
+
+function phaseTasks(i) {
+  const tasks = (state.plan || [])[i] || [];
+  if (!tasks.length) return '';
+  return `<ul class="ph-tasks">${tasks
+    .map(
+      (t, j) => `<li><span class="ph-task-title">${esc(t.title)}</span><span class="ph-task-date">${dayLabel(t.day)}</span>
+        <button type="button" class="icon-btn" data-task-rm="${i}:${j}" aria-label="Remove ${esc(t.title)}">${icon('x', 'icon-sm')}</button></li>`
+    )
+    .join('')}</ul>`;
+}
+
 function stepBody(s) {
   if (s.key === 'moodboard') {
     const slots = Array.from({ length: 5 }, (_, i) => {
@@ -60,12 +113,13 @@ function stepBody(s) {
   if (s.key === 'phases') {
     if (!Array.isArray(state.phases)) state.phases = [...(PHASE_PRESETS[state.category] || PHASE_PRESETS.Film)];
     return `<div class="phase-edit">
+        ${aiCard()}
         <div class="phase-presets">${Object.keys(PHASE_PRESETS).map((k) => `<button type="button" class="chip${k === state.category ? ' active' : ''}" data-preset="${esc(k)}">${esc(k)}</button>`).join('')}</div>
         <ol class="phase-list">${state.phases
           .map(
             (ph, i) => `<li><span class="ph-num">${i + 1}</span><input class="input" data-ph="${i}" value="${esc(ph)}" maxlength="80" aria-label="Phase ${i + 1} name">
               <button type="button" class="icon-btn ph-up" data-ph-up="${i}" ${i ? '' : 'disabled'} aria-label="Move up">${icon('arrowRight', 'icon-sm')}</button>
-              <button type="button" class="icon-btn" data-ph-rm="${i}" aria-label="Remove phase">${icon('x', 'icon-sm')}</button></li>`
+              <button type="button" class="icon-btn" data-ph-rm="${i}" aria-label="Remove phase">${icon('x', 'icon-sm')}</button>${phaseTasks(i)}</li>`
           )
           .join('')}</ol>
         ${state.phases.length < 12 ? `<button type="button" class="btn btn-light btn-sm" id="ph-add">${icon('plus', 'icon-sm')} Add a phase</button>` : ''}
@@ -88,6 +142,7 @@ function stepBody(s) {
         <div><dt>Type</dt><dd>${esc(state.type || state.category)}</dd></div>
         <div><dt>Team</dt><dd>${state.solo ? `Solo · ${esc(me?.name || 'You')}` : esc(state.team_name || 'Team ' + state.name.replace(/^project\s+/i, ''))}</dd></div>
         <div><dt>Phases</dt><dd>${(state.phases || PHASE_PRESETS[state.category] || []).map(esc).join(' → ') || 'None'}</dd></div>
+        ${planCount() ? `<div><dt>Tasks</dt><dd>${planCount()} planned, with due dates</dd></div>` : ''}
         <div><dt>Mood board</dt><dd>${state.moodboard.length} image${state.moodboard.length === 1 ? '' : 's'}</dd></div>
       </dl>`;
   }
@@ -206,6 +261,7 @@ function bindPhases() {
   document.querySelectorAll('[data-ph-rm]').forEach((b) =>
     b.addEventListener('click', () => {
       state.phases.splice(+b.dataset.phRm, 1);
+      state.plan?.splice(+b.dataset.phRm, 1);
       save();
       render();
     })
@@ -214,6 +270,7 @@ function bindPhases() {
     b.addEventListener('click', () => {
       const i = +b.dataset.phUp;
       [state.phases[i - 1], state.phases[i]] = [state.phases[i], state.phases[i - 1]];
+      if (state.plan) [state.plan[i - 1], state.plan[i]] = [state.plan[i] || [], state.plan[i - 1] || []];
       save();
       render();
     })
@@ -221,12 +278,61 @@ function bindPhases() {
   document.querySelectorAll('[data-preset]').forEach((b) =>
     b.addEventListener('click', () => {
       state.phases = [...PHASE_PRESETS[b.dataset.preset]];
+      state.plan = null;
+      save();
+      render();
+    })
+  );
+  document.querySelectorAll('[data-days]').forEach((b) =>
+    b.addEventListener('click', () => {
+      state.days = +b.dataset.days;
+      save();
+      document.querySelectorAll('[data-days]').forEach((x) => x.classList.toggle('active', x === b));
+    })
+  );
+  const build = async () => {
+    planning = true;
+    render();
+    try {
+      const out = await api.post('/plan/draft', {
+        name: state.name,
+        type: state.type,
+        category: state.category,
+        description: state.description,
+        days: state.days || 30,
+        solo: state.solo,
+        phases: state.phases,
+      });
+      state.days = out.days;
+      state.phases = out.phases.map((p) => p.name);
+      state.plan = out.phases.map((p) => p.tasks);
+      save();
+      if (out.source === 'template') toast('The AI is busy, so here’s a starter plan for this kind of project. Edit it freely.');
+    } catch (e) {
+      handleError(e);
+    } finally {
+      planning = false;
+      render();
+    }
+  };
+  $('#ai-build')?.addEventListener('click', build);
+  $('#ai-again')?.addEventListener('click', build);
+  $('#ai-clear')?.addEventListener('click', () => {
+    state.plan = null;
+    save();
+    render();
+  });
+  document.querySelectorAll('[data-task-rm]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const [i, j] = b.dataset.taskRm.split(':').map(Number);
+      state.plan[i].splice(j, 1);
       save();
       render();
     })
   );
   $('#ph-add')?.addEventListener('click', () => {
     state.phases.push(`Phase ${state.phases.length + 1}`);
+    if (state.plan) state.plan.push([]);
     save();
     render();
     const all = document.querySelectorAll('[data-ph]');
@@ -325,7 +431,8 @@ async function next() {
   btn.disabled = true;
   btn.textContent = 'Creating…';
   try {
-    const body = state.solo ? { ...state, team_name: me?.name || '', invites: [] } : state;
+    const body = { ...state, plan: planCount() ? state.plan : undefined };
+    if (state.solo) Object.assign(body, { team_name: me?.name || '', invites: [] });
     const { project, invites_not_found } = await api.post('/projects', body);
     sessionStorage.removeItem(draftKey);
     if (handin) {
@@ -342,7 +449,7 @@ async function next() {
     if (invites_not_found && invites_not_found.length) {
       sessionStorage.setItem('atelier.flash', `Project created. ${invites_not_found.length} invite(s) don’t have Atelier accounts yet.`);
     } else {
-      sessionStorage.setItem('atelier.flash', 'Project created. Add your first task!');
+      sessionStorage.setItem('atelier.flash', planCount() ? `Project created with ${planCount()} planned tasks.` : 'Project created. Add your first task!');
     }
     location.href = `/project.html?id=${project.id}`;
   } catch (e) {

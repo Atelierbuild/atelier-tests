@@ -133,6 +133,7 @@ function render() {
       ${
         tab === 'timeline'
           ? `<div class="row gap-8">
+              <button class="btn btn-ai btn-sm" id="ai-plan">${icon('sparkles', 'icon-sm')} Plan with AI</button>
               <button class="btn btn-dark btn-sm" id="new-task">${icon('plus', 'icon-sm')} New Task</button>
               <button class="btn btn-dark btn-sm" id="new-phase">${icon('plus', 'icon-sm')} New Phase</button>
               <button class="btn btn-light btn-sm" id="filters">${icon('sliders', 'icon-sm')} Filters ${filters.status.size || filters.mine ? '<span class="filter-dot"></span>' : ''}</button>
@@ -152,6 +153,7 @@ function render() {
   );
   if (tab === 'timeline') {
     $('#new-task').addEventListener('click', () => newTask());
+    $('#ai-plan').addEventListener('click', planWithAI);
     $('#new-phase').addEventListener('click', newPhase);
     $('#filters').addEventListener('click', openFilters);
     $('#tl-q').addEventListener('input', (e) => {
@@ -179,7 +181,15 @@ function renderPhases() {
   }
   const filtering = filters.status.size || filters.mine || filters.text;
   const loose = data.unphased.filter(matches);
-  body.innerHTML = (data.unphased.length
+  const noTasks = !allTasks().length;
+  body.innerHTML = (noTasks
+    ? `<div class="ai-start">
+        <span class="ai-start-icon">${icon('sparkles')}</span>
+        <div class="grow"><strong>Start from a planned timeline</strong>
+          <span>Let AI suggest dated tasks for each phase of ${esc(p().type || p().category || 'your project')}. You choose what to keep.</span></div>
+        <button class="btn btn-dark btn-sm" id="ai-plan-empty">${icon('sparkles', 'icon-sm')} Plan with AI</button>
+      </div>`
+    : '') + (data.unphased.length
     ? `<section class="phase" data-phase="none">
         <div class="section-head"><div class="row gap-8"><span class="phase-toggle" style="cursor:default">No phase</span><span class="phase-count">${data.unphased.filter((t) => t.status === 'done').length}/${data.unphased.length}</span></div>
           <span class="tiny muted">Move these into a phase from the task’s ⋯ menu</span></div>
@@ -210,7 +220,103 @@ function renderPhases() {
       </section>`;
     })
     .join('');
+  $('#ai-plan-empty')?.addEventListener('click', planWithAI);
   watchRails(body);
+}
+
+// ---------- Plan with AI ----------
+function planWithAI() {
+  const DURATIONS = [
+    [14, '2 weeks'],
+    [30, '1 month'],
+    [60, '2 months'],
+    [90, '3 months'],
+    [180, '6 months'],
+  ];
+  let days = 30;
+  let plan = null;
+  const when = (day) => {
+    const d = new Date();
+    d.setDate(d.getDate() + day);
+    return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  };
+  const preview = () =>
+    plan.phases
+      .map(
+        (ph, i) => `<section class="aip-phase"><h3>${esc(ph.name)}${data.phases.some((x) => x.name.toLowerCase() === ph.name.toLowerCase()) ? '' : ' <span class="aip-new">new phase</span>'}</h3>
+          ${ph.tasks
+            .map(
+              (t, j) => `<label class="aip-task"><input type="checkbox" data-keep="${i}:${j}" checked>
+                <span class="grow"><strong>${esc(t.title)}</strong>${t.description ? `<span>${esc(t.description)}</span>` : ''}</span>
+                <span class="aip-date">${when(t.day)}</span></label>`
+            )
+            .join('')}</section>`
+      )
+      .join('');
+  const kept = (el) =>
+    plan.phases
+      .map((ph, i) => ({ name: ph.name, tasks: ph.tasks.filter((_, j) => el.querySelector(`[data-keep="${i}:${j}"]`)?.checked) }))
+      .filter((ph) => ph.tasks.length);
+
+  openModal({
+    title: 'Plan with AI',
+    subtitle: `Suggested tasks with due dates for ${p().name}. Untick anything you don’t want.`,
+    wide: true,
+    confirm: 'Build the plan',
+    body: `<div class="aip-setup">
+        <span class="label">How long will the project run?</span>
+        <div class="ai-durations">${DURATIONS.map(([d, l]) => `<button type="button" class="chip${d === days ? ' active' : ''}" data-days="${d}">${l}</button>`).join('')}</div>
+      </div>
+      <div id="aip-preview"></div>`,
+    onOpen: (el) => {
+      el.querySelectorAll('[data-days]').forEach((b) =>
+        b.addEventListener('click', () => {
+          days = +b.dataset.days;
+          el.querySelectorAll('[data-days]').forEach((x) => x.classList.toggle('active', x === b));
+        })
+      );
+      el.addEventListener('change', (e) => {
+        if (!e.target.matches('[data-keep]')) return;
+        const n = kept(el).reduce((a, ph) => a + ph.tasks.length, 0);
+        el.querySelector('[type=submit]').textContent = n ? `Add ${n} task${n === 1 ? '' : 's'}` : 'Nothing selected';
+      });
+    },
+    onConfirm: async (el) => {
+      const btn = el.querySelector('[type=submit]');
+      if (!plan) {
+        btn.innerHTML = '<span class="spinner"></span> Planning…';
+        try {
+          plan = await api.post('/plan/draft', {
+            name: p().name,
+            type: p().type,
+            category: p().category,
+            description: p().description,
+            days,
+            phases: data.phases.map((x) => x.name),
+            solo: (data.members || p().members || []).length <= 1,
+          });
+        } catch (e) {
+          btn.textContent = 'Build the plan';
+          throw e;
+        }
+        el.querySelector('.aip-setup').hidden = true;
+        el.querySelector('#aip-preview').innerHTML =
+          (plan.source === 'template' ? `<p class="aip-note">${icon('info', 'icon-sm')} The AI is busy right now, so this is a starter plan for this kind of project.</p>` : '') + preview();
+        const n = plan.phases.reduce((a, ph) => a + ph.tasks.length, 0);
+        btn.textContent = `Add ${n} tasks`;
+        return false;
+      }
+      const phases = kept(el);
+      if (!phases.length) {
+        toast('Tick at least one task to add.', 'error');
+        return false;
+      }
+      const { added } = await api.post(`/projects/${projectId}/plan`, { phases });
+      await load();
+      render();
+      toast(`Added ${added} task${added === 1 ? '' : 's'} to your timeline.`);
+    },
+  });
 }
 
 // One delegated handler for the timeline body.

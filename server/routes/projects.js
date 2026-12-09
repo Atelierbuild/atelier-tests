@@ -17,12 +17,28 @@ const {
   countView,
 } = require('../helpers');
 const { assertCanCreateProject, assertRoomOnTeam, planOf } = require('../plans');
+const planner = require('../planner');
+const { limit } = require('../security');
 
 const router = express.Router();
 
 const PROJECT_COLORS = ['#f5b301', '#c084fc', '#38bdf8', '#34d399', '#fb7185', '#f97316'];
 const GRADIENTS = ['indigo', 'crimson', 'lagoon', 'sunset', 'teal', 'plum', 'ember', 'forest'];
 const DEFAULT_PHASES = ['Pre Production Phase', 'Production Phase', 'Post Production Phase'];
+
+// Add a planned set of tasks to one phase, each due a number of days from today.
+function addPlanTasks(projectId, phaseId, tasks, userId, start = new Date()) {
+  let pos = db.prepare('SELECT COALESCE(MAX(position), -1) + 1 n FROM tasks WHERE project_id = ?').get(projectId).n;
+  const ins = db.prepare(
+    `INSERT INTO tasks (project_id, phase_id, title, description, due_date, gradient, position, created_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+  );
+  for (const t of tasks) {
+    ins.run(projectId, phaseId, t.title, t.description || '', planner.dueDate(t.day, start), GRADIENTS[pos % GRADIENTS.length], pos, userId);
+    pos++;
+  }
+  return tasks.length;
+}
 
 function members(projectId) {
   const list = db
@@ -126,9 +142,16 @@ router.post(
       );
       // Phases chosen in the wizard (renamed, removed or added), or the film defaults.
       const chosen = Array.isArray(req.body.phases) ? req.body.phases.map((x) => clean(x, 80)).filter(Boolean).slice(0, 12) : [];
-      (Array.isArray(req.body.phases) ? chosen : DEFAULT_PHASES).forEach((ph, i) =>
-        db.prepare('INSERT INTO phases (project_id, name, position) VALUES (?, ?, ?)').run(pid, ph, i)
+      const phaseIds = (Array.isArray(req.body.phases) ? chosen : DEFAULT_PHASES).map(
+        (ph, i) => db.prepare('INSERT INTO phases (project_id, name, position) VALUES (?, ?, ?)').run(pid, ph, i).lastInsertRowid
       );
+      // Tasks from a planned timeline: plan[i] holds the tasks for the i-th phase above.
+      if (Array.isArray(req.body.plan)) {
+        req.body.plan.slice(0, phaseIds.length).forEach((tasks, i) => {
+          const planned = planner.sanitizePlan([{ name: 'x', tasks }])[0];
+          if (planned) addPlanTasks(pid, phaseIds[i], planned.tasks, req.user.id);
+        });
+      }
       const mood = Array.isArray(req.body.moodboard) ? req.body.moodboard.slice(0, 5) : [];
       mood.forEach((m, i) =>
         db
@@ -242,6 +265,45 @@ router.delete(
     if (p.owner_id !== req.user.id) throw httpError(403, 'Only the project owner can delete it.');
     db.prepare('DELETE FROM projects WHERE id = ?').run(p.id);
     res.json({ ok: true });
+  })
+);
+
+// ---- Planning a timeline ----
+// A suggested plan to preview (nothing is saved).
+router.post(
+  '/plan/draft',
+  requireAuth,
+  limit('plan', 20, 60 * 60 * 1000, null, 'That’s a lot of plans in a short time. Try again in a little while.'),
+  route(async (req, res) => {
+    res.json(await planner.draftPlan(req.body || {}));
+  })
+);
+
+// Add a (possibly edited) plan to an existing project: phases are matched by name or created.
+router.post(
+  '/projects/:id/plan',
+  requireAuth,
+  route((req, res) => {
+    const p = getProjectOr404(req.params.id);
+    assertMember(p.id, req.user);
+    const plan = planner.sanitizePlan(req.body.phases);
+    if (!plan.length) throw httpError(400, 'There are no tasks in that plan.');
+    const added = db.transaction(() => {
+      const existing = db.prepare('SELECT id, name FROM phases WHERE project_id = ? ORDER BY position, id').all(p.id);
+      let pos = existing.length;
+      let n = 0;
+      for (const ph of plan) {
+        let row = existing.find((e) => e.name.trim().toLowerCase() === ph.name.trim().toLowerCase());
+        if (!row) {
+          const id = db.prepare('INSERT INTO phases (project_id, name, position) VALUES (?, ?, ?)').run(p.id, ph.name, pos++).lastInsertRowid;
+          row = { id, name: ph.name };
+          existing.push(row);
+        }
+        n += addPlanTasks(p.id, row.id, ph.tasks, req.user.id);
+      }
+      return n;
+    })();
+    res.status(201).json({ added });
   })
 );
 

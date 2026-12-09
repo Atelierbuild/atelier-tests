@@ -299,3 +299,118 @@
   margin-top: 2px;
   flex: none;
 }
+
+/* ---------- AI timeline on the phases step ---------- */
+.wiz-card:has(.ph-tasks) {
+  width: min(560px, 100%);
+}
+.ai-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: var(--r-md);
+  border: 1px solid color-mix(in srgb, var(--pink) 35%, var(--border));
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--pink) 14%, transparent), transparent 60%),
+    var(--bg-soft);
+  text-align: left;
+}
+.ai-plan.on {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+.ai-plan-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.ai-plan .grow {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ai-plan strong {
+  font-size: 14px;
+}
+.ai-plan-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--pink);
+  color: #fff;
+}
+.ai-plan-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ai-durations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ai-durations .chip {
+  font-size: 12.5px;
+}
+.spinner {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: spin 0.7s linear infinite;
+  vertical-align: -2px;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.phase-list li {
+  flex-wrap: wrap;
+}
+.ph-tasks {
+  flex-basis: 100%;
+  list-style: none;
+  margin: 2px 0 6px 34px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ph-tasks li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 4px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  background: var(--bg-soft);
+}
+.ph-task-title {
+  flex: 1;
+  min-width: 0;
+}
+.ph-task-date {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.ph-tasks .icon-btn {
+  width: 24px;
+  height: 24px;
+  opacity: 0.55;
+}
+.ph-tasks li:hover .icon-btn {
+  opacity: 1;
+}

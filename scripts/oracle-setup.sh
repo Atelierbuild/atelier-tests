@@ -140,7 +140,7 @@ sudo -u atelier git fetch --quiet origin $BRANCH
 sudo -u atelier git reset --hard --quiet origin/$BRANCH
 sudo -u atelier npm ci --omit=dev --no-audit --no-fund
 sudo systemctl restart atelier
-echo "Atelier updated to \$(git -C $APP log --oneline -1)"
+echo "Atelier updated to \$(sudo -u atelier git -C $APP log --oneline -1)"
 EOF
 cat > /usr/local/bin/atelier-plan <<EOF
 #!/usr/bin/env bash

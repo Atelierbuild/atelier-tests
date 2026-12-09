@@ -111,24 +111,37 @@ loadInvites();
 async function loadPanels() {
   try {
     const [{ projects }, { tasks }] = await Promise.all([api.get('/projects'), api.get('/tasks/pending?preview=1')]);
-    const boxEmpty = (railId, ic, title, text, href, label) => {
+    // An empty panel shows one centred message; the list stays in the page (hidden) so the
+    // panel can refresh either way when you come back to Home.
+    const setEmpty = (railId, empty) => {
       const wrap = $('#' + railId).closest('.rail-wrap');
-      wrap.outerHTML = `<div class="box-empty">
-        <span class="box-empty-icon">${icon(ic)}</span>
-        <strong>${title}</strong><span>${text}</span>
-        <a class="btn btn-soft btn-sm" href="${href}">${label}</a></div>`;
+      wrap.parentElement.querySelector('.box-empty')?.remove();
+      wrap.hidden = !!empty;
+      if (!empty) return;
+      const [ic, title, text, href, label] = empty;
+      wrap.insertAdjacentHTML(
+        'afterend',
+        `<div class="box-empty">
+          <span class="box-empty-icon">${icon(ic)}</span>
+          <strong>${title}</strong><span>${text}</span>
+          <a class="btn btn-soft btn-sm" href="${href}">${label}</a></div>`
+      );
     };
+    const boxEmpty = (railId, ...empty) => setEmpty(railId, empty);
 
     if (!projects.length) {
       boxEmpty('home-projects', 'folder', 'Start your first project', 'Plan it, invite your team and keep every task in one place.', '/new-project.html', `${icon('plus', 'icon-sm')} New project`);
-    } else $('#home-projects').innerHTML =
-      projects
+    } else {
+      setEmpty('home-projects', null);
+      $('#home-projects').innerHTML =
+        projects
         .map(
           (p) => `<a class="proj-sq ${p.cover_url ? 'cover' : 'g-' + esc(p.gradient)}" href="/project.html?id=${p.id}" ${p.cover_url ? `style="background-image:url('${esc(p.cover_url)}')"` : ''}>
             <span class="lock" title="${p.is_public ? 'Public' : 'Private'}">${icon(p.is_public ? 'globe' : 'lock')}</span>
             <span><strong>${esc(p.name)}</strong><br><span class="count">${p.stats.tasks - p.stats.done} open task${p.stats.tasks - p.stats.done === 1 ? '' : 's'}</span></span></a>`
         )
         .join('') + `<a class="sq-new" href="/new-project.html"><span>${icon('plus')}New project</span></a>`;
+    }
 
     // Dossiers: tasks with a canvas first, most recently touched first
     const withCanvas = tasks.filter((t) => t.dossier_initialized).sort((a, b) => (b.dossier_updated_at > a.dossier_updated_at ? 1 : -1));
@@ -143,15 +156,16 @@ async function loadPanels() {
         projects.length ? '/projects.html?view=upcoming' : '/new-project.html',
         projects.length ? 'Open my tasks' : 'Create a project first'
       );
-    } else $('#home-dossiers').innerHTML = list.length
-      ? list
+    } else {
+      setEmpty('home-dossiers', null);
+      $('#home-dossiers').innerHTML = list
           .map(
             (t) => `<a class="dossier-card" href="/dossier.html?task=${t.id}">
               <div class="preview">${t.dossier_initialized ? dossierPreviewSvg(t.preview) : `<div style="position:absolute;inset:0;display:grid;place-items:center;color:var(--text-faint);font-size:12px">Not started</div>`}</div>
               <div class="meta"><span>${esc(t.title)}</span><span>${t.dossier_initialized ? timeAgo(t.dossier_updated_at) : 'New'}</span></div></a>`
           )
-          .join('')
-      : `<div style="grid-column:1/-1;width:100%">${emptyState('layers', 'No dossiers yet', 'Open a task on a timeline to start its canvas.')}</div>`;
+          .join('');
+    }
     watchRails(content);
   } catch (e) {
     handleError(e);

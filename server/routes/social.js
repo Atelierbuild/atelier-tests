@@ -219,6 +219,12 @@ function convSummary(c, uid) {
         .prepare('SELECT COUNT(*) c FROM messages WHERE conversation_id = ? AND user_id != ? AND created_at > ?')
         .get(c.id, uid, me.last_read_at).c
     : 0;
+  // The chat list shows a line for photos and voice notes too.
+  if (last && last.kind === 'image' && !last.body) last.body = '📷 Photo';
+  if (last && last.kind === 'voice') {
+    const d = Math.round(JSON.parse(last.meta || '{}').duration || 0);
+    last.body = `🎤 Voice message${d ? ` (${Math.floor(d / 60)}:${String(d % 60).padStart(2, '0')})` : ''}`;
+  }
   return {
     id: c.id,
     title: c.title || (others[0] ? others[0].name : 'Just you'),
@@ -317,8 +323,27 @@ router.post(
   route((req, res) => {
     const c = assertInConv(req.params.id, req.user.id);
     const body = clean(req.body.body, 4000);
-    if (!body) throw httpError(400, 'Message is empty.');
-    const info = db.prepare('INSERT INTO messages (conversation_id, user_id, body) VALUES (?, ?, ?)').run(c.id, req.user.id, body);
+    // A photo or voice note must be a file uploaded here (random name), nothing else.
+    const kind = ['image', 'voice'].includes(req.body.kind) ? req.body.kind : 'text';
+    let media = '';
+    let meta = '';
+    if (kind !== 'text') {
+      media = String(req.body.media_url || '');
+      const ok = kind === 'image' ? /^\/uploads\/[a-f0-9]{24}\.(png|jpg|webp|gif)$/ : /^\/uploads\/[a-f0-9]{24}\.(webm|ogg|m4a|aac|mp3)$/;
+      if (!ok.test(media)) throw httpError(400, kind === 'image' ? 'That photo didn’t upload properly. Try again.' : 'That recording didn’t upload properly. Try again.');
+      const m = req.body.meta || {};
+      meta = JSON.stringify(
+        kind === 'image'
+          ? { w: Math.min(10000, Math.max(0, Math.round(+m.w) || 0)), h: Math.min(10000, Math.max(0, Math.round(+m.h) || 0)) }
+          : {
+              duration: Math.min(600, Math.max(0, Math.round((+m.duration || 0) * 10) / 10)),
+              peaks: (Array.isArray(m.peaks) ? m.peaks : []).slice(0, 64).map((v) => Math.min(1, Math.max(0, Math.round((+v || 0) * 100) / 100))),
+            }
+      );
+    } else if (!body) throw httpError(400, 'Message is empty.');
+    const info = db
+      .prepare('INSERT INTO messages (conversation_id, user_id, body, kind, media_url, meta) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(c.id, req.user.id, body, kind, media, meta);
     db.prepare("UPDATE conversation_members SET last_read_at = datetime('now') WHERE conversation_id = ? AND user_id = ?").run(c.id, req.user.id);
     const m = db
       .prepare('SELECT m.*, u.name, u.avatar_url, u.avatar_color FROM messages m JOIN users u ON u.id = m.user_id WHERE m.id = ?')

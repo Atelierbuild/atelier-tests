@@ -68,6 +68,23 @@ app.post('/api/uploads', requireAuth, upload.single('file'), (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No file received.' });
   res.status(201).json({ url: '/uploads/' + req.file.filename });
 });
+// Voice messages: short audio recorded in the browser.
+const AUDIO = { 'audio/webm': '.webm', 'audio/ogg': '.ogg', 'audio/mp4': '.m4a', 'audio/x-m4a': '.m4a', 'audio/aac': '.aac', 'audio/mpeg': '.mp3' };
+const audioUpload = multer({
+  storage: multer.diskStorage({
+    destination: UPLOAD_DIR,
+    filename: (_req, file, cb) => cb(null, crypto.randomBytes(12).toString('hex') + AUDIO[file.mimetype.split(';')[0]]),
+  }),
+  limits: { fileSize: 6 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const ok = !!AUDIO[file.mimetype.split(';')[0]];
+    cb(ok ? null : Object.assign(new Error('That recording format isn’t supported.'), { status: 400 }), ok);
+  },
+});
+app.post('/api/uploads/audio', requireAuth, audioUpload.single('file'), (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'No recording received.' });
+  res.status(201).json({ url: '/uploads/' + req.file.filename });
+});
 // Uploaded files never change (each gets a new random name), so browsers can keep them for a year.
 app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '365d', immutable: true }));
 

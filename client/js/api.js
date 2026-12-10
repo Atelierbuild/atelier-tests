@@ -53,4 +53,9 @@ export const api = {
     fd.append('file', file);
     return request('POST', '/uploads', fd);
   },
+  uploadAudio: (file) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return request('POST', '/uploads/audio', fd);
+  },
 };

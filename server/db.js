@@ -314,6 +314,11 @@ for (const u of db.prepare("SELECT id, location FROM users WHERE location != '' 
   db.prepare('UPDATE users SET city = ?, country = ? WHERE id = ?').run(parts.length > 1 ? parts[0] : '', parts.length ? parts[parts.length - 1] : '', u.id);
 }
 
+// Messages can carry a photo or a voice note as well as text.
+addColumn('messages', 'kind', "TEXT DEFAULT 'text'"); // text | image | voice
+addColumn('messages', 'media_url', "TEXT DEFAULT ''");
+addColumn('messages', 'meta', "TEXT DEFAULT ''"); // JSON: { w, h } for photos, { duration, peaks } for voice
+
 // Asking someone to join your project (optionally for one of its open roles).
 db.exec(`
 CREATE TABLE IF NOT EXISTS project_invites (

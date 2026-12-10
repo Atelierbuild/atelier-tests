@@ -2,7 +2,9 @@
 import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { mountShell, currentUser, refreshCounts } from '../layout.js';
-import { $, $$, esc, params, avatar, timeAgo, clockTime, parseDate, toast, handleError, openModal, openMenu, emptyState, attachMic } from '../ui.js';
+import { $, $$, esc, params, avatar, timeAgo, clockTime, parseDate, toast, handleError, openModal, openMenu, emptyState } from '../ui.js';
+import { openEmojiPicker, isJumbo } from '../emoji-picker.js';
+import { canRecord, startRecording, fmtTime, voiceBubble, toggleVoice, seekVoice, cycleRate } from '../voice.js';
 
 await mountShell({ active: 'conversations', rail: true, crumbs: '<span class="current">Messages</span>' });
 
@@ -123,6 +125,31 @@ function threadIntro(c) {
     <a class="dm-pill" href="/profile.html?u=${esc(c.other.handle)}">View profile</a></div>`;
 }
 
+const metaOf = (m) => {
+  try {
+    return typeof m.meta === 'string' ? JSON.parse(m.meta || '{}') : m.meta || {};
+  } catch {
+    return {};
+  }
+};
+// What a message looks like: text, a big emoji, a photo (with optional caption) or a voice note.
+function bubble(m) {
+  const t = clockTime(m.created_at);
+  const meta = metaOf(m);
+  if (m.kind === 'image') {
+    const ratio = meta.w && meta.h ? `${meta.w} / ${meta.h}` : '4 / 3';
+    return `<div class="dm-media${m.body ? ' has-caption' : ''}${m.pending ? ' pending' : ''}" title="${t}">
+      <button type="button" class="dm-photo" data-photo="${esc(m.media_url)}" style="aspect-ratio:${ratio}" aria-label="Open photo"><img src="${esc(m.media_url)}" alt="Photo" loading="lazy"></button>
+      ${m.body ? `<div class="dm-bubble dm-caption">${esc(m.body)}</div>` : ''}</div>`;
+  }
+  if (m.kind === 'voice') {
+    return `<div class="dm-bubble dm-voice${m.pending ? ' pending' : ''}" title="${t}">${voiceBubble({ url: esc(m.media_url), duration: meta.duration, peaks: meta.peaks })}</div>`;
+  }
+  if (isJumbo(m.body)) return `<div class="dm-jumbo" title="${t}">${esc(m.body)}</div>`;
+  return `<div class="dm-bubble" title="${t}">${esc(m.body)}</div>`;
+}
+const summaryOf = (m) => (m.kind === 'image' ? (m.body ? `📷 ${m.body}` : '📷 Photo') : m.kind === 'voice' ? '🎤 Voice message' : m.body);
+
 function renderMessages(scroll = true) {
   const c = convs.find((x) => x.id === activeId);
   const box = $('#chat-msgs');
@@ -146,7 +173,7 @@ function renderMessages(scroll = true) {
     html += `<div class="dm-row${mine ? ' me' : ''}${first ? ' first' : ''}${last ? ' last' : ''}${liked ? ' liked' : ''}" data-msg="${m.id}">
       ${mine ? '' : `<span class="dm-av">${last ? avatar(m, 'sm') : ''}</span>`}
       <div class="dm-col">${showName ? `<span class="dm-name">${esc(m.name.split(' ')[0])}</span>` : ''}
-        <div class="dm-bubble" title="${clockTime(m.created_at)}">${esc(m.body)}</div>
+        ${bubble(m)}
         ${liked ? '<span class="dm-heart" aria-label="Liked">❤️</span>' : ''}
       </div>
       <div class="dm-actions">
@@ -205,16 +232,18 @@ async function openConv(id) {
           <span class="dm-tools">
             <button type="button" class="dm-icon" id="mic" aria-label="Voice message">${icon('mic')}</button>
             <button type="button" class="dm-icon" id="photo" aria-label="Send photo">${icon('image')}</button>
-            <button type="button" class="dm-icon" id="sticker" aria-label="Stickers">${icon('sticker')}</button>
+            <button type="button" class="dm-icon" id="sticker" aria-label="Send a big emoji">${icon('sticker')}</button>
           </span>
           <button class="dm-send" id="send" hidden>Send</button>
+          <input type="file" id="photo-input" accept="image/*" multiple hidden>
         </form>
+        <div class="dm-rec" id="rec" hidden></div>
+        <div class="dm-drop" id="drop" hidden>${icon('image')} Drop photos to send</div>
       </div>`;
     renderMessages();
     renderSide(c);
     bindComposer();
     $$('[data-soon]').forEach((b) => b.addEventListener('click', () => toast(`${b.dataset.soon} are coming soon`)));
-    $('#photo').addEventListener('click', () => toast('Photo sharing is coming soon'));
     $('#info-btn').addEventListener('click', () => setInfo(!infoOpen));
     $('#back-list').addEventListener('click', () => {
       content.classList.remove('has-active');
@@ -224,6 +253,173 @@ async function openConv(id) {
   } catch (e) {
     handleError(e);
   }
+}
+
+// ---------- Sending ----------
+// Sends a text, photo or voice message. Shows it straight away, then swaps in the saved one.
+async function sendMessage({ body = '', kind = 'text', media_url = '', meta = null, preview = '', upload = null }) {
+  const convId = activeId;
+  if (replyTo && kind === 'text') {
+    const rb = summaryOf(replyTo);
+    body = `↪ ${replyTo.name.split(' ')[0]}: “${rb.slice(0, 60)}${rb.length > 60 ? '…' : ''}”\n${body}`;
+  }
+  if (kind === 'text') setReply(null);
+  const temp = {
+    id: -Date.now() - Math.random(),
+    user_id: currentUser.id,
+    name: currentUser.name,
+    body,
+    kind,
+    media_url: preview || media_url,
+    meta: meta || {},
+    pending: true,
+    created_at: new Date().toISOString(),
+    avatar_color: currentUser.avatar_color,
+    avatar_url: currentUser.avatar_url,
+  };
+  messages.push(temp);
+  renderMessages();
+  try {
+    if (upload) media_url = (await upload()).url;
+    const { message } = await api.post(`/conversations/${convId}/messages`, { body, kind, media_url, meta });
+    // Polling may already have brought this message in; keep a single copy.
+    if (activeId === convId) messages = messages.filter((x) => x.id !== message.id).map((x) => (x === temp ? message : x));
+    const c = convs.find((x) => x.id === convId);
+    if (c) c.last = { ...message, body: summaryOf(message), author: currentUser.name };
+    convs.sort((a, b) => (b.id === convId) - (a.id === convId));
+    renderList();
+    renderMessages();
+    return message;
+  } catch (err) {
+    messages = messages.filter((m) => m !== temp);
+    renderMessages();
+    handleError(err);
+    throw err;
+  } finally {
+    if (preview) setTimeout(() => URL.revokeObjectURL(preview), 30000);
+  }
+}
+
+// Big phone photos are resized (max 2000px) so they send quickly; GIFs are sent as they are.
+async function preparePhoto(file) {
+  const bmp = await createImageBitmap(file).catch(() => null);
+  if (!bmp) return { file, w: 0, h: 0 };
+  const { width: w, height: h } = bmp;
+  const scale = Math.min(1, 2000 / Math.max(w, h));
+  if (file.type === 'image/gif' || (scale === 1 && file.size < 1.5e6)) return { file, w, h };
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(w * scale);
+  cv.height = Math.round(h * scale);
+  cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+  const blob = await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.86));
+  return { file: new File([blob], 'photo.jpg', { type: 'image/jpeg' }), w: cv.width, h: cv.height };
+}
+
+async function sendPhotos(files) {
+  files = files.filter((f) => f.type.startsWith('image/')).slice(0, 10);
+  if (!files.length) return;
+  const ta = $('#send-form textarea');
+  // Text in the box goes with the first photo as its caption.
+  let caption = ta?.value.trim() || '';
+  if (ta && caption) {
+    ta.value = '';
+    ta.dispatchEvent(new Event('input'));
+  }
+  for (const f of files) {
+    if (f.size > 25e6) {
+      toast('That photo is too large (25 MB max).', 'error');
+      continue;
+    }
+    const { file, w, h } = await preparePhoto(f);
+    const body = caption;
+    caption = '';
+    await sendMessage({ body, kind: 'image', meta: { w, h }, preview: URL.createObjectURL(file), upload: () => api.upload(file) }).catch(() => {});
+  }
+}
+
+// ---------- Recording a voice message ----------
+async function recordVoice() {
+  if (!canRecord()) return toast('This browser can’t record audio. Try Chrome or Safari.', 'error');
+  let rec;
+  try {
+    rec = await startRecording();
+  } catch (e) {
+    return toast(e?.name === 'NotAllowedError' ? 'Allow microphone access to send voice messages.' : 'Couldn’t start the microphone.', 'error');
+  }
+  const box = $('#rec');
+  const form = $('#send-form');
+  form.hidden = true;
+  box.hidden = false;
+  box.innerHTML = `<button type="button" class="dm-icon" data-rec="cancel" aria-label="Delete recording">${icon('trash')}</button>
+    <span class="rec-dot" aria-hidden="true"></span><span class="rec-time" aria-live="off">0:00</span>
+    <span class="rec-wave" aria-hidden="true">${'<i></i>'.repeat(36)}</span>
+    <button type="button" class="dm-rec-send" data-rec="send" aria-label="Send voice message">${icon('send')}</button>`;
+  const bars = [...box.querySelectorAll('.rec-wave i')];
+  const levels = Array(bars.length).fill(0.08);
+  const LIMIT = 180;
+  let raf;
+  let last = 0;
+  const loop = (t) => {
+    if (t - last > 70) {
+      last = t;
+      levels.shift();
+      levels.push(Math.max(0.08, rec.level()));
+      bars.forEach((b, i) => b.style.setProperty('--h', levels[i]));
+      box.querySelector('.rec-time').textContent = fmtTime(rec.elapsed());
+      if (rec.elapsed() >= LIMIT) return done(true);
+    }
+    raf = requestAnimationFrame(loop);
+  };
+  raf = requestAnimationFrame(loop);
+  const close = () => {
+    cancelAnimationFrame(raf);
+    box.hidden = true;
+    box.innerHTML = '';
+    form.hidden = false;
+    document.removeEventListener('keydown', onKey);
+  };
+  const done = async (send) => {
+    close();
+    if (!send) return rec.cancel();
+    const out = await rec.stop();
+    if (out.duration < 0.8 || !out.blob.size) return toast('Hold on a little longer to record a voice message.');
+    const ext = { 'audio/mp4': 'm4a', 'audio/ogg': 'ogg', 'audio/aac': 'aac' }[out.mime] || 'webm';
+    const file = new File([out.blob], `voice.${ext}`, { type: out.mime });
+    sendMessage({
+      kind: 'voice',
+      meta: { duration: out.duration, peaks: out.peaks },
+      preview: URL.createObjectURL(out.blob),
+      upload: () => api.uploadAudio(file),
+    }).catch(() => {});
+  };
+  const onKey = (e) => {
+    if (e.key === 'Escape') done(false);
+    if (e.key === 'Enter') done(true);
+  };
+  document.addEventListener('keydown', onKey);
+  box.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-rec]');
+    if (b) done(b.dataset.rec === 'send');
+  });
+}
+
+// ---------- Viewing a photo ----------
+function openPhoto(url) {
+  const lb = document.createElement('div');
+  lb.className = 'lightbox';
+  lb.innerHTML = `<img src="${esc(url)}" alt="Photo"><div class="lb-bar"><a class="lb-btn" href="${esc(url)}" download target="_blank" rel="noopener" aria-label="Save photo">${icon('download')}</a><button class="lb-btn" aria-label="Close">${icon('x')}</button></div>`;
+  document.body.appendChild(lb);
+  requestAnimationFrame(() => lb.classList.add('open'));
+  const close = () => {
+    lb.classList.remove('open');
+    setTimeout(() => lb.remove(), 180);
+    document.removeEventListener('keydown', onKey);
+  };
+  const onKey = (e) => e.key === 'Escape' && close();
+  document.addEventListener('keydown', onKey);
+  lb.addEventListener('click', (e) => {
+    if (!e.target.closest('a')) close();
+  });
 }
 
 function setInfo(open) {
@@ -287,7 +483,7 @@ function setReply(m) {
     return;
   }
   bar.hidden = false;
-  bar.innerHTML = `<span><strong>Replying to ${m.user_id === currentUser.id ? 'yourself' : esc(m.name.split(' ')[0])}</strong><span class="truncate">${esc(m.body)}</span></span>
+  bar.innerHTML = `<span><strong>Replying to ${m.user_id === currentUser.id ? 'yourself' : esc(m.name.split(' ')[0])}</strong><span class="truncate">${esc(summaryOf(m))}</span></span>
     <button class="dm-icon" id="reply-x" aria-label="Cancel reply">${icon('x', 'icon-sm')}</button>`;
   $('#reply-x').addEventListener('click', () => setReply(null));
   $('#send-form').body.focus();
@@ -311,21 +507,73 @@ function bindComposer() {
     }
     if (e.key === 'Escape' && replyTo) setReply(null);
   });
-  attachMic($('#mic'), ta);
-  const emojiMenu = (btn, set) => {
-    const menu = openMenu(btn, `<div class="emoji-panel">${set.split(' ').map((em) => `<button type="button">${em}</button>`).join('')}</div>`, { align: btn.id === 'emoji' ? 'left' : 'right' });
-    menu.addEventListener('click', (ev) => {
-      const b = ev.target.closest('button');
-      if (!b) return;
-      ta.value += b.textContent;
-      sync();
-      ta.focus();
-    });
-  };
-  $('#emoji').addEventListener('click', (e) => emojiMenu(e.currentTarget, '😀 😂 😍 🥹 😎 🤔 🙌 👏 🔥 ✨ 💯 👀 ❤️ 🙏 👍 👋 🎉 😭 🥲 😅 🤝 💪 😴 🫡'));
-  $('#sticker').addEventListener('click', (e) => emojiMenu(e.currentTarget, '🎬 🎨 🎧 📸 🎞️ 🎭 🖌️ 🎹 🎤 🎥 📝 💡 🚀 ✅ 📌 🗂️ 🧠 ⏰ 🌙 ☕ 🍿 🏆 🌟 🫶'));
+  // Emoji: insert where the cursor is. Stickers: send one big emoji straight away.
+  $('#emoji').addEventListener('click', (e) =>
+    openEmojiPicker(e.currentTarget, {
+      onPick: (em) => {
+        const at = ta.selectionStart ?? ta.value.length;
+        ta.value = ta.value.slice(0, at) + em + ta.value.slice(ta.selectionEnd ?? at);
+        ta.selectionStart = ta.selectionEnd = at + em.length;
+        sync();
+      },
+      onClose: () => ta.isConnected && ta.focus(),
+    })
+  );
+  $('#sticker').addEventListener('click', (e) =>
+    openEmojiPicker(e.currentTarget, { title: 'Send a big emoji', keepOpen: false, align: 'right', onPick: (em) => sendMessage({ body: em }) })
+  );
+
+  // Photos: the button, pasting an image, or dropping files on the chat.
+  const photoInput = $('#photo-input');
+  $('#photo').addEventListener('click', () => photoInput.click());
+  photoInput.addEventListener('change', () => {
+    sendPhotos([...photoInput.files]);
+    photoInput.value = '';
+  });
+  ta.addEventListener('paste', (e) => {
+    const files = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith('image/'));
+    if (files.length) {
+      e.preventDefault();
+      sendPhotos(files);
+    }
+  });
+  const main = $('#chat-main');
+  const drop = $('#drop');
+  let dragDepth = 0;
+  main.addEventListener('dragenter', (e) => {
+    if (![...(e.dataTransfer?.types || [])].includes('Files')) return;
+    dragDepth++;
+    drop.hidden = false;
+  });
+  main.addEventListener('dragleave', () => {
+    if (--dragDepth <= 0) (dragDepth = 0), (drop.hidden = true);
+  });
+  main.addEventListener('dragover', (e) => e.preventDefault());
+  main.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dragDepth = 0;
+    drop.hidden = true;
+    sendPhotos([...(e.dataTransfer?.files || [])].filter((f) => f.type.startsWith('image/')));
+  });
+
+  // Voice messages
+  $('#mic').addEventListener('click', recordVoice);
 
   $('#chat-msgs').addEventListener('click', (e) => {
+    const vn = e.target.closest('[data-vn]');
+    if (vn) {
+      const el = vn.closest('.vn');
+      if (vn.dataset.vn === 'play') toggleVoice(el);
+      if (vn.dataset.vn === 'rate') cycleRate(el, vn);
+      if (vn.dataset.vn === 'seek') {
+        const r = vn.getBoundingClientRect();
+        seekVoice(el, (e.clientX - r.left) / r.width);
+        if (!el.classList.contains('playing')) toggleVoice(el);
+      }
+      return;
+    }
+    const ph = e.target.closest('[data-photo]');
+    if (ph) return openPhoto(ph.dataset.photo);
     const b = e.target.closest('[data-act]');
     const row = e.target.closest('[data-msg]');
     if (!b || !row) return;
@@ -334,7 +582,12 @@ function bindComposer() {
     if (b.dataset.act === 'react') toggleLike(m.id);
     if (b.dataset.act === 'reply') setReply(m);
     if (b.dataset.act === 'more') {
-      const menu = openMenu(b, `<button class="menu-item" data-m="copy">${icon('copy', 'icon-sm')} Copy</button><button class="menu-item" data-m="reply">${icon('reply', 'icon-sm')} Reply</button>`, { align: row.classList.contains('me') ? 'right' : 'left' });
+      const items = [
+        m.body ? `<button class="menu-item" data-m="copy">${icon('copy', 'icon-sm')} Copy text</button>` : '',
+        m.kind === 'image' ? `<a class="menu-item" href="${esc(m.media_url)}" download target="_blank" rel="noopener">${icon('download', 'icon-sm')} Save photo</a>` : '',
+        `<button class="menu-item" data-m="reply">${icon('reply', 'icon-sm')} Reply</button>`,
+      ].join('');
+      const menu = openMenu(b, items, { align: row.classList.contains('me') ? 'right' : 'left' });
       menu.addEventListener('click', async (ev) => {
         const it = ev.target.closest('[data-m]');
         if (!it) return;
@@ -351,32 +604,16 @@ function bindComposer() {
     if (row && e.target.closest('.dm-bubble')) toggleLike(+row.dataset.msg);
   });
 
-  form.addEventListener('submit', async (e) => {
+  form.addEventListener('submit', (e) => {
     e.preventDefault();
-    let body = ta.value.trim();
+    const body = ta.value.trim();
     if (!body) return;
-    if (replyTo) body = `↪ ${replyTo.name.split(' ')[0]}: “${replyTo.body.slice(0, 60)}${replyTo.body.length > 60 ? '…' : ''}”\n${body}`;
     ta.value = '';
-    setReply(null);
     sync();
-    const temp = { id: -Date.now(), user_id: currentUser.id, name: currentUser.name, body, created_at: new Date().toISOString(), avatar_color: currentUser.avatar_color, avatar_url: currentUser.avatar_url };
-    messages.push(temp);
-    renderMessages();
-    try {
-      const { message } = await api.post(`/conversations/${activeId}/messages`, { body });
-      messages[messages.indexOf(temp)] = message;
-      const c = convs.find((x) => x.id === activeId);
-      if (c) c.last = { ...message, author: currentUser.name };
-      convs.sort((a, b) => (b.id === activeId) - (a.id === activeId));
-      renderList();
-      renderMessages();
-    } catch (err) {
-      messages = messages.filter((m) => m !== temp);
-      renderMessages();
+    sendMessage({ body }).catch(() => {
       ta.value = body;
       sync();
-      handleError(err);
-    }
+    });
   });
   sync();
   ta.focus();

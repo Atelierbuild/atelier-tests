@@ -561,12 +561,16 @@ input.switch:checked {
 
 /* ---------- Plan with AI ---------- */
 .btn-ai {
-  color: #fff;
-  background: linear-gradient(135deg, var(--pink), color-mix(in srgb, var(--pink) 55%, #7c5cff));
-  border: 0;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.btn-ai .icon {
+  color: var(--pink);
 }
 .btn-ai:hover {
-  filter: brightness(1.08);
+  background: var(--surface-3);
+  border-color: var(--border-strong);
 }
 .ai-start {
   display: flex;
@@ -575,10 +579,8 @@ input.switch:checked {
   margin-bottom: 18px;
   padding: 16px 18px;
   border-radius: var(--r-lg);
-  border: 1px solid color-mix(in srgb, var(--pink) 30%, var(--border));
-  background:
-    radial-gradient(120% 160% at 0% 0%, color-mix(in srgb, var(--pink) 13%, transparent), transparent 60%),
-    var(--surface);
+  border: 1px solid var(--border);
+  background: var(--surface);
 }
 .ai-start .grow {
   display: flex;
@@ -597,8 +599,8 @@ input.switch:checked {
   width: 40px;
   height: 40px;
   border-radius: 12px;
-  background: var(--pink);
-  color: #fff;
+  background: color-mix(in srgb, var(--pink) 14%, transparent);
+  color: var(--pink);
 }
 .aip-setup {
   display: flex;

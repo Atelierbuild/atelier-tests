@@ -310,10 +310,8 @@
   gap: 12px;
   padding: 14px;
   border-radius: var(--r-md);
-  border: 1px solid color-mix(in srgb, var(--pink) 35%, var(--border));
-  background:
-    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--pink) 14%, transparent), transparent 60%),
-    var(--bg-soft);
+  border: 1px solid var(--border);
+  background: var(--bg-soft);
   text-align: left;
 }
 .ai-plan.on {
@@ -342,8 +340,8 @@
   width: 30px;
   height: 30px;
   border-radius: 9px;
-  background: var(--pink);
-  color: #fff;
+  background: color-mix(in srgb, var(--pink) 14%, transparent);
+  color: var(--pink);
 }
 .ai-plan-row {
   display: flex;

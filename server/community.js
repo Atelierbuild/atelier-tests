@@ -30,7 +30,7 @@ function ensureCommunity(projectId) {
       run(
         'INSERT INTO messages (conversation_id, user_id, body) SELECT ?, owner_id, ? FROM projects WHERE id = ?',
         ann.id,
-        `Welcome to the ${p.name} community! Important updates for everyone on the project will be posted here.`,
+        `Welcome to ${p.name}! Important updates for everyone on the project will be posted here.`,
         p.id
       );
     }
@@ -62,6 +62,11 @@ function leaveCommunity(projectId, userId) {
 // One-time upgrade of existing projects (fast; runs at startup).
 function migrateAll() {
   for (const { id } of all('SELECT id FROM projects')) ensureCommunity(id);
+  // Earlier welcome notes said "community"; they're simply projects now.
+  run(
+    `UPDATE messages SET body = REPLACE(REPLACE(body, 'Welcome to the ', 'Welcome to '), ' community! Important updates', '! Important updates')
+     WHERE body LIKE 'Welcome to the % community! Important updates%'`
+  );
 }
 
 module.exports = { ensureCommunity, joinCommunity, leaveCommunity, migrateAll };

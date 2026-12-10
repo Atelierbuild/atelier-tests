@@ -1514,7 +1514,7 @@ html[data-theme='dark'] .dm-send:hover {
    WhatsApp-style chat (in Atelier's colours)
    ===================================================================== */
 .chat-page .dm {
-  --wa-wall: #f4efe8;
+  --wa-wall: #f3f3f5;
   --wa-ink: #8a7a66;
   --wa-in: #ffffff;
   --wa-out: #ffe1ec;
@@ -1524,7 +1524,7 @@ html[data-theme='dark'] .dm-send:hover {
   --wa-pill: rgba(255, 255, 255, 0.92);
 }
 html[data-theme='dark'] .chat-page .dm {
-  --wa-wall: #0d0d10;
+  --wa-wall: #111114;
   --wa-ink: #ffffff;
   --wa-in: #212126;
   --wa-out: #5a1f3c;
@@ -1724,7 +1724,7 @@ html[data-theme='dark'] .chat-page .dm {
   background: var(--wa-wall);
   isolation: isolate;
 }
-.chat-page .dm-main::before {
+.chat-page .dm-main.wall-doodle::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -1735,7 +1735,7 @@ html[data-theme='dark'] .chat-page .dm {
   mask: url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%22240%22%20height=%22240%22%20viewBox=%220%200%20240%20240%22%20fill=%22none%22%20stroke=%22%23000%22%20stroke-width=%221.6%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22%3E%20%3Crect%20x=%2214%22%20y=%2216%22%20width=%2234%22%20height=%2224%22%20rx=%224%22/%3E%3Cpath%20d=%22M14%2024h34M22%2016l-4%208M32%2016l-4%208M42%2016l-4%208%22/%3E%20%3Cpath%20d=%22M92%2020v22a6%206%200%201%201-4-5.6V22l16-4v20a6%206%200%201%201-4-5.6%22/%3E%20%3Crect%20x=%22150%22%20y=%2218%22%20width=%2238%22%20height=%2226%22%20rx=%226%22/%3E%3Ccircle%20cx=%22169%22%20cy=%2231%22%20r=%227%22/%3E%3Cpath%20d=%22M158%2018l4-6h14l4%206%22/%3E%20%3Cpath%20d=%22M212%2052c-10%200-18-7-18-16s8-16%2018-16%2016%206%2016%2013c0%205-4%206-8%206h-4a3%203%200%200%200-2%205c2%203%200%208-2%208z%22/%3E%3Ccircle%20cx=%22205%22%20cy=%2230%22%20r=%222%22/%3E%3Ccircle%20cx=%22214%22%20cy=%2228%22%20r=%222%22/%3E%20%3Cpath%20d=%22m30%2082%204%209%2010%201-7%207%202%2010-9-5-9%205%202-10-7-7%2010-1z%22/%3E%20%3Cpath%20d=%22M78%20116%20104%2090l6%206-26%2026-8%202z%22/%3E%20%3Cpath%20d=%22M150%20112c-12-8-20-14-20-23a8%208%200%200%201%2014-5%208%208%200%200%201%2014%205c0%209-8%2015-8%2023z%22/%3E%20%3Cpath%20d=%22m206%2084-10%2018h9l-5%2016%2014-21h-9l6-13z%22/%3E%20%3Ccircle%20cx=%2232%22%20cy=%22160%22%20r=%2214%22/%3E%3Ccircle%20cx=%2232%22%20cy=%22160%22%20r=%224%22/%3E%20%3Cpath%20d=%22M78%20148h30v24H78zM108%20156l12-6v20l-12-6%22/%3E%20%3Cpath%20d=%22M150%20150c6%200%2010%204%2010%2010s-4%2010-10%2010M150%20150v20M140%20156v8%22/%3E%20%3Cpath%20d=%22M196%20146h26v30h-26zM201%20154h16M201%20160h16M201%20166h10%22/%3E%20%3Cpath%20d=%22M20%20214c8-12%2018-12%2026%200s18%2012%2026%200%22/%3E%20%3Ccircle%20cx=%22110%22%20cy=%22212%22%20r=%223%22/%3E%3Ccircle%20cx=%22124%22%20cy=%22206%22%20r=%223%22/%3E%3Ccircle%20cx=%22138%22%20cy=%22214%22%20r=%223%22/%3E%20%3Cpath%20d=%22m176%20200%208%208%2016-16%22/%3E%20%3Cpath%20d=%22M218%20220a8%208%200%201%201%200-16%206%206%200%200%200%200%2016z%22/%3E%20%3C/svg%3E") repeat 0 0 / 240px 240px;
   pointer-events: none;
 }
-html[data-theme='dark'] .chat-page .dm-main::before {
+html[data-theme='dark'] .chat-page .dm-main.wall-doodle::before {
   opacity: 0.045;
 }
 .chat-page .dm-head {
@@ -2043,4 +2043,106 @@ html[data-theme='dark'] .dm-sys {
 /* The note belongs with your chats, not inside a community */
 .chat-page.tab-communities .dm-note {
   display: none;
+}
+
+/* Chosen backgrounds */
+.chat-page .dm-main.wall-doodle {
+  --wa-wall: #f4efe8;
+}
+html[data-theme='dark'] .chat-page .dm-main.wall-doodle {
+  --wa-wall: #0d0d10;
+}
+.chat-page .dm-main.wall-color {
+  background: var(--wall);
+}
+.chat-page .dm-main.wall-image {
+  background: var(--wall-img) center / cover no-repeat;
+}
+.chat-page .dm-main.wall-image::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: rgba(0, 0, 0, 0.12);
+  pointer-events: none;
+}
+html[data-theme='dark'] .chat-page .dm-main.wall-image::after {
+  background: rgba(0, 0, 0, 0.45);
+}
+.chat-page .dm-main.wall-image .dm-head,
+.chat-page .dm-main.wall-image .dm-compose {
+  position: relative;
+  z-index: 1;
+}
+.chat-page .dm-main.wall-dark .dm-stamp span {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+.wall-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+.wall-sw {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  background-size: cover;
+  background-position: center;
+  display: grid;
+  place-items: center;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: transform 0.12s var(--ease);
+}
+.wall-sw:hover {
+  transform: translateY(-2px);
+}
+.wall-sw.on {
+  outline: 2.5px solid var(--pink);
+  outline-offset: 2px;
+}
+.wall-sw[data-wall='plain'] {
+  background: #f3f3f5;
+  color: #555;
+}
+html[data-theme='dark'] .wall-sw[data-wall='plain'] {
+  background: #111114;
+  color: #aaa;
+}
+.wall-sw[data-wall='doodle'] {
+  background-color: #f4efe8;
+}
+.wall-sw[data-wall='doodle']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #8a7a66;
+  opacity: 0.25;
+  -webkit-mask: var(--doodle) repeat 0 0 / 120px 120px;
+  mask: var(--doodle) repeat 0 0 / 120px 120px;
+}
+.wall-photo .icon {
+  width: 22px;
+  height: 22px;
+}
+.wall-only {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  font-size: 13.5px;
+}
+.wall-only input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--pink);
+}
+
+:root {
+  --doodle: url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%22240%22%20height=%22240%22%20viewBox=%220%200%20240%20240%22%20fill=%22none%22%20stroke=%22%23000%22%20stroke-width=%221.6%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22%3E%20%3Crect%20x=%2214%22%20y=%2216%22%20width=%2234%22%20height=%2224%22%20rx=%224%22/%3E%3Cpath%20d=%22M14%2024h34M22%2016l-4%208M32%2016l-4%208M42%2016l-4%208%22/%3E%20%3Cpath%20d=%22M92%2020v22a6%206%200%201%201-4-5.6V22l16-4v20a6%206%200%201%201-4-5.6%22/%3E%20%3Crect%20x=%22150%22%20y=%2218%22%20width=%2238%22%20height=%2226%22%20rx=%226%22/%3E%3Ccircle%20cx=%22169%22%20cy=%2231%22%20r=%227%22/%3E%3Cpath%20d=%22M158%2018l4-6h14l4%206%22/%3E%20%3Cpath%20d=%22M212%2052c-10%200-18-7-18-16s8-16%2018-16%2016%206%2016%2013c0%205-4%206-8%206h-4a3%203%200%200%200-2%205c2%203%200%208-2%208z%22/%3E%3Ccircle%20cx=%22205%22%20cy=%2230%22%20r=%222%22/%3E%3Ccircle%20cx=%22214%22%20cy=%2228%22%20r=%222%22/%3E%20%3Cpath%20d=%22m30%2082%204%209%2010%201-7%207%202%2010-9-5-9%205%202-10-7-7%2010-1z%22/%3E%20%3Cpath%20d=%22M78%20116%20104%2090l6%206-26%2026-8%202z%22/%3E%20%3Cpath%20d=%22M150%20112c-12-8-20-14-20-23a8%208%200%200%201%2014-5%208%208%200%200%201%2014%205c0%209-8%2015-8%2023z%22/%3E%20%3Cpath%20d=%22m206%2084-10%2018h9l-5%2016%2014-21h-9l6-13z%22/%3E%20%3Ccircle%20cx=%2232%22%20cy=%22160%22%20r=%2214%22/%3E%3Ccircle%20cx=%2232%22%20cy=%22160%22%20r=%224%22/%3E%20%3Cpath%20d=%22M78%20148h30v24H78zM108%20156l12-6v20l-12-6%22/%3E%20%3Cpath%20d=%22M150%20150c6%200%2010%204%2010%2010s-4%2010-10%2010M150%20150v20M140%20156v8%22/%3E%20%3Cpath%20d=%22M196%20146h26v30h-26zM201%20154h16M201%20160h16M201%20166h10%22/%3E%20%3Cpath%20d=%22M20%20214c8-12%2018-12%2026%200s18%2012%2026%200%22/%3E%20%3Ccircle%20cx=%22110%22%20cy=%22212%22%20r=%223%22/%3E%3Ccircle%20cx=%22124%22%20cy=%22206%22%20r=%223%22/%3E%3Ccircle%20cx=%22138%22%20cy=%22214%22%20r=%223%22/%3E%20%3Cpath%20d=%22m176%20200%208%208%2016-16%22/%3E%20%3Cpath%20d=%22M218%20220a8%208%200%201%201%200-16%206%206%200%200%200%200%2016z%22/%3E%20%3C/svg%3E");
 }

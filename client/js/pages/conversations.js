@@ -30,13 +30,13 @@ content.innerHTML = `
   <div class="dm">
     <aside class="dm-list">
       <div class="dm-list-head">
-        <div><h1 class="dm-title">Messages</h1><span class="dm-title-sub">People, teams and project communities</span></div>
+        <div><h1 class="dm-title">Messages</h1><span class="dm-title-sub">People, teams and projects</span></div>
         <button class="btn btn-dark btn-sm" id="new-chat" aria-label="New message" title="New message">${icon('edit', 'icon-sm')} New</button>
       </div>
       <div class="dm-tabs" role="tablist">
         <button class="dm-tab active" data-tab="primary" role="tab">All</button>
         <button class="dm-tab" data-tab="unread" role="tab">Unread</button>
-        <button class="dm-tab" data-tab="communities" role="tab">Communities</button>
+        <button class="dm-tab" data-tab="communities" role="tab">Projects</button>
       </div>
       <label class="dm-search">${icon('search', 'icon-sm')}<input id="chat-q" placeholder="Search" aria-label="Search messages"></label>
       <div class="dm-note">
@@ -84,6 +84,110 @@ function ticks(m, r = receipts) {
   if (m.id <= r.delivered) return `<span class="dm-tick" title="Delivered">${TICK2}</span>`;
   return `<span class="dm-tick" title="Sent">${TICK1}</span>`;
 }
+// ---------- Chat background ----------
+// Plain by default. People can pick a colour, the doodle pattern or their own photo,
+// for every chat or just one (saved on this device).
+const WALL_KEY = 'atelier.chatWall';
+const WALL_COLORS = [
+  ['#e9e4dc', 'Sand'],
+  ['#dfe9e1', 'Sage'],
+  ['#dde6f2', 'Mist'],
+  ['#ece0ef', 'Lilac'],
+  ['#f4dde5', 'Blush'],
+  ['#1b2430', 'Night'],
+  ['#2a1f2e', 'Plum'],
+  ['#1f2a24', 'Forest'],
+];
+const readWalls = () => {
+  try {
+    return JSON.parse(localStorage.getItem(WALL_KEY) || '{}');
+  } catch {
+    return {};
+  }
+};
+const wallFor = (id) => {
+  const w = readWalls();
+  return (id && w[id]) || w.all || { type: 'plain' };
+};
+function saveWall(id, wall, onlyThis) {
+  const w = readWalls();
+  if (onlyThis) w[id] = wall;
+  else {
+    w.all = wall;
+    delete w[id];
+  }
+  try {
+    localStorage.setItem(WALL_KEY, JSON.stringify(w));
+  } catch {
+    /* storage blocked */
+  }
+}
+function applyWall(id) {
+  const main = $('#chat-main');
+  if (!main) return;
+  const wall = wallFor(id);
+  main.classList.remove('wall-doodle', 'wall-color', 'wall-image', 'wall-dark');
+  main.style.removeProperty('--wall');
+  main.style.removeProperty('--wall-img');
+  if (wall.type === 'doodle') main.classList.add('wall-doodle');
+  if (wall.type === 'color') {
+    main.classList.add('wall-color');
+    main.style.setProperty('--wall', wall.value);
+    // Dark colours get light date pills and notices.
+    const n = parseInt(wall.value.slice(1), 16);
+    if (((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 < 110) main.classList.add('wall-dark');
+  }
+  if (wall.type === 'image') {
+    main.classList.add('wall-image');
+    main.style.setProperty('--wall-img', `url("${wall.value}")`);
+  }
+}
+function wallPicker(c) {
+  const cur = wallFor(c.id);
+  const own = !!readWalls()[c.id];
+  const sw = (type, value, label, style = '') =>
+    `<button type="button" class="wall-sw${cur.type === type && (cur.value || '') === (value || '') ? ' on' : ''}" data-wall="${type}" data-v="${value || ''}" title="${label}" aria-label="${label}" style="${style}">${type === 'plain' ? '<span>Plain</span>' : ''}</button>`;
+  openModal({
+    title: 'Chat background',
+    subtitle: 'Saved on this device.',
+    confirm: 'Done',
+    body: `<div class="wall-grid">
+        ${sw('plain', '', 'Plain')}
+        ${WALL_COLORS.map(([v, l]) => sw('color', v, l, `background:${v}`)).join('')}
+        ${sw('doodle', '', 'Doodles', '')}
+        <button type="button" class="wall-sw wall-photo${cur.type === 'image' ? ' on' : ''}" data-wall-upload title="Your photo" aria-label="Use your own photo" ${cur.type === 'image' ? `style="background-image:url('${esc(cur.value)}')"` : ''}>${cur.type === 'image' ? '' : icon('image')}</button>
+      </div>
+      <input type="file" accept="image/*" id="wall-file" hidden>
+      <label class="wall-only"><input type="checkbox" id="wall-only" ${own ? 'checked' : ''}> Only for ${esc(c.title)}</label>`,
+    onOpen: (el) => {
+      const only = () => el.querySelector('#wall-only').checked;
+      const set = (wall) => {
+        saveWall(c.id, wall, only());
+        applyWall(c.id);
+        el.querySelectorAll('.wall-sw').forEach((b) => b.classList.toggle('on', b.dataset.wall === wall.type && (b.dataset.v || '') === (wall.value || '')));
+        el.querySelector('[data-wall-upload]').classList.toggle('on', wall.type === 'image');
+      };
+      el.querySelectorAll('[data-wall]').forEach((b) => b.addEventListener('click', () => set({ type: b.dataset.wall, value: b.dataset.v || undefined })));
+      const file = el.querySelector('#wall-file');
+      el.querySelector('[data-wall-upload]').addEventListener('click', () => file.click());
+      file.addEventListener('change', async () => {
+        const f = file.files[0];
+        if (!f) return;
+        try {
+          const { file: small } = await preparePhoto(f);
+          const { url } = await api.upload(small);
+          el.querySelector('[data-wall-upload]').style.backgroundImage = `url('${url}')`;
+          el.querySelector('[data-wall-upload]').innerHTML = '';
+          set({ type: 'image', value: url });
+        } catch (e) {
+          handleError(e);
+        }
+      });
+      el.querySelector('#wall-only').addEventListener('change', () => set(wallFor(c.id)));
+    },
+  });
+}
+
 const metaHtml = (m) => `<span class="dm-meta">${clockTime(m.created_at)}${ticks(m)}</span>`;
 
 function renderNote() {
@@ -164,8 +268,8 @@ function renderCommunities() {
           </button>`;
         })
         .join('')
-    : `<div class="dm-start"><span class="dm-start-icon">${icon('users')}</span><strong>No communities yet</strong>
-        <span>Every project you’re on becomes a community, with Announcements, General and groups for your team.</span>
+    : `<div class="dm-start"><span class="dm-start-icon">${icon('users')}</span><strong>No projects yet</strong>
+        <span>Every project you’re on gets Announcements, General and groups for your team.</span>
         <a class="btn btn-soft btn-sm" href="/new-project.html">${icon('plus', 'icon-sm')} New project</a></div>`;
 }
 
@@ -201,12 +305,12 @@ function renderCommunity() {
   $('#chat-items').innerHTML = `
     <div class="dm-comm">
       <div class="dm-comm-bar">
-        <button class="dm-icon" data-comm-back aria-label="All communities">${icon('chevronLeft')}</button>
-        ${c.is_lead ? `<button class="dm-icon" data-comm-menu aria-label="Community options">${icon('more')}</button>` : ''}
+        <button class="dm-icon" data-comm-back aria-label="All projects">${icon('chevronLeft')}</button>
+        ${c.is_lead ? `<button class="dm-icon" data-comm-menu aria-label="Project options">${icon('more')}</button>` : ''}
       </div>
       <a class="dm-comm-card" href="/project.html?id=${p.id}" title="Open the project">
         ${communityAvatar(p, 'xl')}
-        <span><strong>${esc(p.name)}</strong><span class="dm-head-sub">Community · ${c.team.length} member${c.team.length === 1 ? '' : 's'}</span></span>
+        <span><strong>${esc(p.name)}</strong><span class="dm-head-sub">Project · ${c.team.length} member${c.team.length === 1 ? '' : 's'}</span></span>
       </a>
       <h3 class="dm-comm-h">Your groups</h3>
       <div class="dm-comm-list">${c.groups.map(row).join('')}</div>
@@ -287,7 +391,7 @@ function threadIntro(c) {
     return `<div class="dm-sys">${icon('megaphone', 'icon-sm')} ${c.can_post ? 'Only you, as project lead, can post here. Everyone on the project gets it.' : `Only the project lead posts here. Updates for everyone on ${esc(c.project?.name || 'the project')}.`}</div>`;
   }
   if (c.kind) {
-    return `<div class="dm-sys">${icon('lock', 'icon-sm')} ${c.kind === 'general' ? `Everyone on ${esc(c.project?.name || 'the project')} is in General.` : `${esc(c.title)} is a group in the ${esc(c.project?.name || 'project')} community.`}</div>`;
+    return `<div class="dm-sys">${icon('lock', 'icon-sm')} ${c.kind === 'general' ? `Everyone on ${esc(c.project?.name || 'the project')} is in General.` : `${esc(c.title)} is a group in ${esc(c.project?.name || 'this project')}.`}</div>`;
   }
   if (c.is_group) {
     return `<div class="dm-intro">${convAvatar(c, 'xl')}<strong>${esc(c.title)}</strong><span>${c.people.length} members · Atelier team chat</span>
@@ -426,6 +530,7 @@ async function openConv(id) {
         <div class="dm-rec" id="rec" hidden></div>
         <div class="dm-drop" id="drop" hidden>${icon('image')} Drop photos to send</div>
       </div>`;
+    applyWall(c.id);
     renderMessages();
     renderSide(c);
     if (c.can_post !== false) bindComposer();
@@ -645,10 +750,12 @@ function renderSide(c) {
       ${people.map((p) => `<a class="dm-person" href="/profile.html?u=${esc(p.handle)}">${avatar(p, 'md')}<span><strong>${esc(p.name)}</strong><span class="dm-head-sub">${esc(p.handle)}${p.title ? ' · ' + esc(p.title) : ''}</span></span></a>`).join('')}
     </div>
     <div class="dm-info-sec dm-info-links">
+      <button id="wall-btn">${icon('image', 'icon-sm')} Chat background</button>
       <button id="search-chat">${icon('search', 'icon-sm')} Search in conversation</button>
       ${c.project_id ? `<a href="/project.html?id=${c.project_id}">${icon('folder', 'icon-sm')} Open project</a>` : `<a href="/gallery.html?tab=creators">${icon('image', 'icon-sm')} Shared projects</a>`}
     </div>`;
   $('#info-close').addEventListener('click', () => setInfo(false));
+  $('#wall-btn').addEventListener('click', () => wallPicker(c));
   const mk = `atelier.mute.${c.id}`;
   $('#mute').checked = localStorage.getItem(mk) === '1';
   $('#mute').addEventListener('change', (e) => {

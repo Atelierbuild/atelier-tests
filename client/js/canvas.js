@@ -43,7 +43,29 @@ const KEY_ADD = { p: 'card', n: 'note', s: 'sticky', i: 'image', l: 'checklist',
 const KEY_TOOL = { v: 'select', h: 'hand', c: 'connect', m: 'comment' };
 
 // Allow only simple formatting in notes so collaborators can't inject markup.
-const ALLOWED = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'UL', 'OL', 'LI', 'BR', 'DIV', 'P', 'HR', 'SPAN']);
+const ALLOWED = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'S', 'STRIKE', 'UL', 'OL', 'LI', 'BR', 'DIV', 'P', 'HR', 'SPAN', 'MARK', 'H1', 'H2', 'H3', 'BLOCKQUOTE']);
+// Text colours and highlights are classes from a fixed palette (they adapt to light and dark),
+// never raw styles, so pasted or shared text can't carry its own colours or anything else.
+const TEXT_COLORS = [
+  ['', 'Default'],
+  ['muted', 'Grey'],
+  ['pink', 'Pink'],
+  ['red', 'Red'],
+  ['orange', 'Orange'],
+  ['yellow', 'Yellow'],
+  ['green', 'Green'],
+  ['blue', 'Blue'],
+  ['purple', 'Purple'],
+];
+const HIGHLIGHTS = [
+  ['', 'None'],
+  ['yellow', 'Yellow'],
+  ['green', 'Green'],
+  ['blue', 'Blue'],
+  ['pink', 'Pink'],
+  ['purple', 'Purple'],
+];
+const FORMAT_CLASS = /^(tc|hl)-(muted|pink|red|orange|yellow|green|blue|purple)$/;
 function sanitize(html) {
   const doc = new DOMParser().parseFromString(`<div>${html || ''}</div>`, 'text/html');
   const walk = (node) => {
@@ -54,7 +76,9 @@ function sanitize(html) {
           walk(node);
           return;
         }
+        const keep = [...child.classList].filter((c) => FORMAT_CLASS.test(c));
         [...child.attributes].forEach((a) => child.removeAttribute(a.name));
+        if (keep.length && (child.tagName === 'SPAN' || child.tagName === 'MARK')) child.className = keep.join(' ');
         walk(child);
       } else if (child.nodeType !== 3) {
         child.remove();
@@ -1138,6 +1162,23 @@ export function initCanvas(stage, opts) {
     }
     markDirty();
   });
+  // Pasting into text: keep the structure (bold, lists, paragraphs), drop the source's
+  // colours, fonts and sizes so it matches the canvas and can be formatted here.
+  nodesEl.addEventListener('paste', (e) => {
+    const t = e.target.closest('[contenteditable="true"]');
+    if (!t) return;
+    const cd = e.clipboardData;
+    if (!cd || [...(cd.files || [])].length) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const html = cd.getData('text/html');
+    if (t.dataset.field === 'html' && html) {
+      const clean = sanitize(html.replace(/<!--[\s\S]*?-->/g, '').replace(/<(style|script|meta|title|head)[\s\S]*?<\/\1>/gi, ''));
+      document.execCommand('insertHTML', false, clean.replace(/class="[^"]*"/g, ''));
+    } else {
+      document.execCommand('insertText', false, cd.getData('text/plain'));
+    }
+  });
   nodesEl.addEventListener('keydown', (e) => {
     const nodeEl = e.target.closest('.node');
     if (e.target.dataset.field === 'title' && e.key === 'Enter') {
@@ -1276,6 +1317,8 @@ export function initCanvas(stage, opts) {
         if (!e.target.closest('select')) e.preventDefault();
       });
       fmtBar.addEventListener('click', (e) => {
+        const pick = e.target.closest('[data-pick]');
+        if (pick) return openFormatPicker(pick);
         const b = e.target.closest('[data-cmd], [data-color]');
         if (!b) return;
         const n = byId([...selected][0]);
@@ -1311,6 +1354,11 @@ export function initCanvas(stage, opts) {
       <span class="sep"></span>
       <button data-cmd="bold" aria-label="Bold">${icon('bold', 'icon-sm')}</button>
       <button data-cmd="italic" aria-label="Italic">${icon('italic', 'icon-sm')}</button>
+      <button data-cmd="underline" aria-label="Underline" class="fmt-letter"><u>U</u></button>
+      <button data-cmd="strikeThrough" aria-label="Strikethrough" class="fmt-letter"><s>S</s></button>
+      <button data-pick="tc" aria-label="Text colour" class="fmt-letter fmt-tc">A</button>
+      <button data-pick="hl" aria-label="Highlight" class="fmt-hl"><span></span></button>
+      <span class="sep"></span>
       <button data-cmd="insertUnorderedList" aria-label="Bullet list">${icon('listBullet', 'icon-sm')}</button>
       <button data-cmd="insertOrderedList" aria-label="Numbered list">${icon('list', 'icon-sm')}</button>
       <button data-cmd="insertHorizontalRule" aria-label="Divider">${icon('minus', 'icon-sm')}</button>
@@ -1322,6 +1370,96 @@ export function initCanvas(stage, opts) {
       <button data-cmd="duplicate" aria-label="Duplicate">${icon('copy', 'icon-sm')}</button>
       <button data-cmd="delete" aria-label="Delete">${icon('trash', 'icon-sm')}</button>`;
     positionFmtBar();
+  }
+  // Colour or highlight the selected text in a note, using the palette classes above.
+  let savedRange = null;
+  function noteSelection() {
+    const n = byId([...selected][0]);
+    const body = n && elFor(n.id)?.querySelector('.note-body');
+    const sel = window.getSelection();
+    if (!body || !sel.rangeCount) return null;
+    const r = sel.getRangeAt(0);
+    return body.contains(r.commonAncestorContainer) ? { n, body, r } : null;
+  }
+  function applyFormat(kind, value) {
+    const ctx = noteSelection() || (savedRange && { ...savedRange });
+    if (!ctx) return toast('Select some text in the note first.');
+    const { n, body, r } = ctx;
+    body.focus();
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(r);
+    if (r.collapsed) return toast('Select some text in the note first.');
+    checkpoint();
+    // Work text node by text node, so a selection across paragraphs or list items keeps its
+    // structure: split the first and last nodes at the selection edges, then wrap each piece.
+    const { startContainer: sc, startOffset: so, endContainer: ec, endOffset: eo } = r;
+    const nodes = [];
+    const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+    for (let t = walker.nextNode(); t; t = walker.nextNode()) if (r.intersectsNode(t) && t.data.length) nodes.push(t);
+    if (!nodes.length) return;
+    const pieces = nodes.map((t) => {
+      let node = t;
+      if (t === ec && eo < t.data.length) t.splitText(eo);
+      if (t === sc && so > 0) node = t.splitText(so);
+      return node;
+    }).filter((t) => t.data.length);
+    const cls = (el) => [...el.classList].find((c) => c.startsWith(kind + '-'));
+    if (!value) {
+      // Remove: lift this kind of formatting off every span the selection touches.
+      const spans = new Set();
+      pieces.forEach((t) => {
+        for (let el = t.parentElement; el && el !== body; el = el.parentElement) if (cls(el)) spans.add(el);
+      });
+      spans.forEach((el) => {
+        el.classList.remove(cls(el));
+        if (!el.classList.length) el.replaceWith(...el.childNodes);
+      });
+    } else {
+      pieces.forEach((t) => {
+        const own = t.parentElement !== body && t.parentElement.childNodes.length === 1 && cls(t.parentElement) ? t.parentElement : null;
+        if (own) return own.classList.replace(cls(own), `${kind}-${value}`);
+        const span = document.createElement('span');
+        span.className = `${kind}-${value}`;
+        t.replaceWith(span);
+        span.appendChild(t);
+      });
+    }
+    // Keep the same text selected so several formats can be applied in a row.
+    const first = pieces[0];
+    const last = pieces[pieces.length - 1];
+    if (first.isConnected && last.isConnected) {
+      const again = document.createRange();
+      again.setStart(first, 0);
+      again.setEnd(last, last.data.length);
+      sel.removeAllRanges();
+      sel.addRange(again);
+    }
+    n.body = body.innerHTML;
+    markDirty();
+  }
+  function openFormatPicker(btn) {
+    const kind = btn.dataset.pick;
+    const ctx = noteSelection();
+    savedRange = ctx ? { ...ctx, r: ctx.r.cloneRange() } : null;
+    const list = kind === 'tc' ? TEXT_COLORS : HIGHLIGHTS;
+    const menu = openMenu(
+      btn,
+      `<div class="fmt-pick" role="menu" aria-label="${kind === 'tc' ? 'Text colour' : 'Highlight'}">${list
+        .map(
+          ([v, label]) =>
+            `<button type="button" class="fmt-sw ${kind}-sw${v ? ` ${kind}-${v}` : ' none'}" data-v="${v}" title="${label}" aria-label="${label}">${kind === 'tc' ? 'A' : ''}</button>`
+        )
+        .join('')}</div>`,
+      { align: 'left' }
+    );
+    menu.addEventListener('mousedown', (ev) => ev.preventDefault());
+    menu.addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-v]');
+      if (!b) return;
+      applyFormat(kind, b.dataset.v);
+      closeMenu();
+    });
   }
   function positionFmtBar() {
     if (!fmtBar) return;

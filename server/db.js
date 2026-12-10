@@ -27,14 +27,20 @@ db.exec('PRAGMA mmap_size = 268435456'); // 256 MB
 db.exec('PRAGMA temp_store = MEMORY');
 
 // Run a function inside a transaction: db.transaction(fn)(...args)
+// Nested calls use savepoints, so helpers that need a transaction can be called from inside another.
+let depth = 0;
 db.transaction = (fn) => (...args) => {
-  db.exec('BEGIN');
+  const sp = `sp${depth}`;
+  db.exec(depth ? `SAVEPOINT ${sp}` : 'BEGIN');
+  depth++;
   try {
     const result = fn(...args);
-    db.exec('COMMIT');
+    depth--;
+    db.exec(depth ? `RELEASE ${sp}` : 'COMMIT');
     return result;
   } catch (e) {
-    db.exec('ROLLBACK');
+    depth--;
+    db.exec(depth ? `ROLLBACK TO ${sp}; RELEASE ${sp}` : 'ROLLBACK');
     throw e;
   }
 };
@@ -319,6 +325,27 @@ addColumn('messages', 'kind', "TEXT DEFAULT 'text'"); // text | image | voice
 addColumn('messages', 'media_url', "TEXT DEFAULT ''");
 addColumn('messages', 'meta', "TEXT DEFAULT ''"); // JSON: { w, h } for photos, { duration, peaks } for voice
 
+// Project communities: '' = a direct or ad-hoc group chat; general / announcements / group = a project's chats.
+addColumn('conversations', 'kind', "TEXT DEFAULT ''");
+addColumn('conversations', 'description', "TEXT DEFAULT ''");
+addColumn('conversations', 'created_by', 'INTEGER');
+// Read receipts: the newest message each person's app has received, and the newest they've seen.
+addColumn('conversation_members', 'delivered_id', 'INTEGER DEFAULT 0');
+addColumn('conversation_members', 'read_id', 'INTEGER DEFAULT 0');
+// Someone joining a chat only counts for messages sent after they joined.
+db.exec(`CREATE TRIGGER IF NOT EXISTS receipts_on_join AFTER INSERT ON conversation_members BEGIN
+  UPDATE conversation_members SET
+    delivered_id = (SELECT COALESCE(MAX(id), 0) FROM messages WHERE conversation_id = NEW.conversation_id),
+    read_id = (SELECT COALESCE(MAX(id), 0) FROM messages WHERE conversation_id = NEW.conversation_id)
+  WHERE conversation_id = NEW.conversation_id AND user_id = NEW.user_id;
+END;`);
+// Existing members start fully caught up, so old messages don't show as unseen.
+if (!db.prepare("SELECT 1 FROM conversation_members WHERE read_id > 0 LIMIT 1").get()) {
+  db.exec(`UPDATE conversation_members SET
+    delivered_id = (SELECT COALESCE(MAX(id), 0) FROM messages m WHERE m.conversation_id = conversation_members.conversation_id),
+    read_id = (SELECT COALESCE(MAX(id), 0) FROM messages m WHERE m.conversation_id = conversation_members.conversation_id AND m.created_at <= conversation_members.last_read_at)`);
+}
+
 // Asking someone to join your project (optionally for one of its open roles).
 db.exec(`
 CREATE TABLE IF NOT EXISTS project_invites (
@@ -509,6 +536,7 @@ const INDEXES = [
   ['work_credits', 'user_id'],
   ['conversation_members', 'user_id'],
   ['conversations', 'project_id'],
+  ['conversations', 'project_id, kind'],
   ['messages', 'conversation_id, id'],
   ['messages', 'conversation_id, created_at'],
   ['notifications', 'user_id, is_read, id'],

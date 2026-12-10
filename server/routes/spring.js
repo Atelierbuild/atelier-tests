@@ -7,6 +7,7 @@
 // - People on the same path are grouped in twenties with a group discussion.
 const express = require('express');
 const db = require('../db');
+const { joinCommunity } = require('../community');
 const ai = require('../ai');
 const { requireAuth } = require('../auth');
 const { route, httpError, clean, notify } = require('../helpers');
@@ -788,8 +789,7 @@ router.post(
       `INSERT INTO role_applications (role_id, user_id, message, via_spring, status) VALUES (?, ?, ?, 1, 'accepted')
        ON CONFLICT(role_id, user_id) DO UPDATE SET via_spring = 1, status = 'accepted'`
     ).run(r.id, req.user.id, clean(req.body.message, 1000));
-    const conv = db.prepare('SELECT id FROM conversations WHERE project_id = ?').get(p.id);
-    if (conv) db.prepare('INSERT OR IGNORE INTO conversation_members (conversation_id, user_id) VALUES (?, ?)').run(conv.id, req.user.id);
+    joinCommunity(p.id, req.user.id);
     notify(p.owner_id, `${req.user.name} joined ${p.name} through Spring as ${r.title} (${terms})`, `/project.html?id=${p.id}&tab=team`);
     res.json({ project_id: p.id, terms });
   })

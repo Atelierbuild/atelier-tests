@@ -1,7 +1,8 @@
 const express = require('express');
 const db = require('../db');
+const { ensureCommunity } = require('../community');
 const { requireAuth, publicUser } = require('../auth');
-const { route, httpError, clean, userBrief, projectStats, isMember } = require('../helpers');
+const { route, httpError, clean, userBrief, projectStats, isMember, notify } = require('../helpers');
 const { workOut } = require('./works');
 const { talentFilter } = require('../talent');
 
@@ -225,16 +226,44 @@ function convSummary(c, uid) {
     const d = Math.round(JSON.parse(last.meta || '{}').duration || 0);
     last.body = `🎤 Voice message${d ? ` (${Math.floor(d / 60)}:${String(d % 60).padStart(2, '0')})` : ''}`;
   }
+  const project = c.project_id ? db.prepare('SELECT id, name, color, owner_id, cover_url FROM projects WHERE id = ?').get(c.project_id) : null;
   return {
     id: c.id,
     title: c.title || (others[0] ? others[0].name : 'Just you'),
+    kind: c.kind || '',
+    description: c.description || '',
     is_group: !!c.project_id || others.length > 1,
     project_id: c.project_id,
+    project: project && { id: project.id, name: project.name, color: project.color, cover_url: project.cover_url || '' },
+    is_lead: !!project && project.owner_id === uid,
+    can_post: c.kind !== 'announcements' || (!!project && project.owner_id === uid),
     people: people.map(({ last_read_at, ...p }) => p),
     other: others[0] || null,
     last,
     unread,
+    receipts: receiptsFor(c.id, uid),
   };
+}
+
+// ---- Read receipts ----
+// Sent: saved here. Delivered: it reached everyone else's app. Seen: everyone else opened the chat.
+// Returned as the newest message id that everyone else has received / seen.
+function receiptsFor(convId, uid) {
+  const r = db
+    .prepare('SELECT MIN(delivered_id) d, MIN(read_id) r, COUNT(*) n FROM conversation_members WHERE conversation_id = ? AND user_id != ?')
+    .get(convId, uid);
+  return r && r.n ? { delivered: Math.max(r.d || 0, r.r || 0), read: r.r || 0 } : null;
+}
+const NEWEST = '(SELECT COALESCE(MAX(id), 0) FROM messages WHERE conversation_id = conversation_members.conversation_id)';
+// Opening the app counts as receiving everything sent to you so far.
+function markDelivered(uid) {
+  db.prepare(`UPDATE conversation_members SET delivered_id = ${NEWEST} WHERE user_id = ? AND delivered_id < ${NEWEST}`).run(uid);
+}
+function markRead(convId, uid) {
+  db.prepare(
+    `UPDATE conversation_members SET last_read_at = datetime('now'), read_id = ${NEWEST}, delivered_id = MAX(delivered_id, ${NEWEST})
+     WHERE conversation_id = ? AND user_id = ?`
+  ).run(convId, uid);
 }
 
 router.get(
@@ -248,6 +277,7 @@ router.get(
          WHERE cm.user_id = ? ORDER BY last_at DESC NULLS LAST, c.id DESC`
       )
       .all(req.user.id);
+    markDelivered(req.user.id);
     res.json({ conversations: rows.map((c) => convSummary(c, req.user.id)) });
   })
 );
@@ -310,9 +340,9 @@ router.get(
           )
           .all(c.id);
     // Mark read only when something was actually seen, so quiet polling doesn't write to the database.
-    if (!after || msgs.length) {
-      db.prepare("UPDATE conversation_members SET last_read_at = datetime('now') WHERE conversation_id = ? AND user_id = ?").run(c.id, req.user.id);
-    }
+    if (!after || msgs.length) markRead(c.id, req.user.id);
+    // Polling also brings the latest ticks for your own messages.
+    if (after) return res.json({ messages: msgs, receipts: receiptsFor(c.id, req.user.id) });
     res.json({ conversation: convSummary(c, req.user.id), messages: msgs });
   })
 );
@@ -322,6 +352,9 @@ router.post(
   requireAuth,
   route((req, res) => {
     const c = assertInConv(req.params.id, req.user.id);
+    if (c.kind === 'announcements' && db.prepare('SELECT owner_id FROM projects WHERE id = ?').get(c.project_id)?.owner_id !== req.user.id) {
+      throw httpError(403, 'Only the project lead can post announcements.');
+    }
     const body = clean(req.body.body, 4000);
     // A photo or voice note must be a file uploaded here (random name), nothing else.
     const kind = ['image', 'voice'].includes(req.body.kind) ? req.body.kind : 'text';
@@ -344,11 +377,178 @@ router.post(
     const info = db
       .prepare('INSERT INTO messages (conversation_id, user_id, body, kind, media_url, meta) VALUES (?, ?, ?, ?, ?, ?)')
       .run(c.id, req.user.id, body, kind, media, meta);
-    db.prepare("UPDATE conversation_members SET last_read_at = datetime('now') WHERE conversation_id = ? AND user_id = ?").run(c.id, req.user.id);
+    markRead(c.id, req.user.id);
     const m = db
       .prepare('SELECT m.*, u.name, u.avatar_url, u.avatar_color FROM messages m JOIN users u ON u.id = m.user_id WHERE m.id = ?')
       .get(info.lastInsertRowid);
     res.status(201).json({ message: m });
+  })
+);
+
+// ---- Project communities ----
+const isProjectMember = (pid, uid) => !!db.prepare('SELECT 1 FROM project_members WHERE project_id = ? AND user_id = ?').get(pid, uid);
+function projectFor(req) {
+  const p = db.prepare('SELECT * FROM projects WHERE id = ?').get(req.params.id);
+  if (!p) throw httpError(404, 'Project not found.');
+  if (!isProjectMember(p.id, req.user.id)) throw httpError(403, 'You’re not on this project.');
+  return p;
+}
+const ORDER = { announcements: 0, group: 1, general: 2 };
+function communityOut(p, uid) {
+  ensureCommunity(p.id);
+  const chats = db.prepare('SELECT * FROM conversations WHERE project_id = ?').all(p.id);
+  const mine = new Set(db.prepare('SELECT conversation_id id FROM conversation_members WHERE user_id = ?').all(uid).map((r) => r.id));
+  const summary = (c) => convSummary(c, uid);
+  const byOrder = (a, b) => (ORDER[a.kind] ?? 1) - (ORDER[b.kind] ?? 1) || ((b.last && b.last.id) || 0) - ((a.last && a.last.id) || 0);
+  const team = db
+    .prepare(
+      `SELECT u.id, u.name, u.handle, u.avatar_url, u.avatar_color, m.role FROM project_members m JOIN users u ON u.id = m.user_id
+       WHERE m.project_id = ? ORDER BY u.id = ? DESC, u.name`
+    )
+    .all(p.id, p.owner_id);
+  return {
+    project: { id: p.id, name: p.name, color: p.color, cover_url: p.cover_url || '', description: p.description || '', owner_id: p.owner_id },
+    is_lead: p.owner_id === uid,
+    team,
+    groups: chats.filter((c) => mine.has(c.id)).map(summary).sort(byOrder),
+    // Groups you're not in yet: anyone on the project can see and join them.
+    other_groups: chats
+      .filter((c) => !mine.has(c.id) && c.kind === 'group')
+      .map((c) => ({ id: c.id, title: c.title, description: c.description || '', members: db.prepare('SELECT COUNT(*) n FROM conversation_members WHERE conversation_id = ?').get(c.id).n })),
+  };
+}
+
+// Your communities: one per project you're on.
+router.get(
+  '/communities',
+  requireAuth,
+  route((req, res) => {
+    const projects = db
+      .prepare(
+        `SELECT p.* FROM projects p JOIN project_members m ON m.project_id = p.id AND m.user_id = ?
+         ORDER BY (SELECT MAX(msg.id) FROM messages msg JOIN conversations c ON c.id = msg.conversation_id WHERE c.project_id = p.id) DESC NULLS LAST, p.id DESC`
+      )
+      .all(req.user.id);
+    res.json({
+      communities: projects.map((p) => {
+        ensureCommunity(p.id);
+        const last = db
+          .prepare(
+            `SELECT msg.*, u.name AS author, c.title AS chat, c.kind AS chat_kind FROM messages msg
+             JOIN conversations c ON c.id = msg.conversation_id JOIN conversation_members cm ON cm.conversation_id = c.id AND cm.user_id = ?
+             JOIN users u ON u.id = msg.user_id WHERE c.project_id = ? ORDER BY msg.id DESC LIMIT 1`
+          )
+          .get(req.user.id, p.id);
+        const unread = db
+          .prepare(
+            `SELECT COUNT(*) n FROM messages msg JOIN conversation_members cm ON cm.conversation_id = msg.conversation_id AND cm.user_id = ?
+             JOIN conversations c ON c.id = msg.conversation_id WHERE c.project_id = ? AND msg.user_id != ? AND msg.created_at > cm.last_read_at`
+          )
+          .get(req.user.id, p.id, req.user.id).n;
+        if (last && last.kind === 'image' && !last.body) last.body = '📷 Photo';
+        if (last && last.kind === 'voice') last.body = '🎤 Voice message';
+        return { id: p.id, name: p.name, color: p.color, cover_url: p.cover_url || '', last, unread };
+      }),
+    });
+  })
+);
+
+router.get(
+  '/projects/:id/community',
+  requireAuth,
+  route((req, res) => res.json(communityOut(projectFor(req), req.user.id)))
+);
+
+// The project lead adds a group, with the people in it (the lead is always included).
+router.post(
+  '/projects/:id/groups',
+  requireAuth,
+  route((req, res) => {
+    const p = projectFor(req);
+    if (p.owner_id !== req.user.id) throw httpError(403, 'Only the project lead can add groups.');
+    const title = clean(req.body.title, 60);
+    if (!title) throw httpError(400, 'Name the group, e.g. Cast or Post-production.');
+    const ids = new Set([req.user.id, ...(Array.isArray(req.body.member_ids) ? req.body.member_ids.map(Number) : [])]);
+    const id = db.transaction(() => {
+      const cid = db
+        .prepare("INSERT INTO conversations (title, project_id, kind, description, created_by) VALUES (?, ?, 'group', ?, ?)")
+        .run(title, p.id, clean(req.body.description, 300), req.user.id).lastInsertRowid;
+      for (const uid of ids) if (isProjectMember(p.id, uid)) db.prepare('INSERT OR IGNORE INTO conversation_members (conversation_id, user_id) VALUES (?, ?)').run(cid, uid);
+      return cid;
+    })();
+    for (const uid of ids) if (uid !== req.user.id && isProjectMember(p.id, uid)) notify(uid, `${req.user.name} added you to ${title} in ${p.name}`, `/conversations.html?c=${id}`);
+    res.status(201).json({ id, ...communityOut(p, req.user.id) });
+  })
+);
+
+function groupFor(req, { lead = false } = {}) {
+  const c = db.prepare('SELECT * FROM conversations WHERE id = ?').get(req.params.id);
+  if (!c || !c.project_id) throw httpError(404, 'Group not found.');
+  const p = db.prepare('SELECT * FROM projects WHERE id = ?').get(c.project_id);
+  if (!isProjectMember(p.id, req.user.id)) throw httpError(403, 'You’re not on this project.');
+  if (lead && p.owner_id !== req.user.id) throw httpError(403, 'Only the project lead can change this group.');
+  return { c, p };
+}
+
+// Join a group in your project's community.
+router.post(
+  '/conversations/:id/join',
+  requireAuth,
+  route((req, res) => {
+    const { c, p } = groupFor(req);
+    if (c.kind !== 'group') throw httpError(400, 'You’re already in this chat.');
+    db.prepare('INSERT OR IGNORE INTO conversation_members (conversation_id, user_id) VALUES (?, ?)').run(c.id, req.user.id);
+    res.json(communityOut(p, req.user.id));
+  })
+);
+
+// Leave a group (you stay in Announcements and General while you're on the project).
+router.post(
+  '/conversations/:id/leave',
+  requireAuth,
+  route((req, res) => {
+    const { c, p } = groupFor(req);
+    if (c.kind !== 'group') throw httpError(400, 'Everyone on the project stays in Announcements and General.');
+    db.prepare('DELETE FROM conversation_members WHERE conversation_id = ? AND user_id = ?').run(c.id, req.user.id);
+    res.json(communityOut(p, req.user.id));
+  })
+);
+
+// The lead renames a group, changes its description, or sets who's in it.
+router.patch(
+  '/conversations/:id',
+  requireAuth,
+  route((req, res) => {
+    const { c, p } = groupFor(req, { lead: true });
+    if (c.kind !== 'group') throw httpError(400, 'Announcements and General can’t be renamed.');
+    if (req.body.title !== undefined) {
+      const t = clean(req.body.title, 60);
+      if (!t) throw httpError(400, 'Name the group.');
+      db.prepare('UPDATE conversations SET title = ? WHERE id = ?').run(t, c.id);
+    }
+    if (req.body.description !== undefined) db.prepare('UPDATE conversations SET description = ? WHERE id = ?').run(clean(req.body.description, 300), c.id);
+    if (Array.isArray(req.body.member_ids)) {
+      const ids = new Set([p.owner_id, ...req.body.member_ids.map(Number)].filter((u) => isProjectMember(p.id, u)));
+      const before = new Set(db.prepare('SELECT user_id FROM conversation_members WHERE conversation_id = ?').all(c.id).map((r) => r.user_id));
+      for (const u of before) if (!ids.has(u)) db.prepare('DELETE FROM conversation_members WHERE conversation_id = ? AND user_id = ?').run(c.id, u);
+      for (const u of ids)
+        if (!before.has(u)) {
+          db.prepare('INSERT OR IGNORE INTO conversation_members (conversation_id, user_id) VALUES (?, ?)').run(c.id, u);
+          notify(u, `${req.user.name} added you to ${c.title} in ${p.name}`, `/conversations.html?c=${c.id}`);
+        }
+    }
+    res.json(communityOut(p, req.user.id));
+  })
+);
+
+router.delete(
+  '/conversations/:id',
+  requireAuth,
+  route((req, res) => {
+    const { c, p } = groupFor(req, { lead: true });
+    if (c.kind !== 'group') throw httpError(400, 'Announcements and General can’t be deleted.');
+    db.prepare('DELETE FROM conversations WHERE id = ?').run(c.id);
+    res.json(communityOut(p, req.user.id));
   })
 );
 
@@ -361,6 +561,7 @@ router.get(
       .prepare('SELECT * FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT 40')
       .all(req.user.id);
     const unread = db.prepare('SELECT COUNT(*) c FROM notifications WHERE user_id = ? AND is_read = 0').get(req.user.id).c;
+    markDelivered(req.user.id);
     const msgs = db
       .prepare(
         `SELECT COUNT(*) c FROM messages m JOIN conversation_members cm ON cm.conversation_id = m.conversation_id

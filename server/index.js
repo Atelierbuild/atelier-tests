@@ -22,6 +22,8 @@ const PROD = process.env.NODE_ENV === 'production';
 // Demo accounts (known password) are for your own computer only. On the live site they'd be a
 // way in for anyone, so they're never created there unless SEED_DEMO=1 is set on purpose.
 if (!PROD || process.env.SEED_DEMO === '1') seedIfEmpty();
+// Every project gets its community (Announcements + General); quick and safe to run on each start.
+require('./community').migrateAll();
 
 const app = express();
 const PORT = process.env.PORT || 3000;

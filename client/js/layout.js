@@ -78,7 +78,11 @@ export async function mountShell(opts = {}) {
     if (!currentUser && !publicPage) return goLogin();
     draw();
   }
-  if (currentUser) refreshCounts();
+  if (currentUser) {
+    refreshCounts();
+    // Keeps badges fresh, and tells senders their messages reached you (delivered ticks).
+    if (!window.__countsTimer) window.__countsTimer = setInterval(() => document.visibilityState === 'visible' && refreshCounts(), 30000);
+  }
 
   const content = $('#content');
   const topbar = $('#topbar');

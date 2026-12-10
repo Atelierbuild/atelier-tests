@@ -1,6 +1,7 @@
 // Asking people to join your project, and their answer.
 const express = require('express');
 const db = require('../db');
+const { joinCommunity } = require('../community');
 const { requireAuth } = require('../auth');
 const { route, httpError, clean, userBrief, notify, isMember } = require('../helpers');
 const { myOpenRoles } = require('../talent');
@@ -122,8 +123,7 @@ router.post(
       level,
       terms
     );
-    const conv = db.prepare('SELECT id FROM conversations WHERE project_id = ?').get(p.id);
-    if (conv) db.prepare('INSERT OR IGNORE INTO conversation_members (conversation_id, user_id) VALUES (?, ?)').run(conv.id, req.user.id);
+    joinCommunity(p.id, req.user.id);
     db.prepare("UPDATE project_invites SET status = 'accepted', answered_at = datetime('now') WHERE id = ?").run(i.id);
     notify(i.from_user, `${req.user.name} accepted your invitation and joined ${p.name}`, `/project.html?id=${p.id}&tab=team`);
     res.json({ project_id: p.id });

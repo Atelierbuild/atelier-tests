@@ -18,6 +18,7 @@ const {
 } = require('../helpers');
 const { assertCanCreateProject, assertRoomOnTeam, planOf } = require('../plans');
 const planner = require('../planner');
+const { ensureCommunity, joinCommunity, leaveCommunity } = require('../community');
 const { limit } = require('../security');
 
 const router = express.Router();
@@ -173,16 +174,8 @@ router.post(
           invited.push(u.email);
         }
       }
-      // A project conversation for the team.
-      const conv = db
-        .prepare('INSERT INTO conversations (title, project_id) VALUES (?, ?)')
-        .run(`Team ${name.replace(/^project\s+/i, '')}`, pid);
-      for (const m of db.prepare('SELECT user_id FROM project_members WHERE project_id = ?').all(pid)) {
-        db.prepare('INSERT INTO conversation_members (conversation_id, user_id) VALUES (?, ?)').run(
-          conv.lastInsertRowid,
-          m.user_id
-        );
-      }
+      // The project's community: Announcements and General, with the whole team in both.
+      ensureCommunity(pid);
       return { pid, invited };
     });
 
@@ -373,10 +366,7 @@ router.post(
       u.id,
       clean(req.body.role, 60) || 'Member'
     );
-    const conv = db.prepare('SELECT id FROM conversations WHERE project_id = ?').get(p.id);
-    if (conv) {
-      db.prepare('INSERT OR IGNORE INTO conversation_members (conversation_id, user_id) VALUES (?, ?)').run(conv.id, u.id);
-    }
+    joinCommunity(p.id, u.id);
     if (u.id !== req.user.id) notify(u.id, `${req.user.name} added you to ${p.name}`, `/project.html?id=${p.id}`);
     res.status(201).json({ members: members(p.id) });
   })
@@ -441,6 +431,7 @@ router.delete(
     }
     db.prepare('DELETE FROM spring_supervisions WHERE project_id = ? AND (student_id = ? OR supervisor_id = ?)').run(p.id, uid, uid);
     db.prepare('DELETE FROM project_members WHERE project_id = ? AND user_id = ?').run(p.id, uid);
+    leaveCommunity(p.id, uid);
     res.json({ members: members(p.id) });
   })
 );
@@ -527,8 +518,7 @@ router.post(
     if (!db.prepare('SELECT 1 FROM project_members WHERE project_id = ? AND user_id = ?').get(p.id, sup.id)) {
       assertRoomOnTeam(p.id);
       db.prepare("INSERT INTO project_members (project_id, user_id, role, level) VALUES (?, ?, ?, 'expert')").run(p.id, sup.id, `Supervisor · ${st.role}`);
-      const conv = db.prepare('SELECT id FROM conversations WHERE project_id = ?').get(p.id);
-      if (conv) db.prepare('INSERT OR IGNORE INTO conversation_members (conversation_id, user_id) VALUES (?, ?)').run(conv.id, sup.id);
+      joinCommunity(p.id, sup.id);
     }
     const student = db.prepare('SELECT name FROM users WHERE id = ?').get(sid);
     notify(sup.id, `${req.user.name} asked you to supervise ${student.name} on ${p.name} (${t.supervisor})`, `/project.html?id=${p.id}&tab=team`);

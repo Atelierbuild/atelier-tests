@@ -2146,3 +2146,37 @@ html[data-theme='dark'] .wall-sw[data-wall='plain'] {
 :root {
   --doodle: url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%22240%22%20height=%22240%22%20viewBox=%220%200%20240%20240%22%20fill=%22none%22%20stroke=%22%23000%22%20stroke-width=%221.6%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22%3E%20%3Crect%20x=%2214%22%20y=%2216%22%20width=%2234%22%20height=%2224%22%20rx=%224%22/%3E%3Cpath%20d=%22M14%2024h34M22%2016l-4%208M32%2016l-4%208M42%2016l-4%208%22/%3E%20%3Cpath%20d=%22M92%2020v22a6%206%200%201%201-4-5.6V22l16-4v20a6%206%200%201%201-4-5.6%22/%3E%20%3Crect%20x=%22150%22%20y=%2218%22%20width=%2238%22%20height=%2226%22%20rx=%226%22/%3E%3Ccircle%20cx=%22169%22%20cy=%2231%22%20r=%227%22/%3E%3Cpath%20d=%22M158%2018l4-6h14l4%206%22/%3E%20%3Cpath%20d=%22M212%2052c-10%200-18-7-18-16s8-16%2018-16%2016%206%2016%2013c0%205-4%206-8%206h-4a3%203%200%200%200-2%205c2%203%200%208-2%208z%22/%3E%3Ccircle%20cx=%22205%22%20cy=%2230%22%20r=%222%22/%3E%3Ccircle%20cx=%22214%22%20cy=%2228%22%20r=%222%22/%3E%20%3Cpath%20d=%22m30%2082%204%209%2010%201-7%207%202%2010-9-5-9%205%202-10-7-7%2010-1z%22/%3E%20%3Cpath%20d=%22M78%20116%20104%2090l6%206-26%2026-8%202z%22/%3E%20%3Cpath%20d=%22M150%20112c-12-8-20-14-20-23a8%208%200%200%201%2014-5%208%208%200%200%201%2014%205c0%209-8%2015-8%2023z%22/%3E%20%3Cpath%20d=%22m206%2084-10%2018h9l-5%2016%2014-21h-9l6-13z%22/%3E%20%3Ccircle%20cx=%2232%22%20cy=%22160%22%20r=%2214%22/%3E%3Ccircle%20cx=%2232%22%20cy=%22160%22%20r=%224%22/%3E%20%3Cpath%20d=%22M78%20148h30v24H78zM108%20156l12-6v20l-12-6%22/%3E%20%3Cpath%20d=%22M150%20150c6%200%2010%204%2010%2010s-4%2010-10%2010M150%20150v20M140%20156v8%22/%3E%20%3Cpath%20d=%22M196%20146h26v30h-26zM201%20154h16M201%20160h16M201%20166h10%22/%3E%20%3Cpath%20d=%22M20%20214c8-12%2018-12%2026%200s18%2012%2026%200%22/%3E%20%3Ccircle%20cx=%22110%22%20cy=%22212%22%20r=%223%22/%3E%3Ccircle%20cx=%22124%22%20cy=%22206%22%20r=%223%22/%3E%3Ccircle%20cx=%22138%22%20cy=%22214%22%20r=%223%22/%3E%20%3Cpath%20d=%22m176%20200%208%208%2016-16%22/%3E%20%3Cpath%20d=%22M218%20220a8%208%200%201%201%200-16%206%206%200%200%200%200%2016z%22/%3E%20%3C/svg%3E");
 }
+
+/* ---------- Full screen: no top bar, the chat fills the whole area ---------- */
+.app.bare .topbar {
+  display: none;
+}
+.app.bare .page.chat-page {
+  padding: 0;
+  height: 100%;
+}
+.app.bare .chat-page .dm {
+  border: 0;
+  border-radius: 0;
+  height: 100%;
+}
+.app.bare .main:has(.chat-page) {
+  overflow: hidden;
+}
+.dm-menu-btn {
+  display: none;
+}
+.dm-list-head .grow {
+  flex: 1;
+  min-width: 0;
+}
+@media (max-width: 760px) {
+  .dm-menu-btn {
+    display: inline-grid;
+    margin-left: -6px;
+  }
+  .app.bare .page.chat-page {
+    height: 100dvh;
+    padding-top: env(safe-area-inset-top);
+  }
+}

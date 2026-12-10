@@ -6,7 +6,7 @@ import { $, $$, esc, params, avatar, timeAgo, clockTime, parseDate, toast, handl
 import { openEmojiPicker, isJumbo } from '../emoji-picker.js';
 import { canRecord, startRecording, fmtTime, voiceBubble, toggleVoice, seekVoice, cycleRate } from '../voice.js';
 
-await mountShell({ active: 'conversations', rail: true, crumbs: '<span class="current">Messages</span>' });
+await mountShell({ active: 'conversations', rail: true, bare: true, crumbs: '<span class="current">Messages</span>' });
 
 const content = $('#content');
 content.classList.add('chat-page');
@@ -30,7 +30,8 @@ content.innerHTML = `
   <div class="dm">
     <aside class="dm-list">
       <div class="dm-list-head">
-        <div><h1 class="dm-title">Messages</h1><span class="dm-title-sub">People, teams and projects</span></div>
+        <button class="dm-icon dm-menu-btn" id="dm-menu" aria-label="Open menu">${icon('menu')}</button>
+        <div class="grow"><h1 class="dm-title">Messages</h1><span class="dm-title-sub">People, teams and projects</span></div>
         <button class="btn btn-dark btn-sm" id="new-chat" aria-label="New message" title="New message">${icon('edit', 'icon-sm')} New</button>
       </div>
       <div class="dm-tabs" role="tablist">
@@ -231,7 +232,9 @@ function renderList() {
   content.classList.toggle('tab-communities', tab === 'communities');
   if (tab === 'communities') return renderCommunities();
   let list = convs;
+  // Announcements live in each project (Projects tab); they only show here when unread.
   if (tab === 'unread') list = list.filter((c) => c.unread);
+  else list = list.filter((c) => c.kind !== 'announcements' || c.id === activeId);
   if (filter) list = list.filter((c) => c.title.toLowerCase().includes(filter) || (c.project && c.project.name.toLowerCase().includes(filter)) || (c.last && c.last.body.toLowerCase().includes(filter)));
   $('#chat-items').innerHTML = list.length
     ? list.map(itemHtml).join('')
@@ -1042,6 +1045,7 @@ $$('.dm-tab').forEach((t) =>
   })
 );
 $('#new-chat').addEventListener('click', () => newChat());
+$('#dm-menu').addEventListener('click', () => $('#mobile-menu')?.click());
 $('#note-btn').addEventListener('click', () =>
   openModal({
     title: 'Your note',

@@ -47,6 +47,8 @@ export async function mountShell(opts = {}) {
 
   const rail = localStorage.getItem('atelier.rail') === '1';
   app.classList.toggle('rail', rail);
+  // Full-screen pages (Messages) leave out the top bar.
+  app.classList.toggle('bare', !!opts.bare);
 
   // Draw the shell straight away from the account remembered on the last page, so moving
   // between pages doesn't flash an empty screen, then confirm with the server in the background.

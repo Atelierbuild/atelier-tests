@@ -332,6 +332,24 @@ addColumn('conversations', 'created_by', 'INTEGER');
 // Read receipts: the newest message each person's app has received, and the newest they've seen.
 addColumn('conversation_members', 'delivered_id', 'INTEGER DEFAULT 0');
 addColumn('conversation_members', 'read_id', 'INTEGER DEFAULT 0');
+// Pinned messages (per chat, shown to everyone) and starred messages (per person, private).
+db.exec(`
+CREATE TABLE IF NOT EXISTS message_pins (
+  conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+  pinned_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT DEFAULT (datetime('now')),
+  PRIMARY KEY (conversation_id, message_id)
+);
+CREATE TABLE IF NOT EXISTS message_stars (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+  created_at TEXT DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, message_id)
+);
+CREATE INDEX IF NOT EXISTS idx_message_stars_msg ON message_stars(message_id);
+`);
+
 // Someone joining a chat only counts for messages sent after they joined.
 db.exec(`CREATE TRIGGER IF NOT EXISTS receipts_on_join AFTER INSERT ON conversation_members BEGIN
   UPDATE conversation_members SET

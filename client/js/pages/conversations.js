@@ -18,6 +18,10 @@ let tab = 'primary';
 let replyTo = null;
 let infoOpen = false;
 let receipts = null; // { delivered, read } for the open chat
+let pins = []; // pinned messages in the open chat (newest first)
+let pinIdx = 0;
+let starred = new Set(); // ids of messages you starred in the open chat
+let openChat = null; // summary of the open chat
 let communities = [];
 let community = null; // the open community (Communities tab)
 
@@ -32,6 +36,7 @@ content.innerHTML = `
       <div class="dm-list-head">
         <button class="dm-icon dm-menu-btn" id="dm-menu" aria-label="Open menu">${icon('menu')}</button>
         <div class="grow"><h1 class="dm-title">Messages</h1><span class="dm-title-sub">People, teams and projects</span></div>
+        <button class="dm-icon" id="all-starred" aria-label="Starred messages" title="Starred messages"><svg viewBox="0 0 24 24" width="20" height="20"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></button>
         <button class="btn btn-dark btn-sm" id="new-chat" aria-label="New message" title="New message">${icon('edit', 'icon-sm')} New</button>
       </div>
       <div class="dm-tabs" role="tablist">
@@ -189,7 +194,9 @@ function wallPicker(c) {
   });
 }
 
-const metaHtml = (m) => `<span class="dm-meta">${clockTime(m.created_at)}${ticks(m)}</span>`;
+const STAR = '<svg viewBox="0 0 24 24" class="dm-star" aria-label="Starred"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" fill="currentColor"/></svg>';
+const PIN = '<svg viewBox="0 0 24 24" class="dm-pin-ic" aria-hidden="true"><path d="M15 3l6 6-3 1-4 4 .5 4.5L13 20l-4-4-5 5-1-1 5-5-4-4 1.5-1.5L10 10l4-4z" fill="currentColor"/></svg>';
+const metaHtml = (m) => `<span class="dm-meta">${starred.has(m.id) ? STAR : ''}${pins.some((p) => p.id === m.id) ? PIN : ''}${clockTime(m.created_at)}${ticks(m)}</span>`;
 
 function renderNote() {
   const note = localStorage.getItem(NOTE_KEY);
@@ -297,7 +304,7 @@ function renderCommunity() {
     const known = convs.find((x) => x.id === g.id) || g;
     const mine = g.last && g.last.user_id === currentUser.id;
     const preview = g.last ? esc((mine ? '' : g.last.author.split(' ')[0] + ': ') + g.last.body) : g.description ? esc(g.description) : 'No messages yet';
-    return `<button class="dm-item dm-group${g.id === activeId ? ' active' : ''}${known.unread ? ' unread' : ''}" data-conv="${g.id}">
+    return `<button class="dm-item dm-group${g.id === activeId ? ' active' : ''}${known.unread ? ' unread' : ''}" data-conv="${g.id}" ${g.kind === 'group' && c.is_lead ? `data-group-lead` : ''}>
       ${convAvatar(g)}
       <span class="dm-item-text">
         <span class="dm-item-top"><strong class="truncate">${esc(g.title)}</strong>${g.last ? `<span class="dm-item-time">${timeShort(g.last.created_at)}</span>` : ''}</span>
@@ -330,6 +337,54 @@ function renderCommunity() {
       }
       ${c.is_lead ? `<button class="dm-add-group" data-add-group>${icon('plus', 'icon-sm')} Add group</button>` : ''}
     </div>`;
+}
+
+// Add people from the project to a group (project lead).
+async function addMembers(c) {
+  let data;
+  try {
+    data = await api.get(`/projects/${c.project.id}/community`);
+  } catch (e) {
+    return handleError(e);
+  }
+  const inGroup = new Set(c.people.map((x) => x.id));
+  const outside = data.team.filter((u) => !inGroup.has(u.id));
+  openModal({
+    title: `Add to ${c.title}`,
+    subtitle: outside.length ? `People on ${c.project.name} who aren’t in this group yet.` : `Everyone on ${c.project.name} is already in this group.`,
+    confirm: outside.length ? 'Add' : 'Invite people to the project',
+    body: `${
+      outside.length
+        ? `<label class="dm-search dm-pick-search">${icon('search', 'icon-sm')}<input placeholder="Search people" autocomplete="off"></label>
+      <div class="dm-pick">${outside
+        .map((u) => `<label class="dm-pick-row" data-name="${esc((u.name + ' ' + u.handle).toLowerCase())}">${avatar(u, 'sm')}<span class="grow"><strong>${esc(u.name)}</strong><span class="muted tiny">${esc(u.role || '@' + u.handle)}</span></span><input type="checkbox" name="m" value="${u.id}"></label>`)
+        .join('')}</div>`
+        : ''
+    }
+      <a class="dm-invite-link" href="/project.html?id=${c.project.id}&tab=team">${icon('userPlus', 'icon-sm')} Someone new? Add them to the project first</a>`,
+    onOpen: (el) => {
+      const q = el.querySelector('.dm-pick-search input');
+      q?.addEventListener('input', () => {
+        const v = q.value.trim().toLowerCase();
+        el.querySelectorAll('.dm-pick-row').forEach((r) => (r.hidden = !!v && !r.dataset.name.includes(v)));
+      });
+    },
+    onConfirm: async (el) => {
+      if (!outside.length) {
+        location.href = `/project.html?id=${c.project.id}&tab=team`;
+        return;
+      }
+      const add = [...el.querySelectorAll('[name=m]:checked')].map((x) => +x.value);
+      if (!add.length) {
+        toast('Tick the people to add.', 'error');
+        return false;
+      }
+      await api.patch(`/conversations/${c.id}`, { member_ids: [...inGroup, ...add] });
+      toast(`Added ${add.length} ${add.length === 1 ? 'person' : 'people'} to ${c.title}`);
+      await loadList();
+      openConv(c.id);
+    },
+  });
 }
 
 function groupEditor(g = null) {
@@ -469,6 +524,89 @@ function renderMessages(scroll = true) {
   if (scroll) box.scrollTop = box.scrollHeight;
 }
 
+// ---------- Pinned messages ----------
+function renderPins() {
+  const bar = $('#pinbar');
+  if (!bar) return;
+  bar.hidden = !pins.length;
+  if (!pins.length) return;
+  pinIdx = Math.min(pinIdx, pins.length - 1);
+  const p = pins[pinIdx];
+  bar.innerHTML = `<button class="dm-pinbar-main" data-pin-go="${p.id}" aria-label="Go to pinned message">
+      <span class="dm-pinbar-dots">${pins.map((_, i) => `<i class="${i === pinIdx ? 'on' : ''}"></i>`).join('')}</span>
+      ${PIN}<span class="dm-pinbar-text"><strong>${pins.length > 1 ? `Pinned message ${pinIdx + 1} of ${pins.length}` : 'Pinned message'}</strong><span class="truncate">${esc(p.name.split(' ')[0])}: ${esc(p.text)}</span></span>
+    </button>
+    ${openChat?.can_pin ? `<button class="dm-icon" data-unpin="${p.id}" aria-label="Unpin" title="Unpin">${icon('x', 'icon-sm')}</button>` : ''}`;
+}
+function flashMessage(id) {
+  const row = document.querySelector(`[data-msg="${id}"]`);
+  if (!row) return toast('That message is further back in the chat.');
+  row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  row.classList.remove('flash');
+  void row.offsetWidth;
+  row.classList.add('flash');
+}
+async function togglePin(m) {
+  const on = pins.some((p) => p.id === m.id);
+  try {
+    ({ pins } = on ? await api.del(`/conversations/${activeId}/pins/${m.id}`) : await api.post(`/conversations/${activeId}/pins`, { message_id: m.id }));
+    pinIdx = 0;
+    renderPins();
+    renderMessages(false);
+    toast(on ? 'Unpinned' : 'Pinned for everyone in this chat');
+  } catch (e) {
+    handleError(e);
+  }
+}
+async function toggleStar(m) {
+  const on = starred.has(m.id);
+  try {
+    if (on) await api.del(`/messages/${m.id}/star`);
+    else await api.post(`/messages/${m.id}/star`);
+    if (on) starred.delete(m.id);
+    else starred.add(m.id);
+    renderMessages(false);
+    toast(on ? 'Removed from starred' : 'Starred');
+  } catch (e) {
+    handleError(e);
+  }
+}
+
+// ---------- Starred messages (across all chats) ----------
+async function showStarred(onlyChat = null) {
+  let list;
+  try {
+    ({ starred: list } = await api.get('/starred'));
+  } catch (e) {
+    return handleError(e);
+  }
+  if (onlyChat) list = list.filter((m) => m.conversation_id === onlyChat);
+  openModal({
+    title: 'Starred messages',
+    subtitle: onlyChat ? 'In this chat. Only you can see what you star.' : 'Only you can see what you star.',
+    wide: true,
+    confirm: 'Close',
+    cancel: false,
+    body: list.length
+      ? `<div class="dm-starred">${list
+          .map(
+            (m) => `<button class="dm-starred-item" data-go-conv="${m.conversation_id}" data-go-msg="${m.id}">
+              ${avatar(m, 'sm')}<span class="grow"><span class="dm-starred-top"><strong>${esc(m.user_id === currentUser.id ? 'You' : m.name)}</strong><span class="muted tiny"> in ${esc(m.chat)}</span><span class="muted tiny dm-starred-time">${timeShort(m.created_at)}</span></span>
+              <span class="dm-starred-text">${esc(m.text)}</span></span>${STAR}</button>`
+          )
+          .join('')}</div>`
+      : `<div class="dm-start"><span class="dm-start-icon">${STAR}</span><strong>No starred messages yet</strong><span>Open a message’s menu (⋯) and choose Star to keep it here.</span></div>`,
+    onOpen: (el, close) =>
+      el.addEventListener('click', async (e) => {
+        const b = e.target.closest('[data-go-conv]');
+        if (!b) return;
+        close();
+        if (activeId !== +b.dataset.goConv) await openConv(+b.dataset.goConv);
+        setTimeout(() => flashMessage(+b.dataset.goMsg), 150);
+      }),
+  });
+}
+
 function toggleLike(id) {
   if (likes.has(id)) likes.delete(id);
   else likes.add(id);
@@ -493,6 +631,10 @@ async function openConv(id) {
     renderList();
     refreshCounts();
     receipts = c.receipts;
+    pins = r.pins || [];
+    pinIdx = 0;
+    starred = new Set(r.starred || []);
+    openChat = c;
     const names = c.people
       .map((x) => (x.id === currentUser.id ? 'You' : x.name.split(' ')[0]))
       .sort((a, b) => (a === 'You') - (b === 'You'))
@@ -504,11 +646,13 @@ async function openConv(id) {
         <button class="dm-icon mobile-back" id="back-list" aria-label="Back to messages">${icon('chevronLeft')}</button>
         <a class="dm-head-who" href="${link}" ${c.project ? `data-open-community="${c.project.id}"` : ''}>${convAvatar(cc, 'md')}<span><strong>${esc(c.title)}</strong><span class="dm-head-sub truncate">${sub}</span></span></a>
         <div class="dm-head-actions">
+          ${c.kind === 'group' && c.is_lead ? `<button class="dm-icon" id="add-members" aria-label="Add members" title="Add members">${icon('userPlus')}</button>` : ''}
           <button class="dm-icon" data-soon="Voice calls" aria-label="Voice call">${icon('phone')}</button>
           <button class="dm-icon" data-soon="Video calls" aria-label="Video call">${icon('video')}</button>
           <button class="dm-icon${infoOpen ? ' on' : ''}" id="info-btn" aria-label="Conversation details" aria-pressed="${infoOpen}">${icon('info')}</button>
         </div>
       </header>
+      <div class="dm-pinbar" id="pinbar" hidden></div>
       <div class="dm-msgs" id="chat-msgs" aria-live="polite"></div>
       <div class="dm-compose">
         <div class="dm-reply" id="reply-bar" hidden></div>
@@ -534,6 +678,7 @@ async function openConv(id) {
         <div class="dm-drop" id="drop" hidden>${icon('image')} Drop photos to send</div>
       </div>`;
     applyWall(c.id);
+    renderPins();
     renderMessages();
     renderSide(c);
     if (c.can_post !== false) bindComposer();
@@ -544,6 +689,16 @@ async function openConv(id) {
     });
     $$('[data-soon]').forEach((b) => b.addEventListener('click', () => toast(`${b.dataset.soon} are coming soon`)));
     $('#info-btn').addEventListener('click', () => setInfo(!infoOpen));
+    $('#add-members')?.addEventListener('click', () => addMembers(c));
+    $('#pinbar').addEventListener('click', (e) => {
+      const un = e.target.closest('[data-unpin]');
+      if (un) return togglePin({ id: +un.dataset.unpin });
+      const go = e.target.closest('[data-pin-go]');
+      if (!go) return;
+      flashMessage(+go.dataset.pinGo);
+      pinIdx = (pinIdx + 1) % pins.length; // next tap shows the next pin, like WhatsApp
+      renderPins();
+    });
     $('#back-list').addEventListener('click', () => {
       content.classList.remove('has-active');
       activeId = null;
@@ -749,16 +904,60 @@ function renderSide(c) {
       <label class="dm-switch"><span>Mute messages</span><input type="checkbox" id="mute"><span class="dm-switch-ui"></span></label>
     </div>
     <div class="dm-info-sec">
-      <h3>${c.is_group ? 'Members' : 'Member'}</h3>
-      ${people.map((p) => `<a class="dm-person" href="/profile.html?u=${esc(p.handle)}">${avatar(p, 'md')}<span><strong>${esc(p.name)}</strong><span class="dm-head-sub">${esc(p.handle)}${p.title ? ' · ' + esc(p.title) : ''}</span></span></a>`).join('')}
+      <h3>${c.is_group ? `${people.length} member${people.length === 1 ? '' : 's'}` : 'Member'}</h3>
+      ${
+        c.kind === 'group' && c.is_lead
+          ? `<button class="dm-person dm-add-row" id="side-add">${'<span class="dm-add-ic">' + icon('userPlus') + '</span>'}<span><strong>Add members</strong><span class="dm-head-sub">From people on ${esc(c.project.name)}</span></span></button>`
+          : (c.kind === 'general' || c.kind === 'announcements') && c.is_lead
+            ? `<a class="dm-person dm-add-row" href="/project.html?id=${c.project.id}&tab=team">${'<span class="dm-add-ic">' + icon('userPlus') + '</span>'}<span><strong>Add people to the project</strong><span class="dm-head-sub">Everyone on the project is in ${esc(c.title)}</span></span></a>`
+            : ''
+      }
+      ${people
+        .sort((a, b) => (b.id === c.project?.owner_id) - (a.id === c.project?.owner_id))
+        .map(
+          (p) => `<div class="dm-person-row"><a class="dm-person" href="/profile.html?u=${esc(p.handle)}">${avatar(p, 'md')}<span><strong>${p.id === currentUser.id ? 'You' : esc(p.name)}${p.id === c.project?.owner_id ? '<span class="dm-admin">Lead</span>' : ''}</strong><span class="dm-head-sub">@${esc(p.handle)}${p.title ? ' · ' + esc(p.title) : ''}</span></span></a>
+            ${c.kind === 'group' && c.is_lead && p.id !== c.project.owner_id ? `<button class="dm-icon" data-remove-member="${p.id}" aria-label="Remove ${esc(p.name)}" title="Remove from group">${icon('x', 'icon-sm')}</button>` : ''}</div>`
+        )
+        .join('')}
+      ${c.kind === 'group' && !c.is_lead ? `<button class="dm-leave" id="leave-group">Leave group</button>` : ''}
     </div>
     <div class="dm-info-sec dm-info-links">
+      <button id="starred-btn">${STAR} Starred messages</button>
       <button id="wall-btn">${icon('image', 'icon-sm')} Chat background</button>
       <button id="search-chat">${icon('search', 'icon-sm')} Search in conversation</button>
       ${c.project_id ? `<a href="/project.html?id=${c.project_id}">${icon('folder', 'icon-sm')} Open project</a>` : `<a href="/gallery.html?tab=creators">${icon('image', 'icon-sm')} Shared projects</a>`}
     </div>`;
   $('#info-close').addEventListener('click', () => setInfo(false));
   $('#wall-btn').addEventListener('click', () => wallPicker(c));
+  $('#starred-btn').addEventListener('click', () => showStarred(c.id));
+  $('#side-add')?.addEventListener('click', () => addMembers(c));
+  side.querySelectorAll('[data-remove-member]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      const uid = +b.dataset.removeMember;
+      const who = c.people.find((x) => x.id === uid);
+      if (!confirm(`Remove ${who?.name || 'this person'} from ${c.title}?`)) return;
+      try {
+        await api.patch(`/conversations/${c.id}`, { member_ids: c.people.map((x) => x.id).filter((x) => x !== uid) });
+        toast(`${who?.name.split(' ')[0] || 'They'} left ${c.title}`);
+        await loadList();
+        openConv(c.id);
+      } catch (e) {
+        handleError(e);
+      }
+    })
+  );
+  $('#leave-group')?.addEventListener('click', async () => {
+    if (!confirm(`Leave ${c.title}? You can join again from the project.`)) return;
+    try {
+      await api.post(`/conversations/${c.id}/leave`);
+      setInfo(false);
+      await loadList();
+      emptyMain();
+      toast(`You left ${c.title}`);
+    } catch (e) {
+      handleError(e);
+    }
+  });
   const mk = `atelier.mute.${c.id}`;
   $('#mute').checked = localStorage.getItem(mk) === '1';
   $('#mute').addEventListener('change', (e) => {
@@ -908,6 +1107,8 @@ function bindComposer() {
         m.body ? `<button class="menu-item" data-m="copy">${icon('copy', 'icon-sm')} Copy text</button>` : '',
         m.kind === 'image' ? `<a class="menu-item" href="${esc(m.media_url)}" download target="_blank" rel="noopener">${icon('download', 'icon-sm')} Save photo</a>` : '',
         `<button class="menu-item" data-m="reply">${icon('reply', 'icon-sm')} Reply</button>`,
+        m.id > 0 ? `<button class="menu-item" data-m="star">${STAR} ${starred.has(m.id) ? 'Unstar' : 'Star'}</button>` : '',
+        m.id > 0 && openChat?.can_pin ? `<button class="menu-item" data-m="pin">${PIN} ${pins.some((p) => p.id === m.id) ? 'Unpin' : 'Pin'}</button>` : '',
       ].join('');
       const menu = openMenu(b, items, { align: row.classList.contains('me') ? 'right' : 'left' });
       menu.addEventListener('click', async (ev) => {
@@ -916,7 +1117,9 @@ function bindComposer() {
         if (it.dataset.m === 'copy') {
           await navigator.clipboard?.writeText(m.body).catch(() => {});
           toast('Copied');
-        } else setReply(m);
+        } else if (it.dataset.m === 'star') toggleStar(m);
+        else if (it.dataset.m === 'pin') togglePin(m);
+        else setReply(m);
       });
     }
   });
@@ -947,8 +1150,12 @@ async function poll() {
     if (activeId) {
       const lastId = Math.max(0, ...messages.filter((m) => m.id > 0).map((m) => m.id));
       const r = await api.get(`/conversations/${activeId}/messages?after=${lastId}`);
-      const ticksMoved = JSON.stringify(r.receipts) !== JSON.stringify(receipts);
+      const ticksMoved = JSON.stringify(r.receipts) !== JSON.stringify(receipts) || JSON.stringify(r.pins || []) !== JSON.stringify(pins);
       receipts = r.receipts;
+      if (JSON.stringify(r.pins || []) !== JSON.stringify(pins)) {
+        pins = r.pins || [];
+        renderPins();
+      }
       if (ticksMoved && !r.messages.length) renderMessages(false);
       if (r.messages.length) {
         const box = $('#chat-msgs');
@@ -1046,6 +1253,7 @@ $$('.dm-tab').forEach((t) =>
 );
 $('#new-chat').addEventListener('click', () => newChat());
 $('#dm-menu').addEventListener('click', () => $('#mobile-menu')?.click());
+$('#all-starred').addEventListener('click', () => showStarred());
 $('#note-btn').addEventListener('click', () =>
   openModal({
     title: 'Your note',

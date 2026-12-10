@@ -234,9 +234,11 @@ function convSummary(c, uid) {
     description: c.description || '',
     is_group: !!c.project_id || others.length > 1,
     project_id: c.project_id,
-    project: project && { id: project.id, name: project.name, color: project.color, cover_url: project.cover_url || '' },
+    project: project && { id: project.id, name: project.name, color: project.color, cover_url: project.cover_url || '', owner_id: project.owner_id },
     is_lead: !!project && project.owner_id === uid,
     can_post: c.kind !== 'announcements' || (!!project && project.owner_id === uid),
+    // In project chats the lead pins; in direct and ad-hoc chats anyone can.
+    can_pin: !project || project.owner_id === uid,
     people: people.map(({ last_read_at, ...p }) => p),
     other: others[0] || null,
     last,
@@ -342,8 +344,13 @@ router.get(
     // Mark read only when something was actually seen, so quiet polling doesn't write to the database.
     if (!after || msgs.length) markRead(c.id, req.user.id);
     // Polling also brings the latest ticks for your own messages.
-    if (after) return res.json({ messages: msgs, receipts: receiptsFor(c.id, req.user.id) });
-    res.json({ conversation: convSummary(c, req.user.id), messages: msgs });
+    const extra = { receipts: receiptsFor(c.id, req.user.id), pins: pinsFor(c.id) };
+    if (after) return res.json({ messages: msgs, ...extra });
+    const starred = db
+      .prepare('SELECT s.message_id id FROM message_stars s JOIN messages m ON m.id = s.message_id WHERE s.user_id = ? AND m.conversation_id = ?')
+      .all(req.user.id, c.id)
+      .map((r) => r.id);
+    res.json({ conversation: convSummary(c, req.user.id), messages: msgs, starred, ...extra });
   })
 );
 
@@ -382,6 +389,95 @@ router.post(
       .prepare('SELECT m.*, u.name, u.avatar_url, u.avatar_color FROM messages m JOIN users u ON u.id = m.user_id WHERE m.id = ?')
       .get(info.lastInsertRowid);
     res.status(201).json({ message: m });
+  })
+);
+
+// ---- Pinned and starred messages ----
+const preview = (m) => (m.kind === 'image' ? (m.body ? '📷 ' + m.body : '📷 Photo') : m.kind === 'voice' ? '🎤 Voice message' : m.body);
+function pinsFor(convId) {
+  return db
+    .prepare(
+      `SELECT p.message_id, p.created_at AS pinned_at, m.body, m.kind, m.user_id, m.created_at, u.name FROM message_pins p
+       JOIN messages m ON m.id = p.message_id JOIN users u ON u.id = m.user_id WHERE p.conversation_id = ? ORDER BY p.created_at DESC`
+    )
+    .all(convId)
+    .map((r) => ({ id: r.message_id, name: r.name, user_id: r.user_id, text: preview(r), created_at: r.created_at }));
+}
+function messageIn(req) {
+  const m = db.prepare('SELECT * FROM messages WHERE id = ?').get(req.params.mid || req.params.id || req.body.message_id);
+  if (!m) throw httpError(404, 'Message not found.');
+  const c = assertInConv(m.conversation_id, req.user.id);
+  return { m, c };
+}
+function assertCanPin(c, uid) {
+  if (!c.project_id) return;
+  const p = db.prepare('SELECT owner_id FROM projects WHERE id = ?').get(c.project_id);
+  if (p.owner_id !== uid) throw httpError(403, 'Only the project lead can pin messages here.');
+}
+router.post(
+  '/conversations/:id/pins',
+  requireAuth,
+  route((req, res) => {
+    const c = assertInConv(req.params.id, req.user.id);
+    assertCanPin(c, req.user.id);
+    const m = db.prepare('SELECT * FROM messages WHERE id = ? AND conversation_id = ?').get(Number(req.body.message_id), c.id);
+    if (!m) throw httpError(404, 'Message not found.');
+    db.prepare('INSERT OR REPLACE INTO message_pins (conversation_id, message_id, pinned_by) VALUES (?, ?, ?)').run(c.id, m.id, req.user.id);
+    // Up to three pins, like WhatsApp: pinning a fourth unpins the oldest.
+    db.prepare(
+      'DELETE FROM message_pins WHERE conversation_id = ? AND message_id NOT IN (SELECT message_id FROM message_pins WHERE conversation_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 3)'
+    ).run(c.id, c.id);
+    res.json({ pins: pinsFor(c.id) });
+  })
+);
+router.delete(
+  '/conversations/:id/pins/:mid',
+  requireAuth,
+  route((req, res) => {
+    const c = assertInConv(req.params.id, req.user.id);
+    assertCanPin(c, req.user.id);
+    db.prepare('DELETE FROM message_pins WHERE conversation_id = ? AND message_id = ?').run(c.id, Number(req.params.mid));
+    res.json({ pins: pinsFor(c.id) });
+  })
+);
+router.post(
+  '/messages/:id/star',
+  requireAuth,
+  route((req, res) => {
+    const { m } = messageIn(req);
+    db.prepare('INSERT OR IGNORE INTO message_stars (user_id, message_id) VALUES (?, ?)').run(req.user.id, m.id);
+    res.json({ ok: true });
+  })
+);
+router.delete(
+  '/messages/:id/star',
+  requireAuth,
+  route((req, res) => {
+    db.prepare('DELETE FROM message_stars WHERE user_id = ? AND message_id = ?').run(req.user.id, Number(req.params.id));
+    res.json({ ok: true });
+  })
+);
+// Everything you've starred, newest first (only from chats you're still in).
+router.get(
+  '/starred',
+  requireAuth,
+  route((req, res) => {
+    const rows = db
+      .prepare(
+        `SELECT m.*, u.name, u.avatar_url, u.avatar_color, c.title AS chat_title, c.kind AS chat_kind, c.project_id, s.created_at AS starred_at
+         FROM message_stars s JOIN messages m ON m.id = s.message_id JOIN users u ON u.id = m.user_id
+         JOIN conversations c ON c.id = m.conversation_id
+         JOIN conversation_members cm ON cm.conversation_id = c.id AND cm.user_id = s.user_id
+         WHERE s.user_id = ? ORDER BY s.created_at DESC, s.rowid DESC LIMIT 200`
+      )
+      .all(req.user.id);
+    res.json({
+      starred: rows.map((m) => {
+        const chat = m.chat_title || (db.prepare('SELECT u.name FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = ? AND cm.user_id != ? LIMIT 1').get(m.conversation_id, req.user.id) || {}).name || 'Chat';
+        const project = m.project_id ? db.prepare('SELECT name FROM projects WHERE id = ?').get(m.project_id)?.name : '';
+        return { ...m, text: preview(m), chat: project ? `${chat} · ${project}` : chat };
+      }),
+    });
   })
 );
 

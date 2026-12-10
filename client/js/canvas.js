@@ -1122,14 +1122,17 @@ export function initCanvas(stage, opts) {
 
   // Double-click: rename a title, or start editing a node's text.
   cv.addEventListener('dblclick', (e) => {
-    const t = e.target.closest('[data-edit-title]');
+    // Dragging captures the pointer on the canvas, so the double-click is reported on the canvas
+    // itself; look at what's actually under the pointer instead.
+    const hit = (e.target === cv && document.elementFromPoint(e.clientX, e.clientY)) || e.target;
+    const t = hit.closest('[data-edit-title]');
     if (t) {
       e.stopPropagation();
       editTitle(t);
       return;
     }
-    const nodeEl = e.target.closest('.node');
-    if (nodeEl && !e.target.closest(EDITABLE) && !e.target.closest(CONTROL)) focusNode(nodeEl.dataset.id);
+    const nodeEl = hit.closest('.node');
+    if (nodeEl && !hit.closest(EDITABLE) && !hit.closest(CONTROL)) focusNode(nodeEl.dataset.id);
   });
 
   // ---------- Editing inside nodes ----------

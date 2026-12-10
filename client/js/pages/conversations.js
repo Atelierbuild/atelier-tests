@@ -504,7 +504,8 @@ function bubble(m) {
           : meta.status === 'declined' ? `Declined ${kindName}` : `Missed ${kindName}`;
     const sub = meta.status === 'ended' && meta.duration ? fmtDur(meta.duration) : 'Tap to call back';
     return `<button type="button" class="dm-bubble dm-call${meta.status !== 'ended' && !mine ? ' missed' : ''}" data-callback="${meta.video ? 1 : 0}">
-      <span class="dm-call-ic">${icon(meta.video ? 'video' : 'phone', 'icon-sm')}</span><span class="dm-call-text"><strong>${label}</strong><span>${sub}</span></span>${metaHtml(m)}</button>`;
+      <span class="dm-call-ic">${icon(meta.video ? 'video' : 'phone', 'icon-sm')}</span><span class="dm-call-text"><strong>${label}</strong><span>${sub}</span></span>
+      <span class="dm-call-time">${starred.has(m.id) ? STAR : ''}${clockTime(m.created_at)}</span></button>`;
   }
   if (m.kind === 'voice') {
     return `<div class="dm-bubble dm-voice${m.pending ? ' pending' : ''}">${voiceBubble({ url: esc(m.media_url), duration: meta.duration, peaks: meta.peaks })}${metaHtml(m)}</div>`;

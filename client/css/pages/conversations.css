@@ -2420,4 +2420,6 @@ html[data-theme='dark'] .wall-sw[data-wall='plain'] {
 .dm-call-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .dm-call-text strong { font-size: 14px; font-weight: 600; }
 .dm-call-text span { font-size: 12.5px; opacity: .7; }
-.dm-call .dm-meta { align-self: flex-end; }
+.dm-bubble.dm-call { padding: 10px 14px 10px 10px; gap: 12px; }
+.dm-call-time { align-self: flex-end; flex: none; display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; font-size: 11px; line-height: 1; color: var(--wa-meta, var(--text-muted)); }
+.dm-call-time .dm-star { width: 11px; height: 11px; }

@@ -235,15 +235,22 @@ function itemHtml(c) {
   </button>`;
 }
 
+const isIncoming = (c) => !!(c.request && c.request.incoming);
 function renderList() {
   content.classList.toggle('tab-communities', tab === 'communities');
   if (tab === 'communities') return renderCommunities();
-  let list = convs;
+  if (tab === 'requests') return renderRequests();
+  let list = convs.filter((c) => !isIncoming(c) || c.id === activeId);
+  const reqs = convs.filter(isIncoming).length;
   // Announcements live in each project (Projects tab); they only show here when unread.
-  if (tab === 'unread') list = list.filter((c) => c.unread);
+  if (tab === 'unread') list = list.filter((c) => c.unread && !isIncoming(c));
   else list = list.filter((c) => c.kind !== 'announcements' || c.id === activeId);
+  const reqRow =
+    reqs && !filter
+      ? `<button class="dm-req-row" data-requests><span class="dm-req-ic">${icon('inbox')}</span><span class="grow"><strong>Message requests</strong><span class="dm-head-sub">From people you haven’t worked with</span></span><span class="dm-count">${reqs}</span></button>`
+      : '';
   if (filter) list = list.filter((c) => c.title.toLowerCase().includes(filter) || (c.project && c.project.name.toLowerCase().includes(filter)) || (c.last && c.last.body.toLowerCase().includes(filter)));
-  $('#chat-items').innerHTML = list.length
+  $('#chat-items').innerHTML = reqRow + (list.length
     ? list.map(itemHtml).join('')
     : filter
       ? `<p class="dm-none">No chats match “${esc(filter)}”.</p>`
@@ -253,7 +260,16 @@ function renderList() {
             <span class="dm-start-icon">${icon('chat')}</span>
             <strong>No conversations yet</strong>
             <span>Message a collaborator, or someone you found in the Gallery.</span>
-          </div>`;
+          </div>`);
+}
+
+// Chats started by people you haven't worked with wait here until you accept them.
+function renderRequests() {
+  const list = convs.filter(isIncoming);
+  $('#chat-items').innerHTML = `<div class="dm-comm-head"><button class="dm-icon" data-req-back aria-label="Back to chats">${icon('chevronLeft')}</button><strong>Message requests</strong></div>
+    <p class="dm-req-note">${icon('shield', 'icon-sm')} People you haven’t worked with land here. They can’t call you or send photos, and won’t know you’ve read their message until you accept.</p>
+    ${list.length ? list.map(itemHtml).join('') : '<p class="dm-none">No message requests.</p>'}
+    <a class="dm-req-settings" href="/settings.html#privacy">Who can message and call you</a>`;
 }
 
 // ---------- Communities (one per project) ----------
@@ -477,13 +493,28 @@ function bubble(m) {
       <button type="button" class="dm-photo" data-photo="${esc(m.media_url)}" style="aspect-ratio:${ratio}" aria-label="Open photo"><img src="${esc(m.media_url)}" alt="Photo" loading="lazy">${m.body ? '' : metaHtml(m)}</button>
       ${m.body ? `<div class="dm-caption">${esc(m.body)}${metaHtml(m)}</div>` : ''}</div>`;
   }
+  if (m.kind === 'call') {
+    const mine = m.user_id === currentUser.id;
+    const kindName = meta.video ? 'video call' : 'voice call';
+    const label =
+      meta.status === 'ended'
+        ? meta.video ? 'Video call' : 'Voice call'
+        : mine
+          ? `${meta.video ? 'Video' : 'Voice'} call · ${meta.status === 'declined' ? 'declined' : 'no answer'}`
+          : meta.status === 'declined' ? `Declined ${kindName}` : `Missed ${kindName}`;
+    const sub = meta.status === 'ended' && meta.duration ? fmtDur(meta.duration) : 'Tap to call back';
+    return `<button type="button" class="dm-bubble dm-call${meta.status !== 'ended' && !mine ? ' missed' : ''}" data-callback="${meta.video ? 1 : 0}">
+      <span class="dm-call-ic">${icon(meta.video ? 'video' : 'phone', 'icon-sm')}</span><span class="dm-call-text"><strong>${label}</strong><span>${sub}</span></span>${metaHtml(m)}</button>`;
+  }
   if (m.kind === 'voice') {
     return `<div class="dm-bubble dm-voice${m.pending ? ' pending' : ''}">${voiceBubble({ url: esc(m.media_url), duration: meta.duration, peaks: meta.peaks })}${metaHtml(m)}</div>`;
   }
   if (isJumbo(m.body)) return `<div class="dm-jumbo">${esc(m.body)}<span class="dm-jumbo-meta">${metaHtml(m)}</span></div>`;
   return `<div class="dm-bubble">${esc(m.body)}${metaHtml(m)}</div>`;
 }
-const summaryOf = (m) => (m.kind === 'image' ? (m.body ? `📷 ${m.body}` : '📷 Photo') : m.kind === 'voice' ? '🎤 Voice message' : m.body);
+const summaryOf = (m) =>
+  m.kind === 'image' ? (m.body ? `📷 ${m.body}` : '📷 Photo') : m.kind === 'voice' ? '🎤 Voice message' : m.kind === 'call' ? (metaOf(m).video ? '📹 Video call' : '📞 Voice call') : m.body;
+const fmtDur = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
 
 function renderMessages(scroll = true) {
   const c = convs.find((x) => x.id === activeId);
@@ -647,17 +678,26 @@ async function openConv(id) {
         <a class="dm-head-who" href="${link}" ${c.project ? `data-open-community="${c.project.id}"` : ''}>${convAvatar(cc, 'md')}<span><strong>${esc(c.title)}</strong><span class="dm-head-sub truncate">${sub}</span></span></a>
         <div class="dm-head-actions">
           ${c.kind === 'group' && c.is_lead ? `<button class="dm-icon" id="add-members" aria-label="Add members" title="Add members">${icon('userPlus')}</button>` : ''}
-          <button class="dm-icon" data-soon="Voice calls" aria-label="Voice call">${icon('phone')}</button>
-          <button class="dm-icon" data-soon="Video calls" aria-label="Video call">${icon('video')}</button>
+          ${c.kind !== 'announcements' ? `<button class="dm-icon" data-call="0" aria-label="Voice call" title="Voice call">${icon('phone')}</button>
+          <button class="dm-icon" data-call="1" aria-label="Video call" title="Video call">${icon('video')}</button>` : ''}
           <button class="dm-icon${infoOpen ? ' on' : ''}" id="info-btn" aria-label="Conversation details" aria-pressed="${infoOpen}">${icon('info')}</button>
         </div>
       </header>
+      <div class="dm-callbar" id="callbar" hidden></div>
       <div class="dm-pinbar" id="pinbar" hidden></div>
       <div class="dm-msgs" id="chat-msgs" aria-live="polite"></div>
       <div class="dm-compose">
         <div class="dm-reply" id="reply-bar" hidden></div>
+        ${c.request && !c.request.incoming ? `<div class="dm-req-sent">${icon('shield', 'icon-sm')}<span>Message request sent. You can send up to 3 messages until ${esc(c.title.split(' ')[0])} accepts. Photos, voice notes and calls unlock once they do.</span></div>` : ''}
         ${
-          c.can_post === false
+          c.request && c.request.incoming
+            ? `<div class="dm-request"><p><strong>${esc(c.title)}</strong> wants to send you a message. You haven’t worked together yet. They won’t know you’ve seen this until you accept.</p>
+                <div class="dm-request-actions"><button class="btn btn-ghost btn-sm" data-req="block">${icon('ban', 'icon-sm')} Block</button><button class="btn btn-light btn-sm" data-req="decline">Delete</button><button class="btn btn-dark btn-sm" data-req="accept">Accept</button></div></div>`
+            : c.blocked && c.blocked.by_me
+              ? `<div class="dm-readonly">${icon('ban', 'icon-sm')} You blocked ${esc(c.title)}. <button class="dm-link" data-req="unblock">Unblock</button></div>`
+              : c.blocked && c.blocked.by_them
+                ? `<div class="dm-readonly">You can’t reply to this conversation.</div>`
+                : c.can_post === false
             ? `<div class="dm-readonly">${icon('megaphone', 'icon-sm')} Only the project lead can send messages here.</div>`
             : `<form id="send-form" class="dm-form">
           <button type="button" class="dm-icon dm-plus" id="attach" aria-label="Attach" aria-haspopup="menu">${icon('plus')}</button>
@@ -681,13 +721,19 @@ async function openConv(id) {
     renderPins();
     renderMessages();
     renderSide(c);
-    if (c.can_post !== false) bindComposer();
+    renderCallbar(r.active_call);
+    if ($('#send-form')) bindComposer();
+    main.querySelectorAll('[data-req]').forEach((b) => b.addEventListener('click', () => requestAction(c, b.dataset.req)));
+    main.querySelectorAll('[data-call]').forEach((b) => b.addEventListener('click', () => callChat(c, b.dataset.call === '1')));
+    $('#chat-msgs').addEventListener('click', (e) => {
+      const cb = e.target.closest('[data-callback]');
+      if (cb) callChat(c, cb.dataset.callback === '1');
+    });
     $('[data-open-community]')?.addEventListener('click', (e) => {
       e.preventDefault();
       openCommunity(c.project.id);
       if (innerWidth <= 760) content.classList.remove('has-active');
     });
-    $$('[data-soon]').forEach((b) => b.addEventListener('click', () => toast(`${b.dataset.soon} are coming soon`)));
     $('#info-btn').addEventListener('click', () => setInfo(!infoOpen));
     $('#add-members')?.addEventListener('click', () => addMembers(c));
     $('#pinbar').addEventListener('click', (e) => {
@@ -707,6 +753,81 @@ async function openConv(id) {
   } catch (e) {
     handleError(e);
   }
+}
+
+// ---------- Calls ----------
+function callChat(c, video) {
+  const calls = window.AtelierCalls;
+  if (!calls) return toast('Calls aren’t ready yet. Try again in a moment.');
+  if (c.request) return toast(c.request.incoming ? 'Accept the message request to call.' : 'You can call once they accept your message request.');
+  if (c.blocked && (c.blocked.by_me || c.blocked.by_them)) return toast(c.blocked.by_me ? 'Unblock them to call.' : 'You can’t call this person.');
+  calls.start(c.id, video, c.title);
+}
+let shownCall = null;
+function renderCallbar(call) {
+  const bar = $('#callbar');
+  if (!bar) return;
+  const mineNow = window.AtelierCalls?.inCall(activeId);
+  const inIt = call && call.participants.some((u) => u.id === currentUser.id);
+  shownCall = call;
+  bar.hidden = !call || mineNow || inIt;
+  if (bar.hidden) return;
+  const n = call.participants.length;
+  bar.innerHTML = `${icon(call.video ? 'video' : 'phone', 'icon-sm')}<span class="grow">${call.video ? 'Video' : 'Voice'} call in progress · ${n} ${n === 1 ? 'person' : 'people'}</span><button type="button" id="join-call">Join</button>`;
+  $('#join-call').addEventListener('click', () => window.AtelierCalls?.start(activeId, call.video, openChat?.title || ''));
+}
+window.addEventListener('atelier:call-finished', () => setTimeout(poll, 600));
+
+// ---------- Message requests and blocking ----------
+async function requestAction(c, act) {
+  const uid = c.other && c.other.id;
+  try {
+    if (act === 'accept') {
+      await api.post(`/conversations/${c.id}/accept`);
+      toast(`You can now chat with ${c.title.split(' ')[0]}`);
+      tab = 'primary';
+      $$('.dm-tab').forEach((x) => x.classList.toggle('active', x.dataset.tab === 'primary'));
+    } else if (act === 'decline') {
+      if (!confirm(`Delete this request from ${c.title}? They won’t be told.`)) return;
+      await api.post(`/conversations/${c.id}/decline`);
+      toast('Request deleted');
+    } else if (act === 'block') {
+      if (!confirm(`Block ${c.title}? They won’t be able to message or call you. They won’t be told.`)) return;
+      await api.post(`/users/${uid}/block`);
+      toast(`${c.title} is blocked`);
+    } else if (act === 'unblock') {
+      await api.del(`/users/${uid}/block`);
+      toast(`${c.title} is unblocked`);
+    } else if (act === 'report') {
+      return reportChat(c);
+    }
+    await loadList();
+    if (act === 'decline' || act === 'block') {
+      activeId = null;
+      content.classList.remove('has-active');
+      renderList();
+      return emptyMain();
+    }
+    openConv(c.id);
+  } catch (e) {
+    handleError(e);
+  }
+}
+function reportChat(c) {
+  openModal({
+    title: `Report ${c.title}`,
+    subtitle: 'We’ll look at this chat. They’ll be blocked, and won’t be told who reported them.',
+    confirm: 'Report and block',
+    body: `<div class="stack gap-8">${['Spam or scam', 'Harassment or bullying', 'Pretending to be someone else', 'Something else']
+      .map((r, i) => `<label class="dm-radio"><input type="radio" name="reason" value="${r}" ${i ? '' : 'checked'}> ${r}</label>`)
+      .join('')}<textarea class="textarea" name="more" rows="2" maxlength="400" placeholder="Anything else we should know (optional)"></textarea></div>`,
+    onConfirm: async (_el, form) => {
+      await api.post(`/conversations/${c.id}/report`, { reason: [form.reason.value, form.more.value.trim()].filter(Boolean).join(': ') });
+      toast('Thanks. We’ll take a look.');
+      await loadList();
+      openConv(c.id);
+    },
+  });
 }
 
 // A new message from you starts with one tick; keep the known receipts for older ones.
@@ -921,6 +1042,14 @@ function renderSide(c) {
         .join('')}
       ${c.kind === 'group' && !c.is_lead ? `<button class="dm-leave" id="leave-group">Leave group</button>` : ''}
     </div>
+    ${
+      !c.project_id && c.other && !c.is_group
+        ? `<div class="dm-info-sec dm-info-links dm-info-danger">
+        ${c.blocked && c.blocked.by_me ? `<button data-side-req="unblock">${icon('ban', 'icon-sm')} Unblock ${esc(c.other.name.split(' ')[0])}</button>` : `<button data-side-req="block">${icon('ban', 'icon-sm')} Block ${esc(c.other.name.split(' ')[0])}</button>`}
+        <button data-side-req="report">${icon('flag2', 'icon-sm')} Report ${esc(c.other.name.split(' ')[0])}</button>
+      </div>`
+        : ''
+    }
     <div class="dm-info-sec dm-info-links">
       <button id="starred-btn">${STAR} Starred messages</button>
       <button id="wall-btn">${icon('image', 'icon-sm')} Chat background</button>
@@ -931,6 +1060,7 @@ function renderSide(c) {
   $('#wall-btn').addEventListener('click', () => wallPicker(c));
   $('#starred-btn').addEventListener('click', () => showStarred(c.id));
   $('#side-add')?.addEventListener('click', () => addMembers(c));
+  side.querySelectorAll('[data-side-req]').forEach((b) => b.addEventListener('click', () => requestAction(c, b.dataset.sideReq)));
   side.querySelectorAll('[data-remove-member]').forEach((b) =>
     b.addEventListener('click', async () => {
       const uid = +b.dataset.removeMember;
@@ -1152,6 +1282,7 @@ async function poll() {
       const r = await api.get(`/conversations/${activeId}/messages?after=${lastId}`);
       const ticksMoved = JSON.stringify(r.receipts) !== JSON.stringify(receipts) || JSON.stringify(r.pins || []) !== JSON.stringify(pins);
       receipts = r.receipts;
+      if (JSON.stringify(r.active_call || null) !== JSON.stringify(shownCall || null)) renderCallbar(r.active_call);
       if (JSON.stringify(r.pins || []) !== JSON.stringify(pins)) {
         pins = r.pins || [];
         renderPins();
@@ -1167,6 +1298,9 @@ async function poll() {
     }
     const { conversations } = await api.get('/conversations');
     convs = conversations.map((c) => (c.id === activeId ? { ...c, unread: 0 } : c));
+    // Your request was accepted (or the chat was blocked): redraw the chat so the composer matches.
+    const now = convs.find((c) => c.id === activeId);
+    if (now && openChat && (!!now.request !== !!openChat.request || JSON.stringify(now.blocked) !== JSON.stringify(openChat.blocked))) openConv(activeId);
     if (tab === 'communities') {
       if (community) community = await api.get(`/projects/${community.project.id}/community`);
       else await loadCommunities();
@@ -1180,7 +1314,7 @@ async function poll() {
 function newChat(prefill = '') {
   openModal({
     title: 'New message',
-    subtitle: 'Message any creator by their @handle or email.',
+    subtitle: 'Message any creator by their @handle or email. If you haven’t worked together, it goes to their message requests.',
     confirm: 'Chat',
     body: `<input class="input" name="handle" placeholder="@helena or helena@atelier.app" value="${esc(prefill)}">`,
     onConfirm: async (_el, form) => {
@@ -1201,6 +1335,14 @@ function emptyMain() {
 
 $('#chat-items').addEventListener('click', async (e) => {
   const t = e.target;
+  if (t.closest('[data-requests]')) {
+    tab = 'requests';
+    return renderList();
+  }
+  if (t.closest('[data-req-back]')) {
+    tab = 'primary';
+    return renderList();
+  }
   if (t.closest('[data-comm-back]')) {
     community = null;
     return renderList();
@@ -1281,7 +1423,7 @@ try {
     await openCommunity(+q.community);
     if (innerWidth > 760) emptyMain();
   } else if (q.c && convs.some((c) => c.id === +q.c)) await openConv(+q.c);
-  else if (convs.length && innerWidth > 760) await openConv(convs[0].id);
+  else if (convs.some((c) => !isIncoming(c)) && innerWidth > 760) await openConv(convs.find((c) => !isIncoming(c)).id);
   else emptyMain();
   if (q.new) newChat();
 } catch (e) {

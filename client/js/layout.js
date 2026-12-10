@@ -1,6 +1,7 @@
 // App shell: sidebar, topbar, notifications, create menu and ⌘K command palette.
 import { api } from './api.js';
 import { icon, LOGO_SVG } from './icons.js';
+import { initCalls } from './calls.js';
 import { $, esc, avatar, openMenu, closeMenu, timeAgo, openModal, handleError } from './ui.js';
 
 const NAV = [
@@ -81,6 +82,8 @@ export async function mountShell(opts = {}) {
     draw();
   }
   if (currentUser) {
+    // Calls can ring you on any page.
+    initCalls(currentUser);
     refreshCounts();
     // Keeps badges fresh, and tells senders their messages reached you (delivered ticks).
     if (!window.__countsTimer) window.__countsTimer = setInterval(() => document.visibilityState === 'visible' && refreshCounts(), 30000);

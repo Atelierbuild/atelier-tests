@@ -49,6 +49,31 @@ function render() {
             .join('')}
         </div>
       </section>
+      <section class="panel" id="privacy">
+        <h2 class="h3">Privacy</h2>
+        <p class="tiny muted" style="margin:-6px 0 14px">Keep strangers from flooding your messages. People you work with on a project can always reach you.</p>
+        <form id="privacy-form" class="stack gap-16">
+          <fieldset class="priv-set"><legend class="label">Who can message you</legend>
+            ${[
+              ['requests', 'Anyone, through message requests', 'People you haven’t worked with land in Requests. They can’t call or send photos until you accept.'],
+              ['connections', 'Only people I work with', 'People on your projects, and people you’ve added to your network.'],
+            ]
+              .map(([v, l, h]) => `<label class="priv-opt"><input type="radio" name="dm_policy" value="${v}" ${user.dm_policy === v ? 'checked' : ''}><span><strong>${l}</strong><span class="hint">${h}</span></span></label>`)
+              .join('')}
+          </fieldset>
+          <fieldset class="priv-set"><legend class="label">Who can call you</legend>
+            ${[
+              ['chats', 'Anyone in a chat I’ve accepted', 'Strangers can never call you before you accept their request.'],
+              ['connections', 'Only people I work with', 'People on your projects, and people you’ve added to your network.'],
+              ['off', 'No one', 'Calls to you won’t ring. You can still call others.'],
+            ]
+              .map(([v, l, h]) => `<label class="priv-opt"><input type="radio" name="call_policy" value="${v}" ${user.call_policy === v ? 'checked' : ''}><span><strong>${l}</strong><span class="hint">${h}</span></span></label>`)
+              .join('')}
+          </fieldset>
+        </form>
+        <h3 class="label mt-16">Blocked</h3>
+        <div id="blocked-list" class="mt-8"><div class="skeleton" style="height:40px"></div></div>
+      </section>
       <section class="panel" id="plan-panel">
         <div class="row between gap-12"><h2 class="h3" style="margin:0">Plan</h2><a class="btn btn-light btn-sm" href="/pricing.html">See plans</a></div>
         <div id="plan-body" class="mt-12"><div class="skeleton" style="height:64px"></div></div>
@@ -87,7 +112,46 @@ function render() {
   bind();
 }
 
+async function loadBlocked() {
+  const box = $('#blocked-list');
+  if (!box) return;
+  try {
+    const { blocked } = await api.get('/blocks');
+    box.innerHTML = blocked.length
+      ? blocked
+          .map(
+            (u) => `<div class="row between gap-12 blocked-row">${avatar(u, 'sm')}<span class="grow small"><strong>${esc(u.name)}</strong> <span class="muted">@${esc(u.handle)}</span></span>
+              <button class="btn btn-light btn-sm" data-unblock="${u.id}">Unblock</button></div>`
+          )
+          .join('')
+      : '<p class="tiny muted">You haven’t blocked anyone. Block someone from a chat’s details.</p>';
+    box.querySelectorAll('[data-unblock]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        try {
+          await api.del(`/users/${b.dataset.unblock}/block`);
+          toast('Unblocked');
+          loadBlocked();
+        } catch (e) {
+          handleError(e);
+        }
+      })
+    );
+  } catch (e) {
+    box.innerHTML = '';
+  }
+}
+
 function bind() {
+  loadBlocked();
+  $('#privacy-form').addEventListener('change', async (e) => {
+    try {
+      ({ user } = await api.patch('/auth/me', { [e.target.name]: e.target.value }));
+      toast('Privacy updated');
+    } catch (err) {
+      handleError(err);
+    }
+  });
+  if (location.hash === '#privacy') setTimeout(() => $('#privacy').scrollIntoView({ block: 'start' }), 50);
   document.querySelectorAll('input[name="theme"]').forEach((r) => r.addEventListener('change', () => window.AtelierTheme?.set(r.value)));
   window.addEventListener('themechange', () =>
     document.querySelectorAll('input[name="theme"]').forEach((r) => (r.checked = r.value === window.AtelierTheme?.get()))

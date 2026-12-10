@@ -348,7 +348,29 @@ CREATE TABLE IF NOT EXISTS message_stars (
   PRIMARY KEY (user_id, message_id)
 );
 CREATE INDEX IF NOT EXISTS idx_message_stars_msg ON message_stars(message_id);
+-- Blocking: the blocked person can't message or call you, and can't start a new chat.
+CREATE TABLE IF NOT EXISTS user_blocks (
+  blocker_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  blocked_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT DEFAULT (datetime('now')),
+  PRIMARY KEY (blocker_id, blocked_id)
+);
+CREATE TABLE IF NOT EXISTS user_reports (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  reporter_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  reported_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  conversation_id INTEGER,
+  reason TEXT DEFAULT '',
+  created_at TEXT DEFAULT (datetime('now'))
+);
 `);
+// Message requests: a chat a stranger starts waits in the other person's Requests until they accept.
+addColumn('conversations', 'status', "TEXT DEFAULT ''"); // '' accepted | request | declined
+addColumn('conversations', 'requested_to', 'INTEGER');
+// Who can reach you. dm_policy: requests (strangers land in Requests) | connections (only people you know).
+// call_policy: chats (anyone in a chat you've accepted) | connections (people you work with) | off.
+addColumn('users', 'dm_policy', "TEXT DEFAULT 'requests'");
+addColumn('users', 'call_policy', "TEXT DEFAULT 'chats'");
 
 // Someone joining a chat only counts for messages sent after they joined.
 db.exec(`CREATE TRIGGER IF NOT EXISTS receipts_on_join AFTER INSERT ON conversation_members BEGIN

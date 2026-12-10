@@ -5,6 +5,7 @@ const { requireAuth, publicUser } = require('../auth');
 const { route, httpError, clean, userBrief, projectStats, isMember, notify } = require('../helpers');
 const { workOut } = require('./works');
 const { talentFilter } = require('../talent');
+const safety = require('../safety');
 
 const router = express.Router();
 
@@ -226,7 +227,13 @@ function convSummary(c, uid) {
     const d = Math.round(JSON.parse(last.meta || '{}').duration || 0);
     last.body = `🎤 Voice message${d ? ` (${Math.floor(d / 60)}:${String(d % 60).padStart(2, '0')})` : ''}`;
   }
+  if (last && last.kind === 'call') {
+    const cm = JSON.parse(last.meta || '{}');
+    last.body = `${cm.video ? '📹 Video call' : '📞 Voice call'}${cm.status === 'missed' ? ' · missed' : cm.status === 'declined' ? ' · declined' : ''}`;
+  }
   const project = c.project_id ? db.prepare('SELECT id, name, color, owner_id, cover_url FROM projects WHERE id = ?').get(c.project_id) : null;
+  const incoming = (c.status === 'request' || c.status === 'declined') && c.requested_to === uid;
+  const dmOther = !c.project_id && others.length === 1 ? others[0] : null;
   return {
     id: c.id,
     title: c.title || (others[0] ? others[0].name : 'Just you'),
@@ -243,7 +250,12 @@ function convSummary(c, uid) {
     other: others[0] || null,
     last,
     unread,
-    receipts: receiptsFor(c.id, uid),
+    receipts: incoming ? null : receiptsFor(c.id, uid),
+    // Message requests and blocking (direct chats).
+    status: c.status || '',
+    request: c.status === 'request' || c.status === 'declined' ? { incoming, declined: c.status === 'declined' } : null,
+    blocked: dmOther ? { by_me: safety.iBlocked(uid, dmOther.id), by_them: safety.iBlocked(dmOther.id, uid) } : null,
+    can_call: !c.status && c.kind !== 'announcements' && others.length > 0 && !(dmOther && safety.isBlocked(uid, dmOther.id)),
   };
 }
 
@@ -276,9 +288,10 @@ router.get(
       .prepare(
         `SELECT c.*, (SELECT MAX(created_at) FROM messages WHERE conversation_id = c.id) AS last_at
          FROM conversations c JOIN conversation_members cm ON cm.conversation_id = c.id
-         WHERE cm.user_id = ? ORDER BY last_at DESC NULLS LAST, c.id DESC`
+         WHERE cm.user_id = @me AND NOT (c.status = 'declined' AND c.requested_to = @me)
+         ORDER BY last_at DESC NULLS LAST, c.id DESC`
       )
-      .all(req.user.id);
+      .all({ me: req.user.id });
     markDelivered(req.user.id);
     res.json({ conversations: rows.map((c) => convSummary(c, req.user.id)) });
   })
@@ -301,14 +314,104 @@ router.post(
       )
       .get(req.user.id, other.id);
     if (existing) return res.json({ id: existing.id });
-    const info = db.prepare('INSERT INTO conversations (title) VALUES (?)').run('');
+    const status = safety.statusForNewChat(req.user.id, other.id);
+    const info = db
+      .prepare('INSERT INTO conversations (title, status, requested_to, created_by) VALUES (?, ?, ?, ?)')
+      .run('', status, status ? other.id : null, req.user.id);
     db.prepare('INSERT INTO conversation_members (conversation_id, user_id) VALUES (?, ?), (?, ?)').run(
       info.lastInsertRowid,
       req.user.id,
       info.lastInsertRowid,
       other.id
     );
-    res.status(201).json({ id: info.lastInsertRowid });
+    res.status(201).json({ id: info.lastInsertRowid, request: !!status });
+  })
+);
+
+// ---- Message requests, blocking and reporting ----
+function incomingRequest(req) {
+  const c = assertInConv(req.params.id, req.user.id);
+  if (!(c.status === 'request' || c.status === 'declined') || c.requested_to !== req.user.id) throw httpError(400, 'This isn’t a message request.');
+  return c;
+}
+router.post(
+  '/conversations/:id/accept',
+  requireAuth,
+  route((req, res) => {
+    const c = incomingRequest(req);
+    db.prepare("UPDATE conversations SET status = '' WHERE id = ?").run(c.id);
+    markRead(c.id, req.user.id);
+    res.json({ conversation: convSummary(db.prepare('SELECT * FROM conversations WHERE id = ?').get(c.id), req.user.id) });
+  })
+);
+// Deleting a request hides it from you; the sender isn't told, and can't send more than the limit.
+router.post(
+  '/conversations/:id/decline',
+  requireAuth,
+  route((req, res) => {
+    const c = incomingRequest(req);
+    db.prepare("UPDATE conversations SET status = 'declined' WHERE id = ?").run(c.id);
+    res.json({ ok: true });
+  })
+);
+const userById = (id) => {
+  const u = db.prepare('SELECT id, name, handle FROM users WHERE id = ?').get(Number(id));
+  if (!u) throw httpError(404, 'Creator not found.');
+  return u;
+};
+router.get(
+  '/blocks',
+  requireAuth,
+  route((req, res) => {
+    const rows = db
+      .prepare(
+        `SELECT u.id, u.name, u.handle, u.title, u.avatar_url, u.avatar_color, b.created_at FROM user_blocks b
+         JOIN users u ON u.id = b.blocked_id WHERE b.blocker_id = ? ORDER BY b.created_at DESC`
+      )
+      .all(req.user.id);
+    res.json({ blocked: rows });
+  })
+);
+router.post(
+  '/users/:id/block',
+  requireAuth,
+  route((req, res) => {
+    const u = userById(req.params.id);
+    if (u.id === req.user.id) throw httpError(400, 'You can’t block yourself.');
+    db.prepare('INSERT OR IGNORE INTO user_blocks (blocker_id, blocked_id) VALUES (?, ?)').run(req.user.id, u.id);
+    // A pending request from them goes away too.
+    db.prepare(
+      `UPDATE conversations SET status = 'declined' WHERE status = 'request' AND requested_to = ? AND created_by = ?`
+    ).run(req.user.id, u.id);
+    res.json({ blocked: true });
+  })
+);
+router.delete(
+  '/users/:id/block',
+  requireAuth,
+  route((req, res) => {
+    db.prepare('DELETE FROM user_blocks WHERE blocker_id = ? AND blocked_id = ?').run(req.user.id, Number(req.params.id));
+    res.json({ blocked: false });
+  })
+);
+// Report sends the chat to us to review, and blocks them.
+router.post(
+  '/conversations/:id/report',
+  requireAuth,
+  route((req, res) => {
+    const c = assertInConv(req.params.id, req.user.id);
+    const other = db.prepare('SELECT user_id FROM conversation_members WHERE conversation_id = ? AND user_id != ?').all(c.id, req.user.id);
+    if (c.project_id || other.length !== 1) throw httpError(400, 'You can report people from your direct chats.');
+    const them = other[0].user_id;
+    db.prepare('INSERT INTO user_reports (reporter_id, reported_id, conversation_id, reason) VALUES (?, ?, ?, ?)').run(
+      req.user.id,
+      them,
+      c.id,
+      clean(req.body.reason, 500)
+    );
+    db.prepare('INSERT OR IGNORE INTO user_blocks (blocker_id, blocked_id) VALUES (?, ?)').run(req.user.id, them);
+    if (c.requested_to === req.user.id) db.prepare("UPDATE conversations SET status = 'declined' WHERE id = ?").run(c.id);
+    res.json({ ok: true });
   })
 );
 
@@ -342,9 +445,10 @@ router.get(
           )
           .all(c.id);
     // Mark read only when something was actually seen, so quiet polling doesn't write to the database.
-    if (!after || msgs.length) markRead(c.id, req.user.id);
+    const pending = (c.status === 'request' || c.status === 'declined') && c.requested_to === req.user.id;
+    if ((!after || msgs.length) && !pending) markRead(c.id, req.user.id);
     // Polling also brings the latest ticks for your own messages.
-    const extra = { receipts: receiptsFor(c.id, req.user.id), pins: pinsFor(c.id) };
+    const extra = { receipts: receiptsFor(c.id, req.user.id), pins: pinsFor(c.id), active_call: require('../calls').activeCallFor(c.id) };
     if (after) return res.json({ messages: msgs, ...extra });
     const starred = db
       .prepare('SELECT s.message_id id FROM message_stars s JOIN messages m ON m.id = s.message_id WHERE s.user_id = ? AND m.conversation_id = ?')
@@ -381,6 +485,7 @@ router.post(
             }
       );
     } else if (!body) throw httpError(400, 'Message is empty.');
+    if (safety.assertCanSend(c, req.user.id, kind) === 'accept') db.prepare("UPDATE conversations SET status = '' WHERE id = ?").run(c.id);
     const info = db
       .prepare('INSERT INTO messages (conversation_id, user_id, body, kind, media_url, meta) VALUES (?, ?, ?, ?, ?, ?)')
       .run(c.id, req.user.id, body, kind, media, meta);
@@ -661,10 +766,15 @@ router.get(
     const msgs = db
       .prepare(
         `SELECT COUNT(*) c FROM messages m JOIN conversation_members cm ON cm.conversation_id = m.conversation_id
-         WHERE cm.user_id = ? AND m.user_id != ? AND m.created_at > cm.last_read_at`
+         JOIN conversations c ON c.id = m.conversation_id
+         WHERE cm.user_id = ? AND m.user_id != ? AND m.created_at > cm.last_read_at
+           AND NOT (c.status IN ('request', 'declined') AND c.requested_to = cm.user_id)`
       )
       .get(req.user.id, req.user.id).c;
-    res.json({ notifications: rows.map((n) => ({ ...n, is_read: !!n.is_read })), unread, unread_messages: msgs });
+    const requests = db
+      .prepare("SELECT COUNT(*) c FROM conversations WHERE status = 'request' AND requested_to = ?")
+      .get(req.user.id).c;
+    res.json({ notifications: rows.map((n) => ({ ...n, is_read: !!n.is_read })), unread, unread_messages: msgs, message_requests: requests });
   })
 );
 

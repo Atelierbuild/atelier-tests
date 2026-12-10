@@ -265,3 +265,14 @@
 .danger-zone {
   border-color: color-mix(in srgb, #ef4444 35%, var(--border));
 }
+
+/* Privacy */
+.priv-set { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.priv-set legend { margin-bottom: 8px; }
+.priv-opt { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; cursor: pointer; }
+.priv-opt:has(input:checked) { border-color: var(--text); }
+.priv-opt input { margin-top: 3px; accent-color: var(--text); }
+.priv-opt > span { display: flex; flex-direction: column; gap: 2px; }
+.priv-opt strong { font-size: 14px; font-weight: 600; }
+.blocked-row { padding: 6px 0; align-items: center; }
+.blocked-row .grow { flex: 1; }

@@ -35,7 +35,8 @@ fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 app.disable('x-powered-by');
 // Render (and most hosts) put a proxy in front: trust it so req.ip is the visitor's address.
 app.set('trust proxy', process.env.TRUST_PROXY ? Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY : 1);
-app.use(compression());
+// The live event stream must not be buffered by compression.
+app.use(compression({ filter: (req, res) => req.path !== '/api/events' && compression.filter(req, res) }));
 app.use(security.headers);
 app.use(express.json({ limit: '3mb' }));
 app.use(cookieParser());
@@ -107,6 +108,7 @@ app.use('/api', require('./routes/spring'));
 app.use('/api', require('./routes/storm'));
 app.use('/api', require('./routes/works').router);
 app.use('/api', require('./routes/talent'));
+app.use('/api', security.limit('calls', 400, 60 * 1000), require('./calls').router);
 
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found.' }));
 

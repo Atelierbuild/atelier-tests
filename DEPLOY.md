@@ -122,3 +122,13 @@ pages slowing down at busy times, or CPU in Render's metrics staying high. In or
 2. **Uploads to object storage** (Cloudflare R2) so images are served from a CDN and the disk only holds the database.
 3. **Postgres + several servers.** Needed for millions of users. The rate limiter (`server/security.js`)
    and sessions are written so they can move to shared storage (Redis/Postgres) at that point.
+
+## Calls on mobile data (call relay)
+
+Voice and video calls connect browsers directly. On mobile data and some office networks they can't
+reach each other, so install the relay once on the Oracle server:
+
+    sudo bash /opt/atelier/scripts/oracle-turn.sh atelier.atlcandela.name.ng
+
+Then add three ingress rules to the subnet's security list in Oracle Cloud (source 0.0.0.0/0):
+UDP 3478, TCP 3478, and UDP 49160-49200.

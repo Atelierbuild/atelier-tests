@@ -102,8 +102,10 @@ router.post('/logout', (req, res) => {
   res.json({ ok: true });
 });
 
+// Your own account also carries who can message and call you.
+const meOut = (u) => u && { ...publicUser(u), dm_policy: u.dm_policy || 'requests', call_policy: u.call_policy || 'chats' };
 router.get('/me', (req, res) => {
-  res.json({ user: publicUser(req.user) });
+  res.json({ user: meOut(req.user) });
 });
 
 router.patch(
@@ -129,6 +131,8 @@ router.patch(
       if (w && !/^https?:\/\/[^\s]+\.[^\s]+/i.test(w)) throw httpError(400, 'That website doesn’t look right.');
       updates.website = w;
     }
+    if (['requests', 'connections'].includes(req.body.dm_policy)) updates.dm_policy = req.body.dm_policy;
+    if (['chats', 'connections', 'off'].includes(req.body.call_policy)) updates.call_policy = req.body.call_policy;
     if (updates.name === '') throw httpError(400, 'Name cannot be empty.');
     const keys = Object.keys(updates);
     if (keys.length) {
@@ -137,7 +141,7 @@ router.patch(
         id: req.user.id,
       });
     }
-    res.json({ user: publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id)) });
+    res.json({ user: meOut(db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id)) });
   })
 );
 

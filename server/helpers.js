@@ -83,6 +83,8 @@ function notify(userId, text, link = '') {
     text,
     link
   );
+  // Also to their phone, if they've turned notifications on.
+  require('./push').onNotify(userId, text, link);
 }
 
 function clean(str, max = 2000) {

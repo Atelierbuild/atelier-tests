@@ -494,6 +494,8 @@ router.post(
       .prepare('SELECT m.*, u.name, u.avatar_url, u.avatar_color FROM messages m JOIN users u ON u.id = m.user_id WHERE m.id = ?')
       .get(info.lastInsertRowid);
     res.status(201).json({ message: m });
+    // Everyone else in the chat gets it on their phone (unless they're looking at Atelier).
+    require('../push').onMessage(c.id, m);
   })
 );
 

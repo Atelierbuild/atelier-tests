@@ -109,6 +109,7 @@ app.use('/api', require('./routes/storm'));
 app.use('/api', require('./routes/works').router);
 app.use('/api', require('./routes/talent'));
 app.use('/api', security.limit('calls', 400, 60 * 1000), require('./calls').router);
+app.use('/api', require('./routes/push'));
 
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found.' }));
 

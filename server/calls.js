@@ -13,6 +13,7 @@ const db = require('./db');
 const { requireAuth } = require('./auth');
 const { route, httpError } = require('./helpers');
 const safety = require('./safety');
+const push = require('./push');
 
 const RING_MS = 40 * 1000;
 const MAX_IN_CALL = 8;
@@ -95,6 +96,7 @@ function logCall(call, status) {
 function endCall(call, status = 'missed') {
   if (!calls.has(call.id)) return;
   clearTimeout(call.ringTimer);
+  if (call.ringing.size) push.onCallMissed(call, [...call.ringing], userLite(call.from));
   calls.delete(call.id);
   byConv.delete(call.convId);
   broadcast(call, 'call-end', { call_id: call.id, reason: status });
@@ -136,6 +138,8 @@ router.get('/events', requireAuth, (req, res) => {
   const uid = req.user.id;
   if (!streams.has(uid)) streams.set(uid, new Set());
   streams.get(uid).add(res);
+  const tab = String(req.query.tab || '').slice(0, 40);
+  push.setVisible(uid, tab, req.query.visible === '1');
   // A call that is still ringing for you shows up when you open the app.
   for (const call of calls.values()) {
     if (call.ringing.has(uid)) send(uid, 'call-ring', { ...publicCall(call), title: convTitle(db.prepare('SELECT * FROM conversations WHERE id = ?').get(call.convId), uid) });
@@ -143,6 +147,7 @@ router.get('/events', requireAuth, (req, res) => {
   const ping = setInterval(() => res.write(': ping\n\n'), 25000);
   req.on('close', () => {
     clearInterval(ping);
+    push.dropTab(uid, tab);
     const set = streams.get(uid);
     if (!set) return;
     set.delete(res);
@@ -154,6 +159,12 @@ router.get('/events', requireAuth, (req, res) => {
       for (const call of [...calls.values()]) if (call.participants.has(uid)) leave(call, uid);
     }, 15000);
   });
+});
+
+// Is this tab on screen? (We don't push about what you're already looking at.)
+router.post('/presence', requireAuth, (req, res) => {
+  push.setVisible(req.user.id, String(req.body.tab || '').slice(0, 40), !!req.body.visible);
+  res.json({ ok: true });
 });
 
 router.post(
@@ -193,9 +204,12 @@ router.post(
     calls.set(call.id, call);
     byConv.set(c.id, call.id);
     for (const to of ring) send(to, 'call-ring', { ...publicCall(call), title: convTitle(c, to) });
+    // Phones with Atelier closed get a push that rings until it's answered or missed.
+    push.onCallRing(call, ring, userLite(uid));
     call.ringTimer = setTimeout(() => {
       // Nobody picked up: stop ringing. In a group, a call someone joined carries on.
       for (const to of call.ringing) send(to, 'call-end', { call_id: call.id, reason: 'missed' });
+      push.onCallMissed(call, [...call.ringing], userLite(call.from));
       call.ringing.clear();
       broadcast(call, 'call-update', publicCall(call));
       maybeEnd(call);

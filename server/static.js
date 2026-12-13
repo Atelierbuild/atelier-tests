@@ -23,6 +23,18 @@ function walk(dir, out = []) {
 // Pages safe to fully prepare in the background (they only read data). Every other page is
 // only fetched early, never run, so nothing gets marked as read or counted as a view by a hover.
 const PRERENDER = ['/', '/index.html', '/projects.html', '/gallery.html', '/discover.html', '/help.html', '/pricing.html'];
+// Installable app: every page links the manifest and the home-screen icon, and tells iPhones
+// to open it full screen when it's added to the Home Screen.
+const APP_TAGS = [
+  '<link rel="manifest" href="/manifest.webmanifest">',
+  '<link rel="apple-touch-icon" href="/assets/app/apple-touch-icon.png">',
+  '<meta name="apple-mobile-web-app-capable" content="yes">',
+  '<meta name="mobile-web-app-capable" content="yes">',
+  '<meta name="apple-mobile-web-app-title" content="Atelier">',
+  '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">',
+  // Register the service worker from every page, signed in or not, once the page has loaded.
+  "<script>if('serviceWorker' in navigator)addEventListener('load',function(){navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(function(){})})</script>",
+].join('\n    ');
 const SPECULATION = JSON.stringify({
   prerender: [{ where: { or: PRERENDER.map((p) => ({ href_matches: p })) }, eagerness: 'moderate' }],
   prefetch: [{ where: { and: [{ href_matches: '/*.html' }, { not: { href_matches: '/login.html' } }] }, eagerness: 'moderate' }],
@@ -72,7 +84,7 @@ function createStatic(CLIENT_DIR) {
       const entry = path.join(CLIENT_DIR, m[1].slice(prefix.length));
       for (const d of closure(entry)) preloads.push(`<link rel="modulepreload" href="${toUrl(d)}">`);
     }
-    const extra = [...new Set(preloads)].join('\n    ') + `\n    <script type="speculationrules">${SPECULATION}</script>`;
+    const extra = [...new Set(preloads)].join('\n    ') + `\n    <script type="speculationrules">${SPECULATION}</script>` + `\n    ${APP_TAGS}`;
     html = html.replace('</head>', `    ${extra}\n  </head>`);
     pages.set(file, html);
     return html;
@@ -86,6 +98,18 @@ function createStatic(CLIENT_DIR) {
   }
 
   const router = express.Router();
+  // The service worker must live at the root and change with every deploy.
+  const swSource = fs.readFileSync(path.join(CLIENT_DIR, 'sw.js'), 'utf8').replace('__ATELIER_VERSION__', VERSION);
+  router.get('/sw.js', (req, res) => {
+    res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.send(swSource);
+  });
+  router.get('/manifest.webmanifest', (req, res, next) => {
+    res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.sendFile(path.join(CLIENT_DIR, 'manifest.webmanifest'), (err) => err && next(err));
+  });
   // Versioned files: whatever version is asked for, the current file is served.
   router.use(
     '/v/:version',

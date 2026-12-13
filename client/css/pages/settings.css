@@ -276,3 +276,11 @@
 .priv-opt strong { font-size: 14px; font-weight: 600; }
 .blocked-row { padding: 6px 0; align-items: center; }
 .blocked-row .grow { flex: 1; }
+
+/* Notifications on this device */
+.push-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px; border: 1px solid var(--border); border-radius: 14px; }
+.push-row .grow { flex: 1; min-width: 180px; display: flex; flex-direction: column; gap: 2px; }
+.push-row strong { font-size: 14px; }
+.push-row .grow > span { font-size: 12.5px; color: var(--text-muted); line-height: 1.45; }
+.push-ic { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 12px; background: var(--surface-2); color: var(--text-muted); }
+.push-ic.on { color: #fff; background: #22c55e; }

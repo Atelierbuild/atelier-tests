@@ -103,7 +103,14 @@ router.post('/logout', (req, res) => {
 });
 
 // Your own account also carries who can message and call you.
-const meOut = (u) => u && { ...publicUser(u), dm_policy: u.dm_policy || 'requests', call_policy: u.call_policy || 'chats' };
+const meOut = (u) =>
+  u && {
+    ...publicUser(u),
+    dm_policy: u.dm_policy || 'requests',
+    call_policy: u.call_policy || 'chats',
+    notify_messages: u.notify_messages !== 0,
+    notify_activity: u.notify_activity !== 0,
+  };
 router.get('/me', (req, res) => {
   res.json({ user: meOut(req.user) });
 });
@@ -133,6 +140,8 @@ router.patch(
     }
     if (['requests', 'connections'].includes(req.body.dm_policy)) updates.dm_policy = req.body.dm_policy;
     if (['chats', 'connections', 'off'].includes(req.body.call_policy)) updates.call_policy = req.body.call_policy;
+    if (typeof req.body.notify_messages === 'boolean') updates.notify_messages = req.body.notify_messages ? 1 : 0;
+    if (typeof req.body.notify_activity === 'boolean') updates.notify_activity = req.body.notify_activity ? 1 : 0;
     if (updates.name === '') throw httpError(400, 'Name cannot be empty.');
     const keys = Object.keys(updates);
     if (keys.length) {

@@ -14,9 +14,16 @@ let current = null; // the call you're in
 const ringing = new Map(); // callId -> incoming call card
 
 // ---------- Live events ----------
+// Each tab tells the server whether it's on screen, so your phone isn't buzzed about
+// something you're already looking at.
+const TAB = Math.random().toString(36).slice(2, 10);
+const visible = () => (document.visibilityState === 'visible' ? 1 : 0);
+document.addEventListener('visibilitychange', () => {
+  if (es) api.post('/presence', { tab: TAB, visible: !!visible() }).catch(() => {});
+});
 function connect() {
   if (es || !window.EventSource) return;
-  es = new EventSource('/api/events');
+  es = new EventSource(`/api/events?tab=${TAB}&visible=${visible()}`);
   const on = (type, fn) => es.addEventListener(type, (e) => {
     let data = {};
     try {

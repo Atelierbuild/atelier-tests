@@ -2,6 +2,7 @@ import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { mountShell } from '../layout.js';
 import { $, esc, avatar, toast, handleError, openModal } from '../ui.js';
+import { pushState, enablePush, disablePush, isIOS, isStandalone, showIOSGuide, canInstallNow, installNow } from '../pwa.js';
 
 let user = await mountShell({ crumbs: '<span class="current">Settings</span>' });
 // The form needs your latest details, not the copy remembered for drawing the sidebar.
@@ -48,6 +49,17 @@ function render() {
               <span class="theme-swatch ${v}" aria-hidden="true"><i></i><i></i><i></i></span><span class="theme-label">${l}</span></label>`)
             .join('')}
         </div>
+      </section>
+      <section class="panel" id="notifications">
+        <h2 class="h3">Notifications</h2>
+        <p class="tiny muted" style="margin:-6px 0 14px">Messages, calls and project updates on this device, even when Atelier is closed.</p>
+        <div id="push-device" class="push-device"><div class="skeleton" style="height:56px"></div></div>
+        <form id="notify-form" class="stack gap-8 mt-16">
+          <label class="row gap-8 small"><input type="checkbox" name="notify_messages" ${user.notify_messages !== false ? 'checked' : ''}> Messages in your chats and projects</label>
+          <label class="row gap-8 small"><input type="checkbox" name="notify_activity" ${user.notify_activity !== false ? 'checked' : ''}> Project updates: invites, tasks and approvals</label>
+          <p class="tiny muted">Calls always ring. You won’t be notified about a chat you have open.</p>
+        </form>
+        <div id="app-install" class="mt-16"></div>
       </section>
       <section class="panel" id="privacy">
         <h2 class="h3">Privacy</h2>
@@ -141,8 +153,70 @@ async function loadBlocked() {
   }
 }
 
+// This device: notifications on or off, and installing the app.
+async function renderPush() {
+  const box = $('#push-device');
+  if (!box) return;
+  const state = await pushState();
+  const row = (title, text, btn) => `<div class="push-row"><span class="push-ic${state === 'on' ? ' on' : ''}">${icon('bell')}</span><span class="grow"><strong>${title}</strong><span>${text}</span></span>${btn}</div>`;
+  box.innerHTML =
+    state === 'on'
+      ? row('On for this device', 'Messages and calls will reach you here.', `<button type="button" class="btn btn-light btn-sm" id="push-test">Send a test</button><button type="button" class="btn btn-ghost btn-sm" id="push-off">Turn off</button>`)
+      : state === 'off'
+        ? row('Off on this device', 'Turn on to get messages and calls when Atelier is closed.', `<button type="button" class="btn btn-dark btn-sm" id="push-on">Turn on</button>`)
+        : state === 'blocked'
+          ? row('Blocked', 'Notifications are blocked for Atelier. Allow them in your browser’s site settings (or your phone’s Settings), then come back.', '')
+          : state === 'ios-install-first'
+            ? row('Add Atelier to your Home Screen first', 'On iPhone, notifications work once Atelier is on your Home Screen.', `<button type="button" class="btn btn-dark btn-sm" id="push-ios">Show me how</button>`)
+            : row('Not available here', 'This browser can’t show notifications. Try Chrome, Edge, Firefox or Safari.', '');
+  $('#push-on')?.addEventListener('click', async (e) => {
+    e.currentTarget.disabled = true;
+    try {
+      await enablePush();
+      toast('Notifications are on');
+    } catch (err) {
+      toast(err.message);
+    }
+    renderPush();
+  });
+  $('#push-off')?.addEventListener('click', async () => {
+    await disablePush();
+    toast('Notifications are off on this device');
+    renderPush();
+  });
+  $('#push-test')?.addEventListener('click', async () => {
+    try {
+      const { sent } = await api.post('/push/test');
+      toast(sent ? 'Test sent. It should appear in a moment.' : 'Couldn’t reach this device. Try turning notifications off and on.');
+    } catch (err) {
+      handleError(err);
+    }
+  });
+  $('#push-ios')?.addEventListener('click', showIOSGuide);
+
+  const app = $('#app-install');
+  if (!app) return;
+  if (isStandalone()) app.innerHTML = `<p class="tiny muted">${icon('check', 'icon-sm')} You’re using the Atelier app.</p>`;
+  else if (isIOS) app.innerHTML = `<button type="button" class="btn btn-light btn-sm" id="install-ios">${icon('download', 'icon-sm')} Add Atelier to your Home Screen</button>`;
+  else if (canInstallNow()) app.innerHTML = `<button type="button" class="btn btn-light btn-sm" id="install-app">${icon('download', 'icon-sm')} Install the Atelier app</button>`;
+  else app.innerHTML = '';
+  $('#install-ios')?.addEventListener('click', showIOSGuide);
+  $('#install-app')?.addEventListener('click', async () => (await installNow()) && renderPush());
+}
+window.addEventListener('atelier:installable', () => renderPush());
+
 function bind() {
   loadBlocked();
+  renderPush();
+  $('#notify-form').addEventListener('change', async (e) => {
+    try {
+      ({ user } = await api.patch('/auth/me', { [e.target.name]: e.target.checked }));
+      toast('Saved');
+    } catch (err) {
+      handleError(err);
+    }
+  });
+  if (location.hash === '#notifications') setTimeout(() => $('#notifications').scrollIntoView({ block: 'start' }), 50);
   $('#privacy-form').addEventListener('change', async (e) => {
     try {
       ({ user } = await api.patch('/auth/me', { [e.target.name]: e.target.value }));

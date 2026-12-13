@@ -120,6 +120,11 @@ function renderSidebar(active) {
   if (!sb) return;
   sb.setAttribute('aria-label', 'Main navigation');
   sb.innerHTML = `
+    ${
+      currentUser
+        ? `<a class="sb-me" href="/profile.html?u=${esc(currentUser.handle)}">${avatar(currentUser)}<span class="grow"><strong>${esc(currentUser.name)}</strong><span>View profile</span></span>${icon('chevronRight', 'icon-sm')}</a>`
+        : ''
+    }
     <div class="sb-top">
       <a class="brand" href="/" aria-label="Atelier home">${LOGO_SVG}<span>Atelier</span></a>
       <button class="icon-btn" id="rail-toggle" aria-label="Collapse sidebar" data-tip="Toggle sidebar">${icon('sidebar')}</button>
@@ -195,7 +200,8 @@ function renderTopbar({ crumbs, search, actions, offer }) {
   if (!tb) return;
   const offerHidden = localStorage.getItem('atelier.offer.dismissed') === '1';
   tb.innerHTML = `
-    <button class="icon-btn mobile-menu-btn" id="mobile-menu" aria-label="Open menu">${icon('menu')}</button>
+    <button class="icon-btn mobile-menu-btn${currentUser ? ' has-me' : ''}" id="mobile-menu" aria-label="Open menu">${icon('menu')}</button>
+    ${currentUser ? `<button class="m-me" id="m-me" aria-label="Open menu">${avatar(currentUser)}</button>` : ''}
     <div class="crumbs">${crumbs}</div>
     ${
       offer && !offerHidden && !(currentUser && currentUser.plan === 'plus')
@@ -206,6 +212,12 @@ function renderTopbar({ crumbs, search, actions, offer }) {
     ${search ? `<button class="topbar-search" id="topbar-search">${icon('search', 'icon-sm')}<span>Search, navigate, or create anything</span><span class="kbd">⌘K</span></button>` : ''}
     <div class="topbar-right">
       ${actions}
+      ${
+        currentUser
+          ? `<button class="icon-btn m-only" id="m-search" aria-label="Search">${icon('search')}</button>
+             <button class="icon-btn m-only" id="m-bell" aria-label="Notifications">${icon('bell')}<span class="badge" data-badge="notifs" hidden></span></button>`
+          : ''
+      }
       <a class="pricing-link" href="/pricing.html">Pricing</a>
       ${
         currentUser
@@ -221,9 +233,12 @@ function renderTopbar({ crumbs, search, actions, offer }) {
   });
   $('#invite-btn')?.addEventListener('click', openInvite);
   $('#mobile-menu').addEventListener('click', () => $('#app').classList.add('nav-open'));
+  $('#m-me')?.addEventListener('click', () => $('#app').classList.add('nav-open'));
+  $('#m-search')?.addEventListener('click', openPalette);
+  $('#m-bell')?.addEventListener('click', (e) => openNotifications(e.currentTarget));
   document.addEventListener('mousedown', (e) => {
     const app = $('#app');
-    if (app.classList.contains('nav-open') && !e.target.closest('#sidebar') && !e.target.closest('#mobile-menu')) app.classList.remove('nav-open');
+    if (app.classList.contains('nav-open') && !e.target.closest('#sidebar') && !e.target.closest('#mobile-menu') && !e.target.closest('#m-me')) app.classList.remove('nav-open');
   });
   const s = $('#topbar-search');
   s && s.addEventListener('click', openPalette);
@@ -334,7 +349,53 @@ function renderTabbar(active) {
       tab('discover', '/discover.html', 'compass', 'Explore') +
       tab('spring', '/spring.html', 'cap', 'Spring') +
       `<a class="tb-item tb-join" href="/login.html?mode=signup">${icon('plus')}<span>Join</span></a>`;
-  $('#tb-create')?.addEventListener('click', (e) => openCreateMenu(e.currentTarget, 'tb-menu'));
+  bar.insertAdjacentHTML('afterbegin', '<span class="tb-pill" aria-hidden="true"></span>');
+  placePill(bar);
+  $('#tb-create')?.addEventListener('click', (e) => {
+    navigator.vibrate?.(8);
+    openCreateMenu(e.currentTarget, 'tb-menu');
+  });
+  bar.addEventListener('click', (e) => {
+    const t = e.target.closest('.tb-item');
+    if (!t || t.classList.contains('active')) return;
+    // Move the highlight straight away, so the tap feels answered before the next page loads.
+    bar.querySelectorAll('.tb-item').forEach((x) => x.classList.toggle('active', x === t));
+    placePill(bar);
+  });
+  if (!window.__tabbarScroll) {
+    window.__tabbarScroll = true;
+    let lastY = window.scrollY;
+    let acc = 0;
+    window.addEventListener(
+      'scroll',
+      () => {
+        const y = window.scrollY;
+        const d = y - lastY;
+        lastY = y;
+        // Tuck the bar away while reading down a page; bring it back on any scroll up.
+        acc = Math.sign(d) === Math.sign(acc) ? acc + d : d;
+        const b = document.getElementById('tabbar');
+        if (!b) return;
+        if (y < 40 || acc < -12) b.classList.remove('tucked');
+        else if (acc > 24 && !document.querySelector('.modal-backdrop, .menu')) b.classList.add('tucked');
+      },
+      { passive: true }
+    );
+    window.addEventListener('resize', () => placePill(document.getElementById('tabbar')));
+  }
+}
+function placePill(bar) {
+  const pill = bar && bar.querySelector('.tb-pill');
+  const on = bar && bar.querySelector('.tb-item.active');
+  if (!pill) return;
+  if (!on) {
+    pill.style.opacity = '0';
+    return;
+  }
+  const r = on.getBoundingClientRect();
+  const br = bar.getBoundingClientRect();
+  pill.style.opacity = '';
+  pill.style.transform = `translateX(${r.left - br.left + (r.width - 56) / 2}px)`;
 }
 
 function openCreateMenu(anchor, className = '') {

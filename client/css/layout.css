@@ -1640,3 +1640,337 @@ html.in-call, html.in-call body { overflow: hidden; }
 .dm-callbar { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: #16a34a; color: #fff; font-size: 13.5px; }
 .dm-callbar .grow { flex: 1; }
 .dm-callbar button { border: 0; background: #fff; color: #15803d; font-weight: 600; border-radius: 999px; padding: 5px 14px; cursor: pointer; }
+
+/* =====================================================================
+   Phones, round two (≤ 760px only; the desktop layout is untouched).
+   - top bar: your avatar on the left (opens the drawer), search and alerts on the right
+   - a floating tab bar with a highlight that slides between tabs, tucked away while reading
+   - everything you can tap gives a small press, and pages ease in
+   ===================================================================== */
+.m-me,
+.m-only,
+.sb-me {
+  display: none;
+}
+@media (max-width: 760px) {
+  :root {
+    --tabbar-h: 64px;
+    --tabbar-gap: 10px;
+    --spring: cubic-bezier(0.32, 1.25, 0.5, 1);
+  }
+
+  /* ---- Top bar ---- */
+  .topbar {
+    gap: 4px;
+    padding: env(safe-area-inset-top) 10px 0 12px;
+    background: transparent;
+    border-bottom: 1px solid transparent;
+    transition: background 0.2s var(--ease), border-color 0.2s var(--ease);
+  }
+  .topbar.scrolled {
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+    backdrop-filter: saturate(1.6) blur(20px);
+    -webkit-backdrop-filter: saturate(1.6) blur(20px);
+    border-bottom-color: var(--border);
+  }
+  .mobile-menu-btn.has-me {
+    display: none;
+  }
+  .m-me {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 0.18s var(--spring);
+  }
+  .m-me .avatar {
+    width: 34px;
+    height: 34px;
+    font-size: 13px;
+    box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--border-strong);
+  }
+  .m-only {
+    display: inline-grid;
+    position: relative;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+  }
+  .m-only .icon {
+    width: 21px;
+    height: 21px;
+  }
+  .m-only .badge {
+    position: absolute;
+    top: 4px;
+    right: 3px;
+  }
+  .crumbs {
+    font-size: 15px;
+    font-weight: 600;
+    padding-left: 4px;
+  }
+  .crumbs > :not(:last-child) {
+    display: none !important;
+  }
+  .topbar-right {
+    gap: 2px;
+  }
+  .topbar-right > .pricing-link,
+  .topbar-right > #invite-btn,
+  .topbar-right > .icon-btn.boxed,
+  .topbar-right > .avatar-btn,
+  .offer-bar {
+    display: none !important;
+  }
+
+  /* ---- Drawer ---- */
+  .sidebar {
+    width: min(86vw, 330px);
+    border-radius: 0 26px 26px 0;
+    padding-left: 14px;
+    padding-right: 14px;
+    transition: transform 0.38s var(--spring);
+    overflow-y: auto;
+  }
+  .sb-me {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    margin: 0 0 14px;
+    border-radius: 18px;
+    background: var(--surface-2);
+    color: var(--text);
+  }
+  .sb-me .avatar {
+    width: 44px;
+    height: 44px;
+    font-size: 16px;
+  }
+  .sb-me .grow {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .sb-me strong {
+    font-size: 16px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sb-me .grow > span {
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+  .sidebar .sb-top {
+    display: none;
+  }
+  .sidebar .sb-link {
+    height: 46px;
+    font-size: 15.5px;
+    border-radius: 14px;
+  }
+  .sidebar .sb-create {
+    margin-bottom: 6px;
+  }
+  .sidebar .sb-bottom {
+    justify-content: space-between;
+    padding-top: 10px;
+  }
+  .app::after {
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
+  }
+
+  /* ---- Floating tab bar ---- */
+  .tabbar {
+    left: 12px;
+    right: 12px;
+    bottom: calc(var(--tabbar-gap) + env(safe-area-inset-bottom));
+    height: var(--tabbar-h);
+    padding: 0 4px;
+    border: 1px solid color-mix(in srgb, var(--border-strong) 70%, transparent);
+    border-radius: 24px;
+    background: color-mix(in srgb, var(--surface) 78%, transparent);
+    backdrop-filter: saturate(1.8) blur(24px);
+    -webkit-backdrop-filter: saturate(1.8) blur(24px);
+    box-shadow: 0 12px 34px -12px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.08);
+    transition: transform 0.38s var(--spring), opacity 0.25s var(--ease);
+    view-transition-name: app-tabbar;
+  }
+  .tabbar.tucked {
+    transform: translateY(calc(100% + var(--tabbar-gap) + env(safe-area-inset-bottom) + 8px));
+    opacity: 0;
+  }
+  .tb-pill {
+    position: absolute;
+    left: 0;
+    top: 8px;
+    width: 56px;
+    height: calc(100% - 16px);
+    border-radius: 16px;
+    background: color-mix(in srgb, var(--text) 9%, transparent);
+    transition: transform 0.42s var(--spring), opacity 0.2s;
+    pointer-events: none;
+    view-transition-name: tab-pill;
+  }
+  .tb-item {
+    z-index: 1;
+    gap: 2px;
+    font-size: 10px;
+    font-weight: 600;
+  }
+  .tb-item.active::before {
+    display: none;
+  }
+  .tb-item .icon {
+    width: 23px;
+    height: 23px;
+    transition: transform 0.3s var(--spring);
+  }
+  .tb-item.active .icon {
+    transform: translateY(-1px) scale(1.06);
+  }
+  .tb-item:active .icon {
+    transform: scale(0.86);
+  }
+  .tb-item .badge {
+    top: 7px;
+  }
+  .tb-create {
+    z-index: 1;
+    width: 50px;
+    height: 50px;
+    border-radius: 18px;
+    transition: transform 0.25s var(--spring), box-shadow 0.2s;
+  }
+  .tb-create .icon {
+    width: 24px;
+    height: 24px;
+    transition: transform 0.3s var(--spring);
+  }
+  .tb-create[aria-expanded='true'] .icon,
+  body:has(.menu.tb-menu) .tb-create .icon {
+    transform: rotate(45deg);
+  }
+  .tb-create:active {
+    transform: scale(0.9);
+  }
+  .menu.tb-menu {
+    bottom: calc(var(--tabbar-h) + var(--tabbar-gap) + env(safe-area-inset-bottom) + 10px);
+    border-radius: 22px;
+    transform-origin: 50% 100%;
+    animation: menuRise 0.3s var(--spring);
+  }
+  .page {
+    padding-bottom: calc(var(--tabbar-h) + var(--tabbar-gap) + env(safe-area-inset-bottom) + 28px);
+  }
+
+  /* ---- Press feedback: things you tap sink a little ---- */
+  a,
+  button,
+  [role='button'],
+  label {
+    -webkit-tap-highlight-color: transparent;
+  }
+  .btn,
+  .chip,
+  .icon-btn,
+  .pill-btn,
+  .menu-item,
+  .sb-link,
+  .m-me {
+    transition-property: transform, background-color, color, border-color, box-shadow, opacity;
+    transition-duration: 0.18s;
+    transition-timing-function: var(--spring);
+  }
+  .btn:active,
+  .chip:active,
+  .pill-btn:active,
+  .m-me:active {
+    transform: scale(0.95);
+  }
+  .icon-btn:active {
+    transform: scale(0.88);
+  }
+  .menu-item:active,
+  .sb-link:active {
+    transform: scale(0.98);
+  }
+  .card:active,
+  .proj-card:active,
+  .proj-sq:active,
+  .dossier-card:active,
+  .feature:active,
+  .work-card:active,
+  .task-card:active,
+  .tool:active,
+  .m-quick a:active,
+  .m-continue:active {
+    transform: scale(0.97);
+    transition: transform 0.16s var(--spring);
+  }
+
+  /* ---- Pages ease in ---- */
+  .page {
+    animation: pageIn 0.42s var(--ease) both;
+  }
+  .modal {
+    animation: sheetUp 0.42s var(--spring);
+  }
+  .toasts {
+    bottom: calc(var(--tabbar-h) + var(--tabbar-gap) + env(safe-area-inset-bottom) + 12px);
+  }
+  .toast {
+    animation: toastRise 0.38s var(--spring);
+  }
+}
+@keyframes toastRise {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.94);
+  }
+}
+@keyframes pageIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes menuRise {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 14px) scale(0.96);
+  }
+}
+@media (max-width: 760px) {
+  ::view-transition-group(tab-pill) {
+    animation-duration: 0.42s;
+    animation-timing-function: cubic-bezier(0.32, 1.25, 0.5, 1);
+  }
+  ::view-transition-group(app-tabbar),
+  ::view-transition-old(app-tabbar),
+  ::view-transition-new(app-tabbar) {
+    animation-duration: 0s;
+  }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
+  .page,
+  .modal,
+  .toast,
+  .menu.tb-menu {
+    animation: none;
+  }
+  .tabbar,
+  .tb-pill,
+  .sidebar {
+    transition: none;
+  }
+}

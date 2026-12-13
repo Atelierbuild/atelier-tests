@@ -128,6 +128,12 @@ export function initCanvas(stage, opts) {
        <div class="world"><svg class="edges"></svg><div class="nodes"></div><div class="pins"></div></div>
        <div class="marquee" hidden></div>
      </div>
+     <div class="m-selbar" role="toolbar" aria-label="Selected item" hidden>
+       <button type="button" data-sel="edit">${icon('edit', 'icon-sm')}<span>Edit</span></button>
+       <button type="button" data-sel="rename">${icon('type', 'icon-sm')}<span>Rename</span></button>
+       <button type="button" data-sel="duplicate">${icon('copy', 'icon-sm')}<span>Duplicate</span></button>
+       <button type="button" data-sel="delete" class="danger">${icon('trash', 'icon-sm')}<span>Delete</span></button>
+     </div>
      <div class="canvas-empty" hidden><strong>Your canvas is empty</strong>Use <b>+</b> on the left, or press P, N or S to add a card, note or sticky.</div>
      <nav class="toolbar" aria-label="Canvas tools">
        <button class="icon-btn" data-tool-add aria-label="Add" aria-haspopup="true" data-tip="Add elements & templates">${icon('plus')}</button>
@@ -288,6 +294,23 @@ export function initCanvas(stage, opts) {
     applyView();
   }
   const fit = () => fitTo(data.nodes);
+  // Phones open at a readable size: whole board if it fits, otherwise its start at ~55%+.
+  function fitPhone() {
+    const r = cv.getBoundingClientRect();
+    if (!data.nodes.length) return fitTo([]);
+    const b = bounds(data.nodes);
+    const pad = 20;
+    const fz = Math.min((r.width - pad * 2) / (b.maxX - b.minX || 1), (r.height - 190) / (b.maxY - b.minY || 1));
+    const zoom = Math.min(1, Math.max(0.55, fz));
+    const w = (b.maxX - b.minX) * zoom;
+    const h = (b.maxY - b.minY) * zoom;
+    view = {
+      zoom,
+      x: w <= r.width - pad * 2 ? (r.width - w) / 2 - b.minX * zoom : pad - b.minX * zoom,
+      y: h <= r.height - 190 ? (r.height - h) / 2 - b.minY * zoom : 80 - b.minY * zoom,
+    };
+    applyView();
+  }
   const toWorld = (clientX, clientY) => {
     const r = cv.getBoundingClientRect();
     return { x: (clientX - r.left - view.x) / view.zoom, y: (clientY - r.top - view.y) / view.zoom };
@@ -450,8 +473,23 @@ export function initCanvas(stage, opts) {
 
   // ---------- Selection ----------
   let selFrame = 0;
+  // Phones: a bar of big buttons for what's selected (no right-click or keyboard there).
+  function updateSelBar() {
+    const bar = stage.querySelector('.m-selbar');
+    if (!bar) return;
+    const typing = nodesEl.contains(document.activeElement) && document.activeElement !== nodesEl;
+    const show = isPhone() && !typing && (selected.size > 0 || !!selectedEdge);
+    bar.hidden = !show;
+    if (!show) return;
+    const one = selected.size === 1 ? byId([...selected][0]) : null;
+    const el = one && elFor(one.id);
+    bar.querySelector('[data-sel="edit"]').hidden = !(one && el && el.querySelector('textarea, .note-body, [data-item], .node-text [data-edit-title], .node-frame [data-edit-title]'));
+    bar.querySelector('[data-sel="rename"]').hidden = !(one && el && !['text', 'frame', 'sticky', 'note'].includes(one.type) && el.querySelector('[data-edit-title]'));
+    bar.querySelector('[data-sel="duplicate"]').hidden = !selected.size;
+  }
   function paintSelection() {
     nodesEl.querySelectorAll('.node').forEach((el) => el.classList.toggle('selected', selected.has(el.dataset.id)));
+    updateSelBar();
     if (opts.onSelectionChange && !selFrame)
       selFrame = requestAnimationFrame(() => {
         selFrame = 0;
@@ -477,6 +515,7 @@ export function initCanvas(stage, opts) {
     selected.clear();
     selectedEdge = id;
     paintSelection();
+    updateSelBar();
     scheduleEdges();
     updateFmtBar();
   }
@@ -842,9 +881,88 @@ export function initCanvas(stage, opts) {
     };
   }
 
+  // ---------- Touch (phones and tablets) ----------
+  // One finger on empty space pans (with a little momentum), two fingers pinch to zoom,
+  // a double tap zooms in. Mouse and pen work exactly as before.
+  const isPhone = () => matchMedia('(max-width: 760px)').matches;
+  const touchPts = new Map();
+  let inertia = 0;
+  let lastTap = null;
+  function stopInertia() {
+    cancelAnimationFrame(inertia);
+    inertia = 0;
+  }
+  function glide(vx, vy) {
+    stopInertia();
+    let last = performance.now();
+    const step = (now) => {
+      const dt = Math.min(32, now - last);
+      last = now;
+      view.x += vx * dt;
+      view.y += vy * dt;
+      const decay = Math.pow(0.94, dt / 16);
+      vx *= decay;
+      vy *= decay;
+      applyView();
+      inertia = Math.hypot(vx, vy) > 0.02 ? requestAnimationFrame(step) : 0;
+    };
+    inertia = requestAnimationFrame(step);
+  }
+  function animateZoom(to, px, py) {
+    stopInertia();
+    const from = { ...view };
+    to = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, to));
+    const wx = (px - from.x) / from.zoom;
+    const wy = (py - from.y) / from.zoom;
+    const t0 = performance.now();
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / 260);
+      const ease = 1 - Math.pow(1 - k, 3);
+      view.zoom = from.zoom + (to - from.zoom) * ease;
+      view.x = px - wx * view.zoom;
+      view.y = py - wy * view.zoom;
+      applyView();
+      inertia = k < 1 ? requestAnimationFrame(step) : 0;
+    };
+    inertia = requestAnimationFrame(step);
+  }
+  function startPinch() {
+    const g = gesture;
+    if (g && (g.kind === 'drag' || g.kind === 'resize') && g.moved) {
+      checkpoint(g.before);
+      markDirty();
+    }
+    cv.classList.remove('dragging-nodes', 'connecting');
+    nodesEl.querySelectorAll('.dragging, .connect-target').forEach((el) => el.classList.remove('dragging', 'connect-target'));
+    marqueeEl.hidden = true;
+    draftPath = null;
+    blurInside();
+    const [a, b] = [...touchPts.values()];
+    const r = cv.getBoundingClientRect();
+    const mx = (a.x + b.x) / 2 - r.left;
+    const my = (a.y + b.y) / 2 - r.top;
+    gesture = { kind: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, z0: view.zoom, wx: (mx - view.x) / view.zoom, wy: (my - view.y) / view.zoom };
+    for (const id of touchPts.keys()) {
+      try {
+        cv.setPointerCapture(id);
+      } catch {}
+    }
+    renderEdges();
+  }
+
   cv.addEventListener('pointerdown', (e) => {
     if (e.button === 2) return;
     closeMenu();
+    if (e.pointerType === 'touch') {
+      touchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      stopInertia();
+      if (touchPts.size === 2) {
+        startPinch();
+        e.preventDefault();
+        return;
+      }
+      if (touchPts.size > 2) return;
+    }
     const nodeEl = e.target.closest('.node');
     const id = nodeEl && nodeEl.dataset.id;
     const pt = toWorld(e.clientX, e.clientY);
@@ -854,7 +972,7 @@ export function initCanvas(stage, opts) {
     // Pan: hand tool, Space, or middle button.
     if (tool === 'hand' || spaceDown || e.button === 1) {
       blurInside();
-      gesture = { kind: 'pan', sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y };
+      gesture = { kind: 'pan', sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y, touch: e.pointerType === 'touch', samples: [], moved: false };
       cv.classList.add('panning');
       cv.setPointerCapture(e.pointerId);
       e.preventDefault();
@@ -871,6 +989,13 @@ export function initCanvas(stage, opts) {
       return;
     }
     // Empty canvas with the select tool: draw a selection box.
+    if (emptyTarget && e.pointerType === 'touch' && tool === 'select') {
+      blurInside();
+      gesture = { kind: 'pan', sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y, touch: true, samples: [], moved: false, tapClear: true };
+      cv.setPointerCapture(e.pointerId);
+      e.preventDefault();
+      return;
+    }
     if (emptyTarget) {
       blurInside();
       if (!e.shiftKey) select(null);
@@ -929,9 +1054,24 @@ export function initCanvas(stage, opts) {
     if (!e || !gesture) return;
     const pt = toWorld(e.clientX, e.clientY);
     const g = gesture;
-    if (g.kind === 'pan') {
+    if (g.kind === 'pinch') {
+      const [a, b] = [...touchPts.values()];
+      if (!b) return;
+      const r = cv.getBoundingClientRect();
+      const mx = (a.x + b.x) / 2 - r.left;
+      const my = (a.y + b.y) / 2 - r.top;
+      const z = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, (g.z0 * Math.hypot(a.x - b.x, a.y - b.y)) / g.d0));
+      view.zoom = z;
+      view.x = mx - g.wx * z;
+      view.y = my - g.wy * z;
+      applyView();
+    } else if (g.kind === 'pan') {
       view.x = g.vx + (e.clientX - g.sx);
       view.y = g.vy + (e.clientY - g.sy);
+      if (g.touch) {
+        g.samples.push({ x: e.clientX, y: e.clientY, t: e.timeStamp || performance.now() });
+        if (g.samples.length > 6) g.samples.shift();
+      }
       applyView();
     } else if (g.kind === 'drag') {
       const dx = pt.x - g.sx;
@@ -989,8 +1129,16 @@ export function initCanvas(stage, opts) {
   }
 
   cv.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch' && touchPts.has(e.pointerId)) touchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (!gesture) return;
     const g = gesture;
+    if (g.kind === 'pinch' || (g.kind === 'pan' && g.touch)) {
+      if (g.kind === 'pan' && !g.moved && Math.hypot(e.clientX - g.sx, e.clientY - g.sy) > 6) g.moved = true;
+      e.preventDefault();
+      lastMove = e;
+      if (!moveFrame) moveFrame = requestAnimationFrame(processMove);
+      return;
+    }
     // A press inside a text field turns into a move once the pointer travels a little.
     if (g.pending) {
       if (Math.hypot(e.clientX - g.cx, e.clientY - g.cy) < 5) return;
@@ -1017,7 +1165,53 @@ export function initCanvas(stage, opts) {
   });
 
   const endGesture = (e) => {
+    // The same release reaches the canvas and the window; handle it once.
+    if (e && e.__atelierEnd) return;
+    if (e) e.__atelierEnd = true;
+    if (e && e.pointerType === 'touch') {
+      touchPts.delete(e.pointerId);
+      if (gesture && gesture.kind === 'pinch') {
+        // Lifting one finger of a pinch carries on as a pan with the other.
+        const rest = [...touchPts.values()][0];
+        gesture = rest ? { kind: 'pan', sx: rest.x, sy: rest.y, vx: view.x, vy: view.y, touch: true, samples: [], moved: true } : null;
+        return;
+      }
+    }
     if (!gesture) return;
+    if (gesture.kind === 'pan' && gesture.touch) {
+      const g = gesture;
+      gesture = null;
+      lastMove = null;
+      if (moveFrame) {
+        cancelAnimationFrame(moveFrame);
+        moveFrame = 0;
+      }
+      cv.classList.remove('panning');
+      if (g.moved) {
+        const s = g.samples;
+        if (s.length >= 2) {
+          const a = s[0];
+          const b = s[s.length - 1];
+          const dt = b.t - a.t;
+          if (dt > 0 && performance.now() - b.t < 90 && dt < 160) glide((b.x - a.x) / dt, (b.y - a.y) / dt);
+        }
+        return;
+      }
+      if (g.tapClear) {
+        const now = performance.now();
+        const r = cv.getBoundingClientRect();
+        const px = e.clientX - r.left;
+        const py = e.clientY - r.top;
+        if (lastTap && now - lastTap.t < 320 && Math.hypot(px - lastTap.x, py - lastTap.y) < 30) {
+          lastTap = null;
+          animateZoom(view.zoom < 0.9 ? Math.max(1, view.zoom * 2) : view.zoom * 1.6, px, py);
+        } else {
+          lastTap = { t: now, x: px, y: py };
+          select(null);
+        }
+      }
+      return;
+    }
     if (moveFrame) {
       cancelAnimationFrame(moveFrame);
       processMove();
@@ -1144,9 +1338,11 @@ export function initCanvas(stage, opts) {
       nodeEl.classList.add('editing');
       if (!selected.has(nodeEl.dataset.id) || selected.size > 1) select(nodeEl.dataset.id);
     }
+    updateSelBar();
   });
   nodesEl.addEventListener('focusout', (e) => {
     e.target.closest('.node')?.classList.remove('editing');
+    setTimeout(updateSelBar);
     if (editBefore && editBefore !== snapshot()) checkpoint(editBefore);
     editBefore = null;
   });
@@ -1496,10 +1692,16 @@ export function initCanvas(stage, opts) {
       </div></div>`,
       { className: 'add-panel' }
     );
-    // Open beside the toolbar rather than under the button.
-    const r = anchor.getBoundingClientRect();
-    menu.style.left = r.right + 12 + 'px';
-    menu.style.top = Math.max(12, Math.min(innerHeight - menu.offsetHeight - 12, r.top - 10)) + 'px';
+    // Open beside the toolbar rather than under the button; on phones, rise as a sheet.
+    if (isPhone()) {
+      menu.classList.add('as-sheet');
+      menu.style.left = '';
+      menu.style.top = '';
+    } else {
+      const r = anchor.getBoundingClientRect();
+      menu.style.left = r.right + 12 + 'px';
+      menu.style.top = Math.max(12, Math.min(innerHeight - menu.offsetHeight - 12, r.top - 10)) + 'px';
+    }
     menu.addEventListener('click', (e) => {
       const add = e.target.closest('[data-ap-add]');
       const tpl = e.target.closest('[data-ap-tpl]');
@@ -1528,6 +1730,20 @@ export function initCanvas(stage, opts) {
   stage.querySelectorAll('[data-tool]').forEach((b) => b.addEventListener('click', () => setTool(b.dataset.tool)));
   stage.querySelector('[data-tool-add]').addEventListener('click', (e) => openAddPanel(e.currentTarget));
   stage.querySelector('[data-add-direct="frame"]').addEventListener('click', () => addNode('frame'));
+  stage.querySelector('.m-selbar').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-sel]');
+    if (!b) return;
+    const id = [...selected][0];
+    const act = b.dataset.sel;
+    if (act === 'edit' && id) focusNode(id);
+    if (act === 'rename' && id) {
+      const t = elFor(id)?.querySelector('[data-edit-title]');
+      if (t) editTitle(t);
+    }
+    if (act === 'duplicate') duplicateSelection();
+    if (act === 'delete') deleteSelection();
+    navigator.vibrate?.(6);
+  });
   stage.querySelector('[data-undo]').addEventListener('click', undo);
   stage.querySelector('[data-redo]').addEventListener('click', redo);
   stage.querySelector('[data-settings]').addEventListener('click', (e) =>
@@ -1716,7 +1932,7 @@ export function initCanvas(stage, opts) {
   if (view && typeof view.zoom === 'number') applyView();
   else {
     view = { x: 0, y: 0, zoom: 1 };
-    requestAnimationFrame(fit);
+    requestAnimationFrame(() => (isPhone() ? fitPhone() : fit()));
   }
 
   return {

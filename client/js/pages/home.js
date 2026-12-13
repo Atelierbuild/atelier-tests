@@ -7,7 +7,18 @@ import { dossierPreviewSvg } from '../dossier-preview.js';
 
 const user = await mountShell({ active: 'home', offer: true });
 
-const hour = new Date().getHours();
+const now = new Date();
+const hour = now.getHours();
+const firstName = (user && user.name ? user.name.split(' ')[0] : '') || 'there';
+// Phones get their own quick actions: a short swipeable row instead of the desktop tool grid.
+const QUICK = [
+  ['Storm', 'zap', '/storm.html', '#8b5cf6'],
+  ['New project', 'plus', '/new-project.html', '#ec4899'],
+  ['My tasks', 'checkCircle', '/projects.html?view=upcoming', '#10b981'],
+  ['Explore', 'compass', '/discover.html', '#3b82f6'],
+  ['Spring', 'cap', '/spring.html', '#f59e0b'],
+  ['Creators', 'users', '/gallery.html?tab=creators', '#14b8a6'],
+];
 const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 
 // Tool tiles (pastel tile, coloured icon, bold label)
@@ -26,7 +37,9 @@ const content = $('#content');
 content.classList.add('home');
 content.innerHTML = `
   <section class="hero">
-    <h1>${greeting}, start creating!</h1>
+    <p class="m-date">${now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+    <h1 class="m-hi">${greeting},<br>${esc(firstName)}</h1>
+    <h1 class="d-hi">${greeting}, start creating!</h1>
     <button class="home-search" id="home-search" aria-label="Search Atelier">
       ${icon('search')}<span class="grow">Ask Atelier or jump to a project, task or person</span><span class="kbd">⌘ K</span>
     </button>
@@ -36,6 +49,12 @@ content.innerHTML = `
     ${TOOLS.map(([l, i, h, bg, ink, isNew]) => `<a class="tool" href="${h}"><span class="tile" style="--tile:${bg};--ink-tile:${ink}">${icon(i)}</span><span>${l}${isNew ? '<span class="new">New</span>' : ''}</span></a>`).join('')}
     <button class="tool all" id="all-tools"><span class="tile">${icon('grid')}</span><span>All tools</span></button>
   </nav>
+
+  <nav class="m-quick" aria-label="Quick actions">
+    ${QUICK.map(([l, i, h, c]) => `<a href="${h}" style="--q:${c}"><span class="q-ic">${icon(i)}</span><span>${l}</span></a>`).join('')}
+    <button type="button" id="m-all-tools" style="--q:var(--text-muted)"><span class="q-ic">${icon('grid')}</span><span>More</span></button>
+  </nav>
+  <div id="m-continue"></div>
 
   <div id="home-invites"></div>
 
@@ -80,6 +99,7 @@ content.innerHTML = `
 
 $('#home-search').addEventListener('click', () => openPalette());
 $('#all-tools').addEventListener('click', () => openPalette());
+$('#m-all-tools').addEventListener('click', () => openPalette());
 $('#strip-close')?.addEventListener('click', () => {
   localStorage.setItem('atelier.strip.dismissed', '1');
   $('#strip').remove();
@@ -147,6 +167,16 @@ async function loadPanels() {
     const withCanvas = tasks.filter((t) => t.dossier_initialized).sort((a, b) => (b.dossier_updated_at > a.dossier_updated_at ? 1 : -1));
     const rest = tasks.filter((t) => !t.dossier_initialized);
     const list = [...withCanvas, ...rest].slice(0, 8);
+    const last = withCanvas[0];
+    $('#m-continue').innerHTML = last
+      ? `<div class="m-sec-head"><h2>Pick up where you left off</h2></div>
+         <a class="m-continue" href="/dossier.html?task=${last.id}">
+           <div class="m-cont-preview">${dossierPreviewSvg(last.preview)}</div>
+           <div class="m-cont-meta"><span class="grow"><strong>${esc(last.title)}</strong>
+             <span><span class="m-dot" style="background:${esc(last.project?.color || 'var(--pink)')}"></span>${esc(last.project?.name || '')} · ${timeAgo(last.dossier_updated_at)}</span></span>
+             <span class="m-cont-go">${icon('chevronRight')}</span></div>
+         </a>`
+      : '';
     if (!list.length) {
       boxEmpty(
         'home-dossiers',

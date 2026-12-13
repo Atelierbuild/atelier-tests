@@ -55,6 +55,7 @@ root.innerHTML = `
       <button class="icon-btn" id="export-btn" aria-label="Export as PDF" title="Export as PDF">${icon('download', 'icon-sm')}</button>
       <button class="btn btn-dark btn-sm" id="share-btn">${icon('share', 'icon-sm')} Share</button>
       <button class="icon-btn" id="comments-btn" aria-label="Comments" title="Comments">${icon('chat', 'icon-sm')}</button>
+      <button class="icon-btn dz-more" id="dz-more" aria-label="More" aria-haspopup="menu">${icon('more')}</button>
       <a href="/profile.html?u=${esc(me.handle)}" aria-label="Your profile">${avatar(me, 'sm')}</a>
     </div>
   </header>
@@ -62,6 +63,23 @@ root.innerHTML = `
 </div>`;
 
 const stage = $('#stage');
+
+// Phones: the top bar keeps back, title and save state; everything else lives in one menu.
+$('#dz-more').addEventListener('click', (e) =>
+  openMenu(
+    e.currentTarget,
+    [
+      { label: 'Storm ideas', icon: 'zap', onClick: () => $('#storm-btn').click() },
+      { label: 'Comments', icon: 'chat', onClick: () => $('#comments-btn').click() },
+      { label: 'Task details', icon: 'clock', onClick: () => $('#details-btn').click() },
+      'sep',
+      { label: 'Export as PDF', icon: 'download', onClick: () => $('#export-btn').click() },
+      { label: 'Share', icon: 'share', onClick: () => $('#share-btn').click() },
+      { label: 'Run in your agent', icon: 'external', onClick: () => $('#agent-btn').click() },
+    ],
+    { align: 'right' }
+  )
+);
 
 // Title rename
 const titleInput = $('#task-title');

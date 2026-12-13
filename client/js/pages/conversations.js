@@ -34,7 +34,7 @@ content.innerHTML = `
   <div class="dm">
     <aside class="dm-list">
       <div class="dm-list-head">
-        <button class="dm-icon dm-menu-btn" id="dm-menu" aria-label="Open menu">${icon('menu')}</button>
+        <button class="dm-icon dm-menu-btn" id="dm-menu" aria-label="Open menu">${currentUser ? avatar(currentUser) : icon('menu')}</button>
         <div class="grow"><h1 class="dm-title">Messages</h1><span class="dm-title-sub">People, teams and projects</span></div>
         <button class="dm-icon" id="all-starred" aria-label="Starred messages" title="Starred messages"><svg viewBox="0 0 24 24" width="20" height="20"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></button>
         <button class="btn btn-dark btn-sm" id="new-chat" aria-label="New message" title="New message">${icon('edit', 'icon-sm')} New</button>

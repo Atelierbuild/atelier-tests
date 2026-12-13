@@ -1877,3 +1877,308 @@ html[data-theme='dark'] .fmt-pick .tc-sw[class*='tc-'] {
 .exp-chip input:checked + span { border-color: var(--text); background: var(--surface); font-weight: 600; }
 .exp-chip input:focus-visible + span { outline: 2px solid var(--text); outline-offset: 2px; }
 .exp-note { margin: 0; font-size: 12.5px; color: var(--text-muted); line-height: 1.5; }
+
+/* =====================================================================
+   Dossier on phones (≤ 760px): the board fills the screen, tools sit at the bottom
+   within thumb reach, and selected items get a bar of big buttons.
+   ===================================================================== */
+.dz-more,
+.m-selbar {
+  display: none;
+}
+@media (max-width: 760px) {
+  .dz {
+    height: 100dvh;
+  }
+  .dz-top {
+    height: calc(54px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) 8px 0 8px;
+    gap: 4px;
+    background: color-mix(in srgb, var(--bg) 80%, transparent);
+    backdrop-filter: saturate(1.6) blur(20px);
+    -webkit-backdrop-filter: saturate(1.6) blur(20px);
+  }
+  .dz-top > .icon-btn.bordered {
+    border: 0;
+    width: 40px;
+    height: 40px;
+  }
+  .dz-crumbs .proj,
+  .dz-crumbs > .icon,
+  .dz-title > .icon,
+  .dz-title > .muted {
+    display: none !important;
+  }
+  .dz-title input {
+    font-size: 16px !important;
+    font-weight: 600;
+    width: 100% !important;
+  }
+  .dz-right {
+    gap: 2px;
+  }
+  .dz-right > :not(.save-state):not(.dz-more) {
+    display: none !important;
+  }
+  .dz-right .save-state {
+    display: inline-flex !important;
+    color: var(--text-muted);
+  }
+  .dz-right .save-state span {
+    display: none;
+  }
+  .dz-more {
+    display: inline-grid;
+    width: 40px;
+    height: 40px;
+  }
+
+  /* Tools: one floating row at the bottom */
+  .toolbar {
+    left: 50%;
+    top: auto;
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    flex-direction: row;
+    gap: 2px;
+    padding: 6px;
+    border-radius: 22px;
+    background: color-mix(in srgb, var(--surface) 86%, transparent);
+    backdrop-filter: saturate(1.8) blur(22px);
+    -webkit-backdrop-filter: saturate(1.8) blur(22px);
+    box-shadow: 0 14px 36px -14px rgba(0, 0, 0, 0.5);
+  }
+  .toolbar .icon-btn {
+    width: 42px;
+    height: 42px;
+    border-radius: 14px;
+  }
+  .toolbar .icon-btn .icon {
+    width: 21px;
+    height: 21px;
+  }
+  .toolbar [data-tool='hand'],
+  .toolbar [data-add-direct='frame'],
+  .toolbar [data-settings],
+  .toolbar .sep:last-of-type {
+    display: none;
+  }
+  .toolbar .sep {
+    width: 1px;
+    height: 22px;
+    margin: 0 4px;
+  }
+  .toolbar [data-tool-add] {
+    background: var(--pink);
+    color: #fff;
+  }
+  .toolbar .icon-btn[data-tip]:hover::after {
+    display: none;
+  }
+
+  /* Page switcher at the top left, zoom at the top right; desktop hints go */
+  .bottom-left,
+  .bottom-right {
+    top: 10px;
+    bottom: auto;
+  }
+  .bottom-left {
+    left: 10px;
+    max-width: calc(100% - 120px);
+  }
+  .bottom-right {
+    right: 10px;
+  }
+  .bottom-left .pill-btn {
+    max-width: 100%;
+    height: 34px;
+    background: color-mix(in srgb, var(--surface) 86%, transparent);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+  }
+  .bottom-left .pill-btn span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .hint-chip,
+  #give-feedback,
+  .zoom-group [data-zoom='out'],
+  .zoom-group [data-zoom='in'] {
+    display: none !important;
+  }
+  .zoom-group {
+    background: color-mix(in srgb, var(--surface) 86%, transparent);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+  }
+  .canvas-empty {
+    padding: 0 28px;
+  }
+
+  /* Selected item: big buttons above the tools */
+  .m-selbar:not([hidden]) {
+    position: absolute;
+    left: 50%;
+    bottom: calc(76px + env(safe-area-inset-bottom));
+    z-index: 21;
+    display: flex;
+    gap: 4px;
+    padding: 5px;
+    transform: translateX(-50%);
+    border-radius: 18px;
+    background: var(--ink);
+    color: var(--on-ink);
+    box-shadow: 0 14px 30px -12px rgba(0, 0, 0, 0.55);
+    animation: selbarIn 0.32s cubic-bezier(0.32, 1.25, 0.5, 1);
+  }
+  .m-selbar button {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-width: 64px;
+    height: 52px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 13px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 0.16s cubic-bezier(0.32, 1.25, 0.5, 1), background 0.15s;
+  }
+  .m-selbar button[hidden] {
+    display: none;
+  }
+  .m-selbar button:active {
+    transform: scale(0.9);
+    background: color-mix(in srgb, var(--on-ink) 12%, transparent);
+  }
+  .m-selbar .danger {
+    color: #ff6b6b;
+  }
+  .m-selbar .icon {
+    width: 19px;
+    height: 19px;
+  }
+
+  /* Panels (Comments, Details, Storm) rise as sheets */
+  .side {
+    left: 0 !important;
+    right: 0;
+    top: auto;
+    bottom: 0;
+    width: auto !important;
+    height: min(78dvh, 640px);
+    border-radius: 24px 24px 0 0;
+    border-bottom: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    animation: dzSheetUp 0.42s cubic-bezier(0.32, 1.25, 0.5, 1);
+    z-index: 40;
+  }
+  .side::before {
+    content: '';
+    display: block;
+    flex: none;
+    width: 38px;
+    height: 4px;
+    margin: 8px auto 0;
+    border-radius: 4px;
+    background: var(--border-strong);
+  }
+  .dz-stage:has(.side) .bottom-right {
+    right: 10px;
+  }
+
+  /* Add panel as a sheet */
+  .menu.add-panel.as-sheet {
+    position: fixed;
+    left: 8px !important;
+    right: 8px;
+    top: auto !important;
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    width: auto;
+    max-width: none;
+    max-height: 72dvh;
+    overflow-y: auto;
+    border-radius: 24px;
+    padding: 10px 12px 14px;
+    animation: dzSheetUp 0.4s cubic-bezier(0.32, 1.25, 0.5, 1);
+  }
+  .menu.add-panel.as-sheet .ap-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .menu.add-panel.as-sheet .ap-item {
+    min-height: 48px;
+  }
+  .menu.add-panel.as-sheet .kbd {
+    display: none;
+  }
+
+  /* Formatting bar for notes sits above the keyboard area, full width */
+  .fmt-bar {
+    max-width: calc(100vw - 16px);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}
+
+/* Fingers: the first tap selects (so the keyboard doesn't pop up), the next tap types.
+   Connection dots and the resize handle get bigger targets. */
+@media (pointer: coarse) {
+  .node:not(.selected) textarea,
+  .node:not(.selected) .note-body,
+  .node:not(.selected) [data-edit-title],
+  .node:not(.selected) .check-item input {
+    pointer-events: none;
+  }
+  .port {
+    width: 22px;
+    height: 22px;
+    margin-top: -11px;
+  }
+  .port-in {
+    left: -11px;
+  }
+  .port-out {
+    right: -11px;
+  }
+  .node:hover .port {
+    opacity: 0;
+  }
+  .node.selected .port,
+  .canvas.tool-connect .port,
+  .canvas.connecting .port {
+    opacity: 1;
+  }
+  .node.selected .resize {
+    width: 22px;
+    height: 22px;
+    right: -11px;
+    bottom: -11px;
+    border-radius: 7px;
+  }
+}
+@keyframes selbarIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 10px) scale(0.94);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .m-selbar:not([hidden]),
+  .side,
+  .menu.add-panel.as-sheet {
+    animation: none;
+  }
+}
+@keyframes dzSheetUp {
+  from {
+    transform: translateY(48px);
+    opacity: 0.3;
+  }
+}

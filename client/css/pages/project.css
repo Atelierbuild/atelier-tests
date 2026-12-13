@@ -790,3 +790,23 @@ input.switch:checked {
     padding: 14px;
   }
 }
+
+/* Phones: the timeline's buttons swipe sideways instead of being cut off */
+@media (max-width: 760px) {
+  .tl-actions {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin-left: calc(var(--gutter) * -1);
+    margin-right: calc(var(--gutter) * -1);
+    padding: 2px var(--gutter);
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--gutter), #000 calc(100% - 28px), transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 var(--gutter), #000 calc(100% - 28px), transparent);
+  }
+  .tl-actions::-webkit-scrollbar {
+    display: none;
+  }
+  .tl-actions > * {
+    flex: none;
+  }
+}

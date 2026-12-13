@@ -132,7 +132,7 @@ function render() {
       </div>
       ${
         tab === 'timeline'
-          ? `<div class="row gap-8">
+          ? `<div class="row gap-8 tl-actions">
               <button class="btn btn-ai btn-sm" id="ai-plan">${icon('zap', 'icon-sm')} Plan with Storm</button>
               <button class="btn btn-dark btn-sm" id="new-task">${icon('plus', 'icon-sm')} New Task</button>
               <button class="btn btn-dark btn-sm" id="new-phase">${icon('plus', 'icon-sm')} New Phase</button>

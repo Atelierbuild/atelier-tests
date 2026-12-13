@@ -840,3 +840,268 @@ html[data-theme='dark'] .dossier-card .preview {
 .box-empty .btn {
   margin-top: 12px;
 }
+
+/* =====================================================================
+   Home on phones: a calm, left-aligned greeting, one search field, a short row of
+   quick actions, then your work. (Desktop keeps the tool grid; these blocks are phone-only.)
+   ===================================================================== */
+.m-date,
+.m-hi,
+.m-quick,
+#m-continue {
+  display: none;
+}
+@media (max-width: 760px) {
+  .page.home {
+    padding: 0 var(--gutter) calc(var(--tabbar-h) + var(--tabbar-gap) + env(safe-area-inset-bottom) + 32px);
+  }
+  .hero {
+    padding-top: 6px;
+    text-align: left;
+    align-items: stretch;
+  }
+  .hero .d-hi,
+  .tools,
+  .strip,
+  .mywork {
+    display: none !important;
+  }
+  .m-date {
+    display: block;
+    margin: 0 0 4px;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--text-muted);
+    animation: pageIn 0.5s var(--ease) both;
+  }
+  .hero .m-hi {
+    display: block;
+    margin: 0 0 18px;
+    font-size: 34px;
+    line-height: 1.05;
+    letter-spacing: -0.035em;
+    font-weight: 700;
+    text-align: left;
+    animation: pageIn 0.55s 0.04s var(--ease) both;
+  }
+  .home-search {
+    height: 52px;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 0 16px;
+    border-radius: 18px;
+    background: var(--surface-2);
+    border: 1px solid transparent;
+    font-size: 15px;
+    animation: pageIn 0.55s 0.08s var(--ease) both;
+  }
+  .home-search span.grow {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .home-search .kbd {
+    display: none;
+  }
+
+  /* Quick actions: icon in a soft circle, label underneath, one swipeable row */
+  .m-quick {
+    display: flex;
+    gap: 6px;
+    margin: 18px calc(var(--gutter) * -1) 6px;
+    padding: 4px var(--gutter) 8px;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: var(--gutter);
+    scrollbar-width: none;
+    animation: pageIn 0.55s 0.12s var(--ease) both;
+  }
+  .m-quick::-webkit-scrollbar {
+    display: none;
+  }
+  .m-quick > * {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 7px;
+    width: 72px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+    scroll-snap-align: start;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 0.18s var(--spring);
+  }
+  .m-quick > *:active {
+    transform: scale(0.92);
+  }
+  .q-ic {
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    border-radius: 20px;
+    color: var(--q);
+    background: color-mix(in srgb, var(--q) 14%, var(--surface));
+    border: 1px solid color-mix(in srgb, var(--q) 18%, transparent);
+  }
+  .q-ic .icon {
+    width: 24px;
+    height: 24px;
+  }
+
+  /* Section headings */
+  .m-sec-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin: 22px 0 12px;
+  }
+  .m-sec-head h2 {
+    margin: 0;
+    font-size: 19px;
+    letter-spacing: -0.02em;
+  }
+
+  /* Pick up where you left off */
+  #m-continue {
+    display: block;
+  }
+  .m-continue {
+    display: block;
+    border-radius: 24px;
+    overflow: hidden;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-sm, none);
+  }
+  .m-cont-preview {
+    position: relative;
+    aspect-ratio: 16 / 8.5;
+    background-color: var(--canvas-bg, var(--surface-2));
+    background-image: radial-gradient(circle, var(--canvas-dot, rgba(127, 127, 127, 0.25)) 1px, transparent 1.2px);
+    background-size: 16px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .m-cont-preview .pv {
+    position: absolute;
+    inset: 12px;
+    width: calc(100% - 24px);
+    height: calc(100% - 24px);
+  }
+  .m-cont-meta {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 14px 14px 16px;
+  }
+  .m-cont-meta .grow {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+  .m-cont-meta strong {
+    font-size: 16px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .m-cont-meta .grow > span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+  .m-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 3px;
+    flex: none;
+  }
+  .m-cont-go {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: var(--text);
+    color: var(--bg);
+  }
+
+  /* Projects and Dossiers: open sections instead of boxes in boxes */
+  .duo {
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .duo .box {
+    padding: 0;
+    background: none;
+    border: 0;
+    box-shadow: none;
+    border-radius: 0;
+  }
+  .box-head {
+    margin: 20px 0 12px;
+    padding: 0;
+  }
+  .box-head a.title {
+    font-size: 19px;
+    letter-spacing: -0.02em;
+  }
+  .box-head .add-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: var(--surface-2);
+  }
+  .box .rail {
+    grid-auto-columns: 46%;
+    gap: 10px;
+  }
+  .proj-sq,
+  .dossier-card .preview {
+    border-radius: 20px;
+  }
+  .box-empty {
+    min-height: 0;
+    padding: 22px 18px;
+    border-radius: 20px;
+  }
+
+  /* The feed */
+  .feed-head {
+    margin-top: 26px;
+  }
+  .feed {
+    grid-auto-columns: 86%;
+    gap: 10px;
+  }
+  .feature {
+    border-radius: 24px;
+  }
+  .feed-controls .arrows {
+    display: none;
+  }
+  .feed-controls {
+    justify-content: center;
+  }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
+  .m-date,
+  .hero .m-hi,
+  .home-search,
+  .m-quick {
+    animation: none;
+  }
+}

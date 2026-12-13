@@ -2423,3 +2423,16 @@ html[data-theme='dark'] .wall-sw[data-wall='plain'] {
 .dm-bubble.dm-call { padding: 10px 14px 10px 10px; gap: 12px; }
 .dm-call-time { align-self: flex-end; flex: none; display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; font-size: 11px; line-height: 1; color: var(--wa-meta, var(--text-muted)); }
 .dm-call-time .dm-star { width: 11px; height: 11px; }
+
+/* Phones: your avatar opens the menu, like every other page */
+@media (max-width: 760px) {
+  .dm-menu-btn .avatar {
+    width: 32px;
+    height: 32px;
+    font-size: 12px;
+    box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--border-strong);
+  }
+  .dm-menu-btn:active {
+    transform: scale(0.92);
+  }
+}

@@ -39,7 +39,7 @@ content.innerHTML = `
   <section class="hero">
     <p class="m-date">${now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
     <h1 class="m-hi">${greeting},<br>${esc(firstName)}</h1>
-    <h1 class="d-hi">${greeting}, start creating!</h1>
+    <h1 class="d-hi">${greeting}, ${esc(firstName)}</h1>
     <button class="home-search" id="home-search" aria-label="Search Atelier">
       ${icon('search')}<span class="grow">Ask Atelier or jump to a project, task or person</span><span class="kbd">⌘ K</span>
     </button>

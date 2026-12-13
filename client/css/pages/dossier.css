@@ -1816,3 +1816,64 @@ mark[class^='hl-'],
 html[data-theme='dark'] .fmt-pick .tc-sw[class*='tc-'] {
   --tc-pink: #ff7aa8; --tc-red: #ff6b6b; --tc-orange: #ff9b57; --tc-yellow: #f5c84c; --tc-green: #5fd38d; --tc-blue: #74a7ff; --tc-purple: #b39dff;
 }
+
+/* ---------- Export to PDF ---------- */
+#pdf-root { display: none; }
+@media print {
+  html.printing-pdf,
+  html.printing-pdf body {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: var(--canvas-bg, #f7f8fa) !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  html.printing-pdf body > *:not(#pdf-root) { display: none !important; }
+  html.printing-pdf #pdf-root { display: block; }
+}
+.pdf-sheet {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--canvas-bg, #f7f8fa);
+  color: var(--text);
+  break-after: page;
+  page-break-after: always;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.pdf-sheet:last-child { break-after: auto; page-break-after: auto; }
+.pdf-sheet.land { page: land; }
+.pdf-sheet.port { page: port; }
+.pdf-head, .pdf-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  font-size: 10pt; color: var(--text-muted); flex: none;
+}
+.pdf-head { align-items: flex-start; }
+.pdf-crumb { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.pdf-crumb strong { color: var(--text); font-weight: 600; }
+.pdf-sep { opacity: .5; }
+.pdf-dot { width: 8px; height: 8px; border-radius: 3px; flex: none; }
+.pdf-page { font-weight: 500; }
+.pdf-foot { align-items: flex-end; font-size: 8pt; }
+.pdf-board { position: relative; flex: none; overflow: hidden; }
+.pdf-canvas { position: absolute; inset: 0; cursor: default; overflow: hidden; }
+.pdf-canvas.no-grid { background-image: none; }
+.pdf-canvas .world { will-change: auto; }
+.pdf-canvas textarea { resize: none; overflow: hidden; }
+.pdf-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--text-muted); font-size: 11pt; }
+
+/* Export options */
+.exp-opts { display: flex; flex-direction: column; gap: 16px; }
+.exp-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.exp-chip { position: relative; }
+.exp-chip input { position: absolute; opacity: 0; pointer-events: none; }
+.exp-chip span {
+  display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px;
+  border: 1px solid var(--border); font-size: 13.5px; cursor: pointer; user-select: none;
+}
+.exp-chip input:checked + span { border-color: var(--text); background: var(--surface); font-weight: 600; }
+.exp-chip input:focus-visible + span { outline: 2px solid var(--text); outline-offset: 2px; }
+.exp-note { margin: 0; font-size: 12.5px; color: var(--text-muted); line-height: 1.5; }

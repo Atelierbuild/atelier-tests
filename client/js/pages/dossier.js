@@ -9,6 +9,7 @@ import { openAssignMenu } from '../tasks-shared.js';
 import { initCanvas } from '../canvas.js';
 import { dossierPreviewSvg, toPreview } from '../dossier-preview.js';
 import { runStorm } from '../storm-client.js';
+import { exportDossierPdf } from '../dossier-export.js';
 
 const taskId = Number(params().task);
 const root = $('#root');
@@ -51,6 +52,7 @@ root.innerHTML = `
       <button class="agent-btn" id="agent-btn"><span class="orbs"><span style="background:linear-gradient(135deg,#f97316,#ef4444)"></span><span style="background:#111"></span></span><span>Run in your agent</span></button>
       <button class="icon-btn" id="storm-btn" aria-label="Storm ideas" title="Storm ideas">${icon('zap', 'icon-sm')}</button>
       <button class="icon-btn" id="details-btn" aria-label="Task details" title="Task details">${icon('clock', 'icon-sm')}</button>
+      <button class="icon-btn" id="export-btn" aria-label="Export as PDF" title="Export as PDF">${icon('download', 'icon-sm')}</button>
       <button class="btn btn-dark btn-sm" id="share-btn">${icon('share', 'icon-sm')} Share</button>
       <button class="icon-btn" id="comments-btn" aria-label="Comments" title="Comments">${icon('chat', 'icon-sm')}</button>
       <a href="/profile.html?u=${esc(me.handle)}" aria-label="Your profile">${avatar(me, 'sm')}</a>
@@ -111,6 +113,66 @@ $('#share-btn').addEventListener('click', () => {
           dossier.task = { ...task(), assignees: t.assignees };
         })
       );
+    },
+  });
+});
+
+// ---------- Export as PDF ----------
+const EXPORT_KEY = 'atelier.pdfExport';
+$('#export-btn').addEventListener('click', () => {
+  if (!canvas) return toast('Set up the dossier first, then export it.');
+  let saved = {};
+  try {
+    saved = JSON.parse(localStorage.getItem(EXPORT_KEY) || '{}');
+  } catch {}
+  const many = dossier.pages.length > 1;
+  const current = dossier.pages.find((p) => p.id === pageId) || dossier.pages[0];
+  const chip = (name, value, label, on) => `<label class="exp-chip"><input type="radio" name="${name}" value="${value}" ${on ? 'checked' : ''}><span>${label}</span></label>`;
+  const theme = saved.theme || 'light';
+  const paper = saved.paper || (/^en-(US|CA)/.test(navigator.language) ? 'letter' : 'a4');
+  openModal({
+    title: 'Export as PDF',
+    subtitle: 'Each canvas page goes on its own sheet, sized to fit.',
+    confirm: 'Export PDF',
+    body: `<div class="exp-opts">
+      ${
+        many
+          ? `<div class="field"><span class="label">Pages</span><div class="exp-row">${chip('pages', 'current', `This page (${esc(current.name)})`, saved.pages !== 'all')}${chip('pages', 'all', `All ${dossier.pages.length} pages`, saved.pages === 'all')}</div></div>`
+          : ''
+      }
+      <div class="field"><span class="label">Look</span><div class="exp-row">${chip('theme', 'light', 'Light', theme === 'light')}${chip('theme', 'dark', 'Dark', theme === 'dark')}</div></div>
+      <div class="field"><span class="label">Paper</span><div class="exp-row">${chip('paper', 'a4', 'A4', paper === 'a4')}${chip('paper', 'letter', 'Letter', paper === 'letter')}</div></div>
+      <label class="row gap-8 small"><input type="checkbox" name="grid" ${saved.grid ? 'checked' : ''}> Show the dot grid</label>
+      <p class="exp-note">Your browser’s print window opens next. Choose <strong>Save as PDF</strong> as the printer. On iPhone, tap Share, then Save to Files.</p>
+    </div>`,
+    onConfirm: async (_el, form) => {
+      const opts = {
+        pages: form.pages ? form.pages.value : 'current',
+        theme: form.theme.value,
+        paper: form.paper.value,
+        grid: form.grid.checked,
+      };
+      try {
+        localStorage.setItem(EXPORT_KEY, JSON.stringify(opts));
+      } catch {}
+      await canvas.flush();
+      // Let the dialog close first so it isn't in the way.
+      setTimeout(async () => {
+        try {
+          await exportDossierPdf({
+            pages: opts.pages === 'all' ? dossier.pages : [current],
+            currentId: pageId,
+            canvas,
+            me,
+            load: async (id) => (await api.get(`/dossier/pages/${id}`)).page.data,
+            theme: opts.theme,
+            paper: opts.paper,
+            info: { project: task().project.name, color: task().project.color, task: task().title, grid: opts.grid },
+          });
+        } catch (e) {
+          handleError(e);
+        }
+      }, 250);
     },
   });
 });

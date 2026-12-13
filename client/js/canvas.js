@@ -1732,6 +1732,37 @@ export function initCanvas(stage, opts) {
     },
     flush: () => doSave(),
     isDirty: () => dirty,
+    // A clean copy of the board for exporting: no selection, handles, buttons or comment pins.
+    // Bounds come from the drawn boxes, which can be taller than the saved size (checklists grow).
+    snapshot() {
+      const live = cv.querySelector('.world');
+      const world = live.cloneNode(true);
+      world.style.transform = '';
+      world.style.willChange = 'auto';
+      world.querySelector('.pins')?.remove();
+      world.querySelectorAll('.port, .resize, .upload, .add-item, .link-add, [data-remove-item], .note-grip, .sticky-grip').forEach((el) => el.remove());
+      world.querySelectorAll('.selected').forEach((el) => el.classList.remove('selected'));
+      world.querySelectorAll('[contenteditable]').forEach((el) => el.removeAttribute('contenteditable'));
+      world.querySelectorAll('[title]').forEach((el) => el.removeAttribute('title'));
+      world.querySelectorAll('.edges path.hit, .edges path.draft').forEach((el) => el.remove());
+      // Typed text lives in the textarea's value, which a copy doesn't carry over.
+      const liveAreas = live.querySelectorAll('textarea');
+      world.querySelectorAll('textarea').forEach((ta, i) => {
+        ta.textContent = liveAreas[i] ? liveAreas[i].value : ta.value;
+        ta.removeAttribute('placeholder');
+        if (liveAreas[i] && liveAreas[i].style.height) ta.style.height = liveAreas[i].style.height;
+      });
+      world.querySelectorAll('input[type=checkbox]').forEach((cb) => cb.toggleAttribute('checked', cb.checked));
+      let b = null;
+      for (const el of nodesEl.children) {
+        const n = byId(el.dataset.id);
+        if (!n) continue;
+        const top = n.type === 'frame' || n.type === 'card' || n.type === 'image' ? 30 : 0;
+        const box = { minX: n.x, minY: n.y - top, maxX: n.x + Math.max(n.w, el.offsetWidth), maxY: n.y + Math.max(n.h, el.offsetHeight) };
+        b = b ? { minX: Math.min(b.minX, box.minX), minY: Math.min(b.minY, box.minY), maxX: Math.max(b.maxX, box.maxX), maxY: Math.max(b.maxY, box.maxY) } : box;
+      }
+      return { world, bounds: b, empty: !b };
+    },
     setTool,
     centerPoint,
     fit,

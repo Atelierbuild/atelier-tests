@@ -115,4 +115,4 @@ export function icon(name, cls = '') {
 }
 
 export const LOGO_SVG =
-  '<svg class="logo-mark" viewBox="0 0 326 307" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true"><path d="M154.8 56.5 L41.3 250.5" stroke-width="76"/><path d="M219.8 139.5 L154.8 250.5" stroke-width="76"/><path d="M284.7 222.5 L268.4 250.5" stroke-width="76"/></svg>';
+  '<svg class="logo-mark" viewBox="0 0 326 307" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true"><path d="M177.4 59.4 L59.4 245.5" stroke-width="86.3"/><path d="M236.9 139.6 L166.1 253.1" stroke-width="77.1"/><path d="M281.3 221.5 L261.7 252.9" stroke-width="62.7"/></svg>';

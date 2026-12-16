@@ -9,14 +9,21 @@
   max-width: 600px;
   margin: 0 auto;
 }
-/* Storm's mark: the Atelier logo in Cyber sigilism chrome */
+/* Storm's mark: a solid lightning bolt on a plain tile */
 .storm-hero .storm-mark {
-  display: inline-block;
-  line-height: 0;
+  display: inline-grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
 }
-.storm-hero .storm-sigil {
-  width: 84px;
-  height: 79px;
+.storm-hero .storm-mark svg {
+  width: 30px;
+  height: 30px;
+  fill: var(--ink);
 }
 .storm-hero h1 {
   font-size: 32px;

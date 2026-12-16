@@ -1,7 +1,7 @@
 // App shell: sidebar, topbar, notifications, create menu and ⌘K command palette.
 import { api } from './api.js';
 import { icon, LOGO_SVG } from './icons.js';
-import { livingLogo, styledMark, STYLES, HOLD } from './logo-art.js';
+import { livingLogo, STYLES, HOLD } from './logo-art.js';
 import { initCalls } from './calls.js';
 import { initPWA } from './pwa.js';
 import { setOfflineUser, syncAll, clearOffline } from './offline-store.js';
@@ -626,13 +626,10 @@ export function openPalette(initial = '') {
 }
 
 // ---------- The logo in the sidebar ----------
-// Spring pages wear the Spring mark and Storm the Cyber sigilism one; everywhere else the living
-// logo, turning through its styles (cheap: the graphics chip animates it on its own).
+// The living logo, turning through its styles every 30 seconds (cheap: the graphics chip
+// animates each change on its own, and nothing moves in between).
 function brandMark() {
-  const p = location.pathname;
-  if (p.startsWith('/spring')) return styledMark('spring');
-  if (p.startsWith('/storm')) return styledMark('cyber');
-  return livingLogo({ label: '', cls: 'logo-mark living', hold: 30, keep: 'sidebar', start: Math.floor(Math.random() * STYLES.length) });
+  return livingLogo({ label: '', cls: 'logo-mark living', hold: 30, keep: 'sidebar' });
 }
 
 // ---------- Loading screen ----------

@@ -1,9 +1,9 @@
 // The living logo: Atelier's three bars keep turning into a different art style.
 //
-//   Spring → Cyber sigilism → Fauvism → Renaissance → Pointillism → Impressionism
+//   Spring → Pointillism → Impressionism        (Spring is the logo wherever it stands still)
 //
-// The mark itself becomes each style: blossom, liquid chrome with thorns, Matisse cut paper,
-// engraved gold, a halftone of colour dots, Van Gogh swirls (tools/logo-art/marks.py draws them).
+// The mark itself becomes each style: blossom, a halftone of colour dots, Van Gogh swirls
+// (tools/logo-art/marks.py draws them).
 // Each bar changes on its own, big to small, so the new style ripples across the mark.
 // People who ask for less motion see one style, still.
 //
@@ -12,9 +12,6 @@
 
 const ART = [
   ['spring', 'Spring'],
-  ['cyber', 'Cyber sigilism'],
-  ['fauvism', 'Fauvism'],
-  ['renaissance', 'Renaissance'],
   ['pointillism', 'Pointillism'],
   ['impressionism', 'Impressionism'],
 ];
@@ -129,11 +126,10 @@ export function livingLogo({ size, label = 'Atelier', start = 0, skip = 0, cls =
 }
 
 /**
- * The mark in one style, still: a drop-in for the plain logo (same box, same class), e.g. the
- * Spring mark on Spring pages and the Cyber sigilism one on Storm.
- * @param {'spring'|'cyber'|'fauvism'|'renaissance'|'pointillism'|'impressionism'} style
+ * The mark in one style, still: a drop-in for the plain logo (same box, same class).
+ * @param {'spring'|'pointillism'|'impressionism'} [style='spring']
  */
-export function styledMark(style, cls = 'logo-mark') {
+export function styledMark(style = 'spring', cls = 'logo-mark') {
   const src = new URL(`../assets/logo-art/${style}-s.webp`, import.meta.url).href;
   return `<svg class="${cls}" viewBox="0 0 326 307" overflow="visible" aria-hidden="true"><image href="${src}" x="-40" y="-40" width="406" height="387"/></svg>`;
 }

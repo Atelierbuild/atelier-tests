@@ -12,7 +12,7 @@ Each style is saved as three images, one per bar (so the logo can change bar by 
 one for previews:  client/assets/logo-art/<style>-<bar>.webp, <style>.webp, and -s versions for
 small logos.
 
-    python3 tools/logo-art/marks.py [style ...]
+    python3 tools/logo-art/marks.py [style ...]     (default: the three the app uses)
 
 Needs numpy, opencv-python, cairocffi and Pillow.
 """
@@ -580,6 +580,8 @@ def save(img, name):
     print('drew', name, flush=True)
 
 
+IN_USE = ['spring', 'pointillism', 'impressionism']  # the others can still be drawn by name
+
 if __name__ == '__main__':
-    for name in sys.argv[1:] or STYLES:
+    for name in sys.argv[1:] or IN_USE:
         save(STYLES[name](), name)

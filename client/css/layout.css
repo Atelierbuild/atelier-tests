@@ -2189,3 +2189,11 @@ html.in-mac-app .app.no-sidebar .topbar {
 .brand .logo-mark.living {
   height: auto;
 }
+/* the narrow sidebar hides the word "Atelier" (a span), but never the logo */
+.app.rail .brand .living-logo,
+.app.rail .brand .living-logo img {
+  display: inline-block;
+}
+.app.rail .brand .living-logo img {
+  display: block;
+}

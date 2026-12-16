@@ -115,5 +115,9 @@ export function icon(name, cls = '') {
   return `<svg class="icon ${cls}" viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
 }
 
+// Atelier's logo: the mark in its Spring style (see logo-art.js for the living one).
 export const LOGO_SVG =
+  '<svg class="logo-mark" viewBox="0 0 326 307" overflow="visible" aria-hidden="true"><image href="/assets/logo-art/spring-s.webp" x="-40" y="-40" width="406" height="387"/></svg>';
+// The plain three-bar outline, for places that need a single colour (e.g. the brand kit).
+export const LOGO_OUTLINE =
   '<svg class="logo-mark" viewBox="0 0 326 307" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true"><path d="M177.4 59.4 L59.4 245.5" stroke-width="86.3"/><path d="M236.9 139.6 L166.1 253.1" stroke-width="77.1"/><path d="M281.3 221.5 L261.7 252.9" stroke-width="62.7"/></svg>';

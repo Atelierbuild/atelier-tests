@@ -5,7 +5,6 @@ import { icon } from '../icons.js';
 import { mountShell } from '../layout.js';
 import { $, $$, esc, timeAgo, toast, handleError, attachMic, openModal, isDev } from '../ui.js';
 import { runStorm } from '../storm-client.js';
-import { styledMark } from '../logo-art.js';
 
 await mountShell({ active: 'storm', crumbs: '<span class="current">Storm</span>' });
 
@@ -36,7 +35,7 @@ try {
 $('#content').innerHTML = `
   <div class="storm">
     <header class="storm-hero">
-      <span class="storm-mark">${styledMark('cyber', 'storm-sigil')}</span>
+      <span class="storm-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M13.4 1.8 4.2 13.1c-.4.5 0 1.2.6 1.2h5.6l-1.1 7.4c-.1.8.9 1.2 1.4.6l9.1-11.4c.4-.5 0-1.2-.6-1.2h-5.5l1.1-7.3c.1-.8-.9-1.2-1.4-.6Z"/></svg></span>
       <h1>Storm a workflow</h1>
       <p class="muted mt-8">Say what you want to make and the tools you’ll use. Storm breaks it into the parts you need to create and writes step-by-step instructions for each, ready to drop onto a task’s canvas.</p>
     </header>

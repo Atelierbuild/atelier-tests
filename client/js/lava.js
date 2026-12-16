@@ -4,7 +4,12 @@
 // picking another colour in project settings) recolours the lava at once.
 // Blobs only move while they're on screen, and stay still for people who prefer less motion.
 //
-// Keeping it cheap: the gooey look is an SVG filter, which Chromium (and so the Mac app) redraws
+// Keeping it cheap: cards and covers play a pre-made looping video of their palette
+// (client/assets/lava, recorded from this same lava by tools/lava/record.py). Video is decoded by
+// the Mac's or phone's own hardware, so a whole grid of them costs next to nothing. Only the few
+// wide banners that fade from one palette to another still draw the lava live.
+//
+// Drawing live: the gooey look is an SVG filter, which Chromium (and so the Mac app) redraws
 // on the processor for every frame, for every card. So the blobs aren't left to animate at 60
 // frames a second. A small clock moves them 15 times a second (they drift slowly, so it looks the
 // same), and the clock stops while the window is in the background, hidden, or nobody has touched
@@ -13,6 +18,13 @@
   var NAMES = ['indigo', 'sunset', 'teal', 'plum', 'rose', 'ember', 'forest', 'aurora', 'crimson', 'lagoon'];
   var RE = new RegExp('(^|\\s)g-(' + NAMES.join('|') + ')(\\s|$)');
   var MIN = 40; // smaller things (swatches, dots) keep the still version
+  var LIVE = '.lp-hero, .lp-spring-art, .spring-hero, .xp-banner'; // banners whose palette changes over time
+  var LOOP = 36; // seconds in each recorded loop
+  var BASE = '/assets/lava/';
+  function palette(el) {
+    var m = RE.exec(el.className);
+    return m ? m[2] : 'indigo';
+  }
   var seen = typeof WeakSet === 'function' ? new WeakSet() : null; // hosts currently on screen
   var io =
     'IntersectionObserver' in window
@@ -22,6 +34,7 @@
               if (seen) e.isIntersecting ? seen.add(e.target) : seen.delete(e.target);
               e.target.classList.toggle('lava-on', e.isIntersecting);
             });
+            syncVideos();
           },
           { rootMargin: '80px' }
         )
@@ -47,6 +60,8 @@
       return;
     }
     if (has) {
+      var vid = has.firstElementChild && has.firstElementChild.tagName === 'VIDEO' ? has.firstElementChild : null;
+      if (vid && vid.getAttribute('data-p') !== palette(el)) setPalette(vid, palette(el)); // a new colour was picked
       // Something rewrote the class list (e.g. a new colour was picked): put our classes back.
       if (!el.classList.contains('lava-host')) el.classList.add('lava-host');
       var on = !io || (seen && seen.has(el));
@@ -56,14 +71,34 @@
     var layer = document.createElement('span');
     layer.className = 'lava';
     layer.setAttribute('aria-hidden', 'true');
-    // Outer span clips to the card; the inner one holds the filter. Safari doesn't clip a
-    // filtered element by its parent's rounded overflow, so the two jobs are kept apart.
-    layer.innerHTML = '<span class="lava-goo"><i></i><i></i><i></i><i></i><i></i></span>';
+    if (el.matches(LIVE)) {
+      // Outer span clips to the card; the inner one holds the filter. Safari doesn't clip a
+      // filtered element by its parent's rounded overflow, so the two jobs are kept apart.
+      layer.innerHTML = '<span class="lava-goo"><i></i><i></i><i></i><i></i><i></i></span>';
+    } else {
+      var v = document.createElement('video');
+      v.className = 'lava-vid';
+      v.muted = true;
+      v.loop = true;
+      v.playsInline = true;
+      v.setAttribute('muted', '');
+      v.setAttribute('playsinline', '');
+      v.setAttribute('disablepictureinpicture', '');
+      v.setAttribute('aria-hidden', 'true');
+      v.preload = 'none';
+      v.addEventListener('loadedmetadata', function () {
+        // a different starting point for each card, so neighbours don't move in step
+        if (!v.__started) v.currentTime = Math.random() * LOOP;
+        v.__started = true;
+      });
+      setPalette(v, palette(el));
+      layer.appendChild(v);
+    }
     // A different starting point for each element, so neighbouring cards don't move in step.
     layer.style.setProperty('--lava-t', -Math.round(Math.random() * 30) + 's');
     el.insertBefore(layer, el.firstChild);
     var w = el.offsetWidth || 300;
-    layer.firstChild.setAttribute('data-size', w < 160 ? 's' : w > 640 ? 'l' : 'm');
+    if (layer.firstChild.tagName !== 'VIDEO') layer.firstChild.setAttribute('data-size', w < 160 ? 's' : w > 640 ? 'l' : 'm');
     el.classList.add('lava-host');
     if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
     if (io) io.observe(el);
@@ -125,9 +160,12 @@
   function tick() {
     var now = performance.now();
     if (!awake()) return stop();
+    if (Math.random() < 0.05) syncVideos(); // now and then, in case the lava rested while idle
     clock += Math.min(now - last, 250);
     last = now;
-    var hosts = Array.prototype.slice.call(document.querySelectorAll('.lava-on'));
+    var hosts = Array.prototype.slice.call(document.querySelectorAll('.lava-on > .lava > .lava-goo')).map(function (g) {
+      return g.parentNode.parentNode;
+    });
     if (hosts.length > MAX) {
       hosts.sort(function (a, b) {
         return b.offsetWidth * b.offsetHeight - a.offsetWidth * a.offsetHeight;
@@ -139,14 +177,49 @@
       for (var j = 0; j < a.length; j++) a[j].currentTime = clock;
     }
   }
+  function setPalette(v, name) {
+    v.setAttribute('data-p', name);
+    v.poster = BASE + name + '.jpg';
+    var playing = !v.paused;
+    v.src = BASE + name + '.mp4';
+    v.__started = false;
+    if (playing) v.play().catch(function () {});
+  }
+
+  // Play the videos that are on screen (the biggest few) while someone's looking; pause the rest.
+  var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
+  function syncVideos() {
+    var vids = document.querySelectorAll('video.lava-vid');
+    if (!vids.length) return;
+    var on = [];
+    var ok = awake() && !(still && still.matches);
+    for (var i = 0; i < vids.length; i++) {
+      var host = vids[i].parentNode && vids[i].parentNode.parentNode;
+      if (ok && host && host.classList.contains('lava-on')) on.push(vids[i]);
+      else if (!vids[i].paused) vids[i].pause();
+    }
+    if (on.length > MAX * 2) {
+      on.sort(function (a, b) {
+        return b.offsetWidth * b.offsetHeight - a.offsetWidth * a.offsetHeight;
+      });
+      for (var j = MAX * 2; j < on.length; j++) if (!on[j].paused) on[j].pause();
+      on.length = MAX * 2;
+    }
+    on.forEach(function (v) {
+      if (v.paused) v.play().catch(function () {});
+    });
+  }
+
   function go() {
     if (timer || !awake()) return;
+    syncVideos();
     last = performance.now();
     timer = setInterval(tick, 1000 / FPS);
   }
   function stop() {
     clearInterval(timer);
     timer = null;
+    syncVideos();
   }
   function poke() {
     lastInput = Date.now();

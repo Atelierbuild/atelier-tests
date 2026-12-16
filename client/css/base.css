@@ -726,6 +726,16 @@ button.chip:hover {
   -webkit-mask-image: -webkit-radial-gradient(white, black);
   transform: translateZ(0);
 }
+.lava-vid {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  background: var(--l-bg);
+  pointer-events: none;
+}
 .lava-goo {
   /* a little bigger than the card, so blobs leaving the edge don't get a soft rim (−12% each side),
      and drawn at half size then scaled up 2×: the blobs are soft, so it looks the same, but the

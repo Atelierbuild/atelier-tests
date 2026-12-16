@@ -368,11 +368,11 @@ def fauvism():
     return np.dstack([np.clip(out_rgb, 0, 1), out_a])
 
 
-def pointillism():
+def pointillism(k=1.0):
     s, ctx = surface()
     hues = [((0.94, 0.27, 0.12), (0.98, 0.55, 0.12)), ((0.98, 0.45, 0.1), (1.0, 0.78, 0.2)), ((1.0, 0.7, 0.15), (1.0, 0.88, 0.35))]
     comp = [(0.18, 0.3, 0.85), (0.45, 0.25, 0.8), (0.1, 0.55, 0.75)]
-    step = 10.5
+    step = 10.5 * k
     ca, sa = math.cos(math.pi / 4), math.sin(math.pi / 4)
     for gy in np.arange(-CH, CH * 2, step):
         for gx in np.arange(-CW, CW * 2, step):
@@ -383,11 +383,11 @@ def pointillism():
             ix, iy = int(x), int(y)
             d = D_ALL[iy, ix]
             if d < 0:
-                rad = 4.9 * min(1, 0.35 + (-d) / 40)  # big dots inside, thinning to the edge
-            elif d < 46 and R.random() < (1 - d / 46) ** 1.6:
-                rad = 4.0 * (1 - d / 46) ** 0.8 * R.uniform(0.5, 1.1)  # a few strays scatter outwards
-                x += R.normal(0, 3)
-                y += R.normal(0, 3)
+                rad = 4.9 * k * min(1, 0.35 + (-d) / (40 * k))  # big dots inside, thinning to the edge
+            elif k == 1 and d < 46 and R.random() < (1 - d / 46) ** 1.6:  # (the bold version keeps a clean edge)
+                rad = 4.0 * k * (1 - d / (46 * k)) ** 0.8 * R.uniform(0.5, 1.1)  # a few strays scatter outwards
+                x += R.normal(0, 3 * k)
+                y += R.normal(0, 3 * k)
             else:
                 continue
             bi = LABEL[iy, ix]
@@ -405,7 +405,7 @@ def pointillism():
     return rgba(s)
 
 
-def impressionism():
+def impressionism(k=1.0):
     s, ctx = surface()
     ctx.set_line_cap(cairo.LINE_CAP_ROUND)
     # flow: along each bar, with whirlpools along the two big ones
@@ -431,7 +431,7 @@ def impressionism():
     yellows = [(0.98, 0.84, 0.25), (1.0, 0.92, 0.55), (0.95, 0.68, 0.12), (1.0, 0.98, 0.85)]
     a2, b2, u2, n2, L2, r2 = bar_geom(2)
     moon = (a2 + b2) / 2
-    for pass_w in (9, 7, 5):
+    for pass_w in (9 * k, 7 * k, 5 * k):
         n_strokes = int(CW * CH / (pass_w * pass_w * 3.2))
         for _ in range(n_strokes):
             x, y = R.uniform(0, CW - 1), R.uniform(0, CH - 1)
@@ -468,7 +468,7 @@ def impressionism():
     return img
 
 
-def spring(twig=True):
+def spring(twig=True, k=1.0):
     s, ctx = surface()
     ctx.set_line_cap(cairo.LINE_CAP_ROUND)
     # a twig down the middle of each bar (left out for the app icon, where it reads as dark specks on white)
@@ -534,14 +534,22 @@ def spring(twig=True):
             ctx.arc(cx + math.cos(th) * l, cy + math.sin(th) * l, max(1.3, sz / 30), 0, 2 * math.pi)
             ctx.fill()
 
+    if k != 1:
+        for i in range(3):
+            capsule(ctx, i, grow=-bar_geom(i)[5] * 0.08)
+            g = cairo.LinearGradient(*P(0, 0), *P(326, 307))
+            g.add_color_stop_rgb(0, 1.0, 0.8, 0.87)
+            g.add_color_stop_rgb(1, 0.97, 0.62, 0.74)
+            ctx.set_source(g)
+            ctx.fill()
     tones = [((0.92, 0.32, 0.52), (1.0, 0.66, 0.78), (1.0, 0.94, 0.96)), ((0.95, 0.5, 0.65), (1.0, 0.8, 0.87), (1, 1, 1)), ((0.85, 0.22, 0.45), (0.98, 0.55, 0.7), (1.0, 0.88, 0.92))]
     # pack blossoms into the bars, biggest first, so the flowers themselves draw the mark
     placed = []
-    for sz in (24, 20, 16, 13, 10):
+    for sz in ((24, 20, 16, 13, 10) if k == 1 else (24 * k, 20 * k, 16 * k, 13 * k, 10 * k)):
         for _ in range(1400):
             x, y = R.uniform(0, CW - 1), R.uniform(0, CH - 1)
             d = D_ALL[int(y), int(x)]
-            if d > -sz * 0.95:
+            if d > -sz * (0.95 if k == 1 else 0.55):
                 continue
             if any((x - px) ** 2 + (y - py) ** 2 < ((sz + ps) * 0.62) ** 2 for px, py, ps in placed):
                 continue
@@ -581,7 +589,27 @@ def save(img, name):
 
 
 IN_USE = ['spring', 'pointillism', 'impressionism']  # the others can still be drawn by name
+BOLD = 2.2  # how much bigger the detail is in the bold versions
+
+
+def save_bold(img, name):
+    """Bold versions for small logos (sidebar, favicon, app icon): bigger blossoms, dots and strokes,
+    because fine detail turns to mush when the whole logo is a few dozen pixels across."""
+    a8 = (np.clip(img, 0, 1) * 255).astype(np.uint8)
+    Image.fromarray(a8, 'RGBA').save(os.path.join(OUT, f'{name}-b.webp'), quality=92, method=6)
+    for i in range(3):
+        part = a8.copy()
+        part[..., 3] = (part[..., 3] * (LABEL == i)).astype(np.uint8)
+        Image.fromarray(part, 'RGBA').save(os.path.join(OUT, f'{name}-{i}-b.webp'), quality=92, method=6)
+    print('drew bold', name, flush=True)
+
 
 if __name__ == '__main__':
-    for name in sys.argv[1:] or IN_USE:
-        save(STYLES[name](), name)
+    args = sys.argv[1:]
+    if args and args[0] == '--bold':  # python3 tools/logo-art/marks.py --bold [style ...]
+        for name in args[1:] or IN_USE:
+            R = np.random.default_rng(101)
+            save_bold(STYLES[name](k=BOLD if name != 'spring' else 1.6), name)
+    else:
+        for name in args or IN_USE:
+            save(STYLES[name](), name)

@@ -20,23 +20,26 @@ def spring_art():
     """The Spring logo without its twig (dark specks between the blossoms look like dirt on white)."""
     sys.path.insert(0, HERE)
     import marks
-    return Image.fromarray((np.clip(marks.spring(twig=False), 0, 1) * 255).astype(np.uint8), 'RGBA')
+
+    marks.R = np.random.default_rng(101)
+    # the bold Spring (bigger blossoms on a soft pink base): fine detail turns to mush at icon size
+    return Image.fromarray((np.clip(marks.spring(twig=False, k=1.6), 0, 1) * 255).astype(np.uint8), 'RGBA')
 
 
 ART = spring_art()
 
 
-def icon(size, mark_share, name):
+def icon(size, mark_share, name, bg=BG):
     """mark_share: how much of the icon's width the three bars take up (the petals spill a little past them)."""
     art = ART.copy()
     k = size * mark_share / (MARK_W * UNIT)  # scale so the bars are the right width
     art = art.resize((round(art.width * k), round(art.height * k)), Image.LANCZOS)
-    canvas = Image.new('RGBA', (size, size), BG)
+    canvas = Image.new('RGBA', (size, size), bg)
     # centre the bars themselves (not the padded picture), nudged up a touch as the old icon was
     bx = (size - MARK_W * UNIT * k) / 2 - PAD * UNIT * k
     by = (size - MARK_H * UNIT * k) / 2 - PAD * UNIT * k - size * 0.01
     canvas.alpha_composite(art, (round(bx), round(by)))
-    canvas.convert('RGB').save(os.path.join(OUT, name), optimize=False)
+    (canvas if bg[3] < 255 else canvas.convert('RGB')).save(os.path.join(OUT, name), optimize=False)
     print('made', name)
 
 
@@ -60,8 +63,11 @@ def monochrome(size, mark_share, name):
     print('made', name)
 
 
-icon(512, 0.66, 'icon-512.png')
-icon(192, 0.66, 'icon-192.png')
-icon(180, 0.66, 'apple-touch-icon.png')  # iPhone/iPad home screen
-icon(512, 0.54, 'icon-maskable-512.png')  # Android crops this to a circle/squircle: keep the mark inside the safe zone
+CLEAR = (0, 0, 0, 0)
+# Plain icons: just the logo, no background. Android's splash screen shows these on the app's own
+# background colour, and the install prompt and notifications use them too.
+icon(512, 0.8, 'icon-512.png', CLEAR)
+icon(192, 0.8, 'icon-192.png', CLEAR)
+icon(180, 0.68, 'apple-touch-icon.png')  # iPhone/iPad home screen (iOS can't show a clear background)
+icon(512, 0.56, 'icon-maskable-512.png')  # the home-screen icon on Android, on white; Android crops this to a circle/squircle: keep the mark inside the safe zone
 monochrome(512, 0.54, 'icon-monochrome-512.png')  # Android themed icons

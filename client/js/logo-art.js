@@ -20,7 +20,8 @@ export const HOLD = 3.4; // seconds each style is on show
 const STAGGER = 0.16; // seconds between bars as a style ripples in
 const FADE = 0.55; // seconds for one bar to change
 
-const url = (name, bar, small) => new URL(`../assets/logo-art/${name}-${bar}${small ? '-s' : ''}.webp`, import.meta.url).href;
+// size: 'b' bold (small logos: bigger blossoms, dots and strokes so they don't turn to mush), 's' half size, '' full
+const url = (name, bar, size) => new URL(`../assets/logo-art/${name}-${bar}${size ? '-' + size : ''}.webp`, import.meta.url).href;
 const f2 = (n) => Math.round(n * 100) / 100;
 
 // One small clock moves every living logo on the page. Between changes nothing is animating at all,
@@ -102,7 +103,7 @@ export function livingLogo({ size, label = 'Atelier', start = 0, skip = 0, cls =
   startClock();
   const set = only ? ART.filter(([name]) => only.includes(name)) : ART;
   const n = set.length;
-  const small = !size || size <= 160;
+  const tier = !size || size <= 72 ? 'b' : size <= 160 ? 's' : '';
   let first = ((start % n) + n) % n;
   if (keep) {
     try {
@@ -117,7 +118,7 @@ export function livingLogo({ size, label = 'Atelier', start = 0, skip = 0, cls =
   for (let bar = 0; bar < 3; bar++) {
     for (let k = 0; k < n; k++) {
       // each bar changes a beat after the one before, so a new style ripples across the mark
-      imgs += `<img data-k="${k}"${k === first ? ' class="on"' : ''} style="transition-delay:${f2(bar * STAGGER)}s" src="${url(set[k][0], bar, small)}" alt="" decoding="async" draggable="false">`;
+      imgs += `<img data-k="${k}"${k === first ? ' class="on"' : ''} style="transition-delay:${f2(bar * STAGGER)}s" src="${url(set[k][0], bar, tier)}" alt="" decoding="async" draggable="false">`;
     }
   }
   const box = size ? ` style="width:${size}px;height:${Math.round((size * 307) / 326)}px"` : '';
@@ -130,14 +131,14 @@ export function livingLogo({ size, label = 'Atelier', start = 0, skip = 0, cls =
  * @param {'spring'|'pointillism'|'impressionism'} [style='spring']
  */
 export function styledMark(style = 'spring', cls = 'logo-mark') {
-  const src = new URL(`../assets/logo-art/${style}-s.webp`, import.meta.url).href;
+  const src = new URL(`../assets/logo-art/${style}-b.webp`, import.meta.url).href;
   return `<svg class="${cls}" viewBox="0 0 326 307" overflow="visible" aria-hidden="true"><image href="${src}" x="-40" y="-40" width="406" height="387"/></svg>`;
 }
 
 /** Fetch the styles ahead of time so the first change doesn't show an empty bar. */
-export function preloadLogoArt(small = false) {
+export function preloadLogoArt(tier = 's') {
   const all = [];
-  for (const [name] of ART) for (let bar = 0; bar < 3; bar++) all.push(url(name, bar, small));
+  for (const [name] of ART) for (let bar = 0; bar < 3; bar++) all.push(url(name, bar, tier));
   return Promise.all(all.map((src) => new Promise((done) => {
     const i = new Image();
     i.onload = i.onerror = done;

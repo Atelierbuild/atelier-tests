@@ -27,7 +27,7 @@ const PRERENDER = ['/', '/index.html', '/projects.html', '/gallery.html', '/disc
 // to open it full screen when it's added to the Home Screen.
 const APP_TAGS = [
   '<link rel="manifest" href="/manifest.webmanifest">',
-  '<link rel="apple-touch-icon" href="/assets/app/apple-touch-icon.png?v=spring2">',
+  '<link rel="apple-touch-icon" href="/assets/app/apple-touch-icon.png?v=spring3">',
   '<meta name="apple-mobile-web-app-capable" content="yes">',
   '<meta name="mobile-web-app-capable" content="yes">',
   '<meta name="apple-mobile-web-app-title" content="Atelier">',

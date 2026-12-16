@@ -1162,3 +1162,13 @@
     transition: none;
   }
 }
+
+/* The living logo above the hero headline */
+.lp-hero-mark {
+  height: 98px;
+  margin: 0 0 22px;
+}
+@media (max-width: 760px) {
+  .lp-hero-mark { height: 70px; margin-bottom: 16px; }
+  .lp-hero-mark svg { width: 74px; height: auto; }
+}

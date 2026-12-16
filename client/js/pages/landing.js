@@ -1,3 +1,4 @@
+import { livingLogo } from '../logo-art.js';
 // Landing page: nav, hero rotator, product tour, roles marquee and live works from the gallery.
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -137,3 +138,7 @@ fetch('/api/works?sort=popular')
 $$('[data-rail]').forEach((b) =>
   b.addEventListener('click', () => $('#lp-rail').scrollBy({ left: Number(b.dataset.rail) * 640, behavior: 'smooth' }))
 );
+
+// ---- Hero: the living logo, turning through art styles ----
+const mark = document.getElementById('lp-mark');
+if (mark) mark.innerHTML = livingLogo({ size: 104, label: 'Atelier' });

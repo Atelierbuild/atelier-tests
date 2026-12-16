@@ -35,6 +35,14 @@ const APP_TAGS = [
   // Register the service worker from every page, signed in or not, once the page has loaded.
   "<script>if('serviceWorker' in navigator)addEventListener('load',function(){navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(function(){})})</script>",
 ].join('\n    ');
+// The loading screen: the first app page of each visit (opening the app, the Mac app or the home
+// screen app) starts hidden behind the living logo; layout.js shows the page once it's ready.
+// If anything goes wrong the page shows itself after a few seconds anyway.
+const BOOT_TAGS = [
+  '<style>html.booting body>*:not(.boot-splash){visibility:hidden!important}.boot-splash{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;align-content:center;gap:18px;background:var(--bg,#0b0b0d);transition:opacity .45s ease}.boot-splash.out{opacity:0;pointer-events:none}.boot-splash b{font:800 22px/1 Nunito,Inter,sans-serif;letter-spacing:-.02em;color:var(--ink,#f4f4f5)}</style>',
+  "<script>try{if(!sessionStorage.getItem('atl-booted')){document.documentElement.classList.add('booting');setTimeout(function(){document.documentElement.classList.remove('booting')},6000)}}catch(e){}</script>",
+].join('\n    ');
+const NO_BOOT = new Set(['landing.html', 'login.html', 'dossier.html', 'new-project.html', '_logo-lab.html', 'offline.html', '404.html', 'pricing.html', 'public.html', 'invite.html', 'help.html']);
 const SPECULATION = JSON.stringify({
   prerender: [{ where: { or: PRERENDER.map((p) => ({ href_matches: p })) }, eagerness: 'moderate' }],
   prefetch: [{ where: { and: [{ href_matches: '/*.html' }, { not: { href_matches: '/login.html' } }] }, eagerness: 'moderate' }],
@@ -84,7 +92,7 @@ function createStatic(CLIENT_DIR) {
       const entry = path.join(CLIENT_DIR, m[1].slice(prefix.length));
       for (const d of closure(entry)) preloads.push(`<link rel="modulepreload" href="${toUrl(d)}">`);
     }
-    const extra = [...new Set(preloads)].join('\n    ') + `\n    <script type="speculationrules">${SPECULATION}</script>` + `\n    ${APP_TAGS}`;
+    const extra = [...new Set(preloads)].join('\n    ') + `\n    <script type="speculationrules">${SPECULATION}</script>` + `\n    ${APP_TAGS}` + (NO_BOOT.has(path.basename(file)) ? '' : `\n    ${BOOT_TAGS}`);
     html = html.replace('</head>', `    ${extra}\n  </head>`);
     pages.set(file, html);
     return html;

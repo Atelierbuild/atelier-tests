@@ -1,6 +1,7 @@
 // App shell: sidebar, topbar, notifications, create menu and ⌘K command palette.
 import { api } from './api.js';
 import { icon, LOGO_SVG } from './icons.js';
+import { livingLogo, styledMark, STYLES, HOLD } from './logo-art.js';
 import { initCalls } from './calls.js';
 import { initPWA } from './pwa.js';
 import { setOfflineUser, syncAll, clearOffline } from './offline-store.js';
@@ -133,7 +134,7 @@ function renderSidebar(active) {
         : ''
     }
     <div class="sb-top">
-      <a class="brand" href="/" aria-label="Atelier home">${LOGO_SVG}<span>Atelier</span></a>
+      <a class="brand" href="/" aria-label="Atelier home">${brandMark()}<span>Atelier</span></a>
       <button class="icon-btn" id="rail-toggle" aria-label="Collapse sidebar" data-tip="Toggle sidebar">${icon('sidebar')}</button>
     </div>
     ${
@@ -623,3 +624,42 @@ export function openPalette(initial = '') {
   input.focus();
   search();
 }
+
+// ---------- The logo in the sidebar ----------
+// Spring pages wear the Spring mark and Storm the Cyber sigilism one; everywhere else the plain mark.
+function brandMark() {
+  const p = location.pathname;
+  if (p.startsWith('/spring')) return styledMark('spring');
+  if (p.startsWith('/storm')) return styledMark('cyber');
+  return LOGO_SVG;
+}
+
+// ---------- Loading screen ----------
+// The first app page of a visit starts hidden (the <head> decides, see server/static.js); show the
+// living logo until the page has loaded, at least long enough to see it change once, then reveal.
+(function bootSplash() {
+  const root = document.documentElement;
+  if (!root.classList.contains('booting') || !document.body) return;
+  const el = document.createElement('div');
+  el.className = 'boot-splash';
+  el.setAttribute('role', 'status');
+  el.setAttribute('aria-label', 'Loading Atelier');
+  el.innerHTML = livingLogo({ size: 112, label: '', start: Math.floor(Math.random() * STYLES.length), skip: HOLD - 1.2 }) + '<b aria-hidden="true">Atelier</b>';
+  document.body.appendChild(el);
+  let shown = false;
+  const reveal = () => {
+    if (shown) return;
+    shown = true;
+    setTimeout(() => {
+      root.classList.remove('booting');
+      el.classList.add('out');
+      try {
+        sessionStorage.setItem('atl-booted', '1');
+      } catch {}
+      setTimeout(() => el.remove(), 500);
+    }, Math.max(0, 1500 - performance.now()));
+  };
+  if (document.readyState === 'complete') reveal();
+  else addEventListener('load', reveal, { once: true });
+  setTimeout(reveal, 4000); // a slow image shouldn't keep anyone waiting
+})();

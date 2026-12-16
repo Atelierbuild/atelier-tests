@@ -233,10 +233,11 @@ export function initCanvas(stage, opts) {
     dirty = false;
     savePromise = opts
       .save(payload())
-      .then(() => {
+      .then((r) => {
         if (dirty) return;
-        saveState = 'saved';
-        opts.onSaveState('saved', new Date().toISOString());
+        // { offline: true }: kept on this device, sent up when the connection is back.
+        saveState = r && r.offline ? 'offline' : 'saved';
+        opts.onSaveState(saveState, new Date().toISOString());
       })
       .catch(() => {
         dirty = true;

@@ -117,6 +117,9 @@ app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found.' }));
 // Pages are rewritten to load versioned, long-cached scripts and styles (see static.js).
 const { createStatic } = require('./static');
 const front = createStatic(CLIENT_DIR);
+// The Mac app: always the newest build (published by the "Mac app" GitHub workflow).
+const MAC_DOWNLOAD = process.env.DESKTOP_MAC_URL || 'https://github.com/Atelierbuild/atelier-tests/releases/download/mac-latest/Atelier-mac.dmg';
+app.get('/download/mac', (req, res) => res.redirect(302, MAC_DOWNLOAD));
 // "/" is the landing page for visitors and the Home dashboard for signed-in users.
 app.get(['/', '/index.html'], (req, res) => {
   res.setHeader('Vary', 'Cookie');

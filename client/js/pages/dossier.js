@@ -10,24 +10,36 @@ import { initCanvas } from '../canvas.js';
 import { dossierPreviewSvg, toPreview } from '../dossier-preview.js';
 import { runStorm } from '../storm-client.js';
 import { exportDossierPdf } from '../dossier-export.js';
+import { cachedGet, setOfflineUser, loadPage, savePage, keepDossier, syncAll, onSynced, isOffline } from '../offline-store.js';
 
 const taskId = Number(params().task);
 const root = $('#root');
 if (!taskId) location.replace('/projects.html');
 
 let me = null;
+let projectInfo = null;
 let dossier = null; // { task, initialized, pages, templates }
 let members = [];
 let templates = [];
 
 try {
-  me = (await api.get('/auth/me')).user;
+  // Each of these falls back to the copy on this device when there's no connection.
+  me = (await cachedGet('/auth/me')).user;
   if (!me) throw Object.assign(new Error('auth'), { status: 401 });
-  dossier = await api.get(`/tasks/${taskId}/dossier`);
-  const [proj, tpl] = await Promise.all([api.get(`/projects/${dossier.task.project_id}`), api.get('/dossier/templates').catch(() => ({ templates: [] }))]);
-  members = proj.project.members;
+  setOfflineUser(me.id);
+  dossier = await cachedGet(`/tasks/${taskId}/dossier`, `dossier:${taskId}`);
+  const [proj, tpl] = await Promise.all([
+    cachedGet(`/projects/${dossier.task.project_id}`).catch(() => ({ project: { members: [] } })),
+    cachedGet('/dossier/templates').catch(() => ({ templates: [] })),
+  ]);
+  members = proj.project.members || [];
   templates = tpl.templates;
+  projectInfo = proj.project;
 } catch (e) {
+  if (isOffline(e)) {
+    root.innerHTML = `<div class="init"><div class="init-inner"><h1>You’re offline</h1><p class="sub">This dossier isn’t saved on this device yet. Open it once while you’re online, and it’ll be here next time.</p><a class="btn btn-dark mt-16" href="/offline.html">Dossiers on this device</a></div></div>`;
+    throw e;
+  }
   if (e.status === 401 || e.message === 'auth') location.replace(`/login.html?next=${encodeURIComponent(location.pathname + location.search)}`);
   root.innerHTML = `<div class="init"><div class="init-inner"><h1>Can’t open this dossier</h1><p class="sub">${esc(e.message)}</p><a class="btn btn-dark mt-16" href="/projects.html">Back to projects</a></div></div>`;
   throw e;
@@ -401,7 +413,23 @@ async function openCanvas(id) {
   pageId = id || Number(localStorage.getItem(`atelier.page.${taskId}`)) || dossier.pages[0].id;
   if (!dossier.pages.some((p) => p.id === pageId)) pageId = dossier.pages[0].id;
   localStorage.setItem(`atelier.page.${taskId}`, pageId);
-  const { page } = await api.get(`/dossier/pages/${pageId}`);
+  let page;
+  try {
+    page = await loadPage(pageId);
+  } catch (e) {
+    if (!isOffline(e)) throw e;
+    toast(e.message);
+    // Fall back to a page that is on this device.
+    for (const p of dossier.pages) {
+      if (p.id === pageId) continue;
+      try {
+        page = await loadPage(p.id);
+        pageId = p.id;
+        break;
+      } catch {}
+    }
+    if (!page) return;
+  }
   stage.innerHTML = '';
   canvas && canvas.destroy();
   canvas = initCanvas(stage, {
@@ -409,7 +437,7 @@ async function openCanvas(id) {
     pageId,
     me,
     viewKey: `atelier.view.${pageId}`,
-    save: (data) => api.put(`/dossier/pages/${pageId}`, { data }),
+    save: (data) => savePage(pageId, taskId, data),
     onSaveState: setSaveState,
     onCommentPlace: (pt) => {
       pendingPin = pt;
@@ -427,8 +455,46 @@ async function openCanvas(id) {
   $('#page-btn').addEventListener('click', (e) => pageMenu(e.currentTarget, page));
   stage.querySelector('#give-feedback')?.addEventListener('click', () => (location.href = '/help.html#feedback'));
   await loadComments();
-  setSaveState('saved', page.updated_at);
+  setSaveState(page.pending ? 'offline' : 'saved', page.updated_at);
+  updateOfflineBar(page.fromDevice);
+  // Keep this dossier on the device for next time (quietly).
+  if (!page.fromDevice) keepDossier(taskId, dossier, { projectName: projectInfo?.name, projectColor: projectInfo?.color }).catch(() => {});
 }
+
+// ---------- Offline ----------
+function updateOfflineBar(fromDevice) {
+  let bar = $('#offline-bar');
+  const off = !navigator.onLine || fromDevice;
+  if (!off) return bar && bar.remove();
+  if (!bar) {
+    stage.insertAdjacentHTML('beforeend', `<div class="offline-bar" id="offline-bar" role="status">${icon('cloudOff', 'icon-sm')}<span>Offline · your changes are saved on this device</span></div>`);
+  }
+}
+window.addEventListener('offline', () => updateOfflineBar(true));
+window.addEventListener('online', async () => {
+  $('#offline-bar')?.remove();
+  await canvas?.flush();
+  const n = await syncAll();
+  if (n) {
+    toast('Back online. Your changes are synced.');
+    setSaveState('saved', new Date().toISOString());
+  }
+  loadComments();
+});
+// Someone changed a page while you were offline: their version stays, yours becomes a copy.
+onSynced(async (ev) => {
+  if (ev.kind === 'synced' && ev.pageId === pageId) setSaveState('saved', new Date().toISOString());
+  if (ev.kind !== 'copied' || ev.taskId !== taskId) return;
+  dossier = await api.get(`/tasks/${taskId}/dossier`);
+  if (ev.pageId === pageId) await openCanvas(pageId);
+  openModal({
+    title: 'Your offline edits were kept',
+    subtitle: `“${ev.name}” was changed by someone else while you were offline. Their version stays on that page, and your edits are on a new page: “${ev.name} (offline copy)”.`,
+    confirm: 'Open my copy',
+    onConfirm: () => openCanvas(ev.newPageId),
+  });
+});
+syncAll();
 
 function setSaveState(state, when) {
   const el = $('#save-state');
@@ -439,6 +505,8 @@ function setSaveState(state, when) {
       ? `${icon('refresh', 'icon-sm')}<span>Saving…</span>`
       : state === 'error'
       ? `${icon('x', 'icon-sm')}<span>Not saved, retrying</span>`
+      : state === 'offline'
+      ? `${icon('cloudOff', 'icon-sm')}<span>Saved on this device</span>`
       : `${icon('check', 'icon-sm')}<span>Saved${when ? ' · ' + timeAgo(when) : ''}</span>`;
 }
 
@@ -524,7 +592,8 @@ async function loadComments() {
     canvas.setPins(comments);
     if (sidePanel === 'comments') showComments();
   } catch (e) {
-    handleError(e);
+    if (isOffline(e)) comments = []; // comments need a connection
+    else handleError(e);
   }
 }
 

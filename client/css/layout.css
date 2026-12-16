@@ -2153,3 +2153,35 @@ html.in-call, html.in-call body { overflow: hidden; }
     transition: none;
   }
 }
+
+/* ---------- Inside the Mac app ----------
+   The window's red/yellow/green buttons sit over the top-left corner, and the top of the
+   window is what you drag it by. (Only applies in the Mac app.) */
+html.in-mac-app .sidebar {
+  padding-top: 40px;
+}
+html.in-mac-app .sb-top,
+html.in-mac-app .topbar,
+html.in-mac-app .dz-top,
+html.in-mac-app .dm-list-head,
+html.in-mac-app .dm-head {
+  -webkit-app-region: drag;
+}
+html.in-mac-app :is(.sb-top, .topbar, .dz-top, .dm-list-head, .dm-head) :is(a, button, input, select, textarea, [role='button'], .avatar, .crumbs a, label) {
+  -webkit-app-region: no-drag;
+}
+html.in-mac-app .dz-top {
+  padding-left: 84px;
+}
+html.in-mac-app .app.collapsed .sidebar {
+  padding-top: 44px;
+}
+html.in-mac-app .app.bare .dm-list-head,
+html.in-mac-app .app.no-sidebar .topbar {
+  padding-top: 28px;
+}
+@media (max-width: 760px) {
+  html.in-mac-app .topbar {
+    padding-left: 84px;
+  }
+}

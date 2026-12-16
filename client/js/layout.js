@@ -3,7 +3,8 @@ import { api } from './api.js';
 import { icon, LOGO_SVG } from './icons.js';
 import { initCalls } from './calls.js';
 import { initPWA } from './pwa.js';
-import { $, esc, avatar, openMenu, closeMenu, timeAgo, openModal, handleError } from './ui.js';
+import { setOfflineUser, syncAll, clearOffline } from './offline-store.js';
+import { $, esc, avatar, openMenu, closeMenu, timeAgo, openModal, handleError, toast } from './ui.js';
 
 const NAV = [
   { key: 'home', label: 'Home', icon: 'home', href: '/', open: true },
@@ -85,6 +86,9 @@ export async function mountShell(opts = {}) {
   // Installable app + notifications (registers the service worker for everyone).
   initPWA(currentUser);
   if (currentUser) {
+    // Offline dossier edits go up as soon as Atelier opens with a connection.
+    setOfflineUser(currentUser.id);
+    syncAll().then((n) => n && toast(n === 1 ? 'Your offline changes are synced' : `${n} pages of offline changes are synced`)).catch(() => {});
     // Calls can ring you on any page.
     initCalls(currentUser);
     refreshCounts();
@@ -308,6 +312,7 @@ export function cacheUser(user) {
 
 async function signOut() {
   cacheUser(null);
+  await clearOffline(); // dossiers kept on this device belong to you; don't leave them behind
   await api.post('/auth/logout');
   location.href = '/login.html';
 }
@@ -323,6 +328,12 @@ export async function refreshCounts() {
       b.hidden = !unread_messages;
       b.textContent = unread_messages > 9 ? '9+' : unread_messages;
     });
+    // The app icon shows the count too: the Dock (Mac app) or the home-screen icon (installed app).
+    const total = (unread || 0) + (unread_messages || 0);
+    window.atelierDesktop?.setUnread(total);
+    if ('setAppBadge' in navigator && !window.atelierDesktop) {
+      (total ? navigator.setAppBadge(total) : navigator.clearAppBadge()).catch(() => {});
+    }
   } catch {
     /* counts are best effort */
   }

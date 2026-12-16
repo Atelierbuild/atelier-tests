@@ -196,10 +196,21 @@ async function renderPush() {
 
   const app = $('#app-install');
   if (!app) return;
+  const onMac = /Macintosh|Mac OS X/.test(navigator.userAgent) && navigator.maxTouchPoints < 2;
+  const macRow = onMac && !window.atelierDesktop
+    ? `<div class="push-row mt-8"><span class="push-ic">${icon('download')}</span><span class="grow"><strong>Atelier for Mac</strong><span>Its own app with a Dock badge, a menu bar icon and ⌥⌘A to open it from anywhere.</span></span><a class="btn btn-dark btn-sm" href="/download/mac">Download</a></div>
+       <p class="tiny muted mt-8">First time you open it, macOS may say it can’t verify the app: go to System Settings → Privacy &amp; Security and click <strong>Open Anyway</strong>. You only do this once.</p>`
+    : '';
+  if (window.atelierDesktop) {
+    const info = await window.atelierDesktop.info().catch(() => ({}));
+    app.innerHTML = `<p class="tiny muted">${icon('check', 'icon-sm')} You’re using Atelier for Mac${info.version ? ` (version ${esc(info.version)})` : ''}. Press ${esc(info.shortcut || '⌥⌘A')} to open it from anywhere.</p>`;
+    return;
+  }
   if (isStandalone()) app.innerHTML = `<p class="tiny muted">${icon('check', 'icon-sm')} You’re using the Atelier app.</p>`;
   else if (isIOS) app.innerHTML = `<button type="button" class="btn btn-light btn-sm" id="install-ios">${icon('download', 'icon-sm')} Add Atelier to your Home Screen</button>`;
   else if (canInstallNow()) app.innerHTML = `<button type="button" class="btn btn-light btn-sm" id="install-app">${icon('download', 'icon-sm')} Install the Atelier app</button>`;
   else app.innerHTML = '';
+  app.insertAdjacentHTML('beforeend', macRow);
   $('#install-ios')?.addEventListener('click', showIOSGuide);
   $('#install-app')?.addEventListener('click', async () => (await installNow()) && renderPush());
 }
@@ -272,6 +283,7 @@ function bind() {
   });
   $('#logout').addEventListener('click', async () => {
     sessionStorage.removeItem('atelier.me');
+    await (await import('../offline-store.js')).clearOffline();
     await api.post('/auth/logout');
     location.href = '/';
   });

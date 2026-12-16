@@ -2182,3 +2182,33 @@ html[data-theme='dark'] .fmt-pick .tc-sw[class*='tc-'] {
     opacity: 0.3;
   }
 }
+
+/* ---------- Offline ---------- */
+.offline-bar {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  z-index: 22;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  transform: translateX(-50%);
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 10px 26px -12px rgba(0, 0, 0, 0.5);
+  animation: dzSheetUp 0.35s ease;
+}
+.save-state.offline {
+  color: #f59e0b;
+}
+@media (max-width: 760px) {
+  .offline-bar {
+    top: 52px;
+    font-size: 12px;
+  }
+}

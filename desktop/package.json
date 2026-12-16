@@ -1,0 +1,72 @@
+{
+  "name": "atelier-desktop",
+  "productName": "Atelier",
+  "version": "1.0.0",
+  "description": "Atelier for Mac",
+  "main": "main.js",
+  "private": true,
+  "author": "Atelier Productions",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --mac --universal --dir --publish never && bash build/package-mac.sh"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "ng.atlcandela.atelier",
+    "productName": "Atelier",
+    "copyright": "\u00a9 Atelier Productions",
+    "files": [
+      "main.js",
+      "preload.js",
+      "assets/**"
+    ],
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "mac": {
+      "category": "public.app-category.productivity",
+      "icon": "build/icon.png",
+      "identity": null,
+      "hardenedRuntime": false,
+      "darkModeSupport": true,
+      "minimumSystemVersion": "12.0",
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "artifactName": "Atelier-mac.${ext}",
+      "extendInfo": {
+        "NSCameraUsageDescription": "Atelier uses your camera for video calls.",
+        "NSMicrophoneUsageDescription": "Atelier uses your microphone for calls and voice messages."
+      }
+    },
+    "dmg": {
+      "title": "Atelier",
+      "iconSize": 112,
+      "window": {
+        "width": 540,
+        "height": 380
+      },
+      "contents": [
+        {
+          "x": 140,
+          "y": 190
+        },
+        {
+          "x": 400,
+          "y": 190,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    }
+  }
+}

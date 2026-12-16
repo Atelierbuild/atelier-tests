@@ -107,6 +107,7 @@ function incoming(call) {
   document.body.appendChild(el);
   requestAnimationFrame(() => el.classList.add('in'));
   ringing.set(call.id, el);
+  window.atelierDesktop?.attention(); // Mac app: bounce the Dock icon
   if (!current) ringtone(true);
   el.querySelector('[data-decline]').addEventListener('click', () => {
     stopRinging(call.id);

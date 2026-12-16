@@ -1,0 +1,61 @@
+# Builds Atelier for Mac on GitHub's Mac machines and publishes it on the "Atelier for Mac"
+# release page, whenever the app's code changes (or when started by hand from the Actions tab).
+# The download link always points to the newest build:
+#   https://github.com/Atelierbuild/atelier-tests/releases/download/mac-latest/Atelier-mac.dmg
+name: Mac app
+
+on:
+  push:
+    branches: [main]
+    paths: ['desktop/**', '.github/workflows/mac-app.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mac-app
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Install
+        working-directory: desktop
+        run: npm ci
+
+      - name: Number this build
+        working-directory: desktop
+        run: npm version "1.0.${{ github.run_number }}" --no-git-tag-version
+
+      - name: Build, sign (ad-hoc) and package
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm run dist
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view mac-latest >/dev/null 2>&1; then
+            gh release create mac-latest --title "Atelier for Mac" --notes-file - <<'NOTES'
+          Download **Atelier-mac.dmg**, open it, and drag Atelier into Applications.
+
+          The first time you open it, macOS says it can't verify the app (it isn't signed with a paid Apple Developer ID yet). Open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway**. You only do this once.
+
+          Works on Apple Silicon and Intel Macs, macOS 12 or later.
+          NOTES
+          fi
+          gh release upload mac-latest desktop/dist/Atelier-mac.dmg desktop/dist/Atelier-mac.zip --clobber
+          gh release edit mac-latest --title "Atelier for Mac (build 1.0.${{ github.run_number }})"

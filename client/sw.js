@@ -10,12 +10,47 @@ const VERSION = '__ATELIER_VERSION__';
 const ASSETS = `atelier-assets-${VERSION}`;
 const SHELL = `atelier-shell-${VERSION}`;
 const OFFLINE = '/offline.html';
+const UPLOADS = 'atelier-uploads'; // pictures on boards; kept across deploys, trimmed to the newest
+const MAX_UPLOADS = 300;
+// Screens that work offline. Each is kept along with every file it needs.
+const OFFLINE_SCREENS = ['/dossier.html'];
+
+// Keep a screen and everything it loads (scripts, styles, fonts) for offline use.
+async function keepScreen(path, html) {
+  const shell = await caches.open(SHELL);
+  const assets = await caches.open(ASSETS);
+  if (!html) {
+    const res = await fetch(path, { credentials: 'same-origin' });
+    if (!res.ok) return;
+    html = await res.clone().text();
+    await shell.put(path, res);
+  }
+  const urls = new Set([...html.matchAll(/(?:href|src)="(\/v\/[^"]+)"/g)].map((m) => m[1]));
+  // Styles pull in fonts and pictures of their own.
+  for (const u of [...urls]) {
+    if (!u.endsWith('.css')) continue;
+    try {
+      const css = await (await fetch(u)).text();
+      for (const m of css.matchAll(/url\(["']?(\/v\/[^"')]+)["']?\)/g)) urls.add(m[1]);
+    } catch {}
+  }
+  await Promise.all(
+    [...urls].map(async (u) => {
+      if (await assets.match(u)) return;
+      try {
+        const r = await fetch(u);
+        if (r.ok) await assets.put(u, r);
+      } catch {}
+    })
+  );
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(SHELL)
-      .then((c) => c.addAll([OFFLINE, '/assets/app/icon-192.png', '/assets/app/badge-96.png']))
+      .then((c) => c.addAll(['/assets/app/icon-192.png', '/assets/app/badge-96.png']))
+      .then(() => Promise.all([OFFLINE, ...OFFLINE_SCREENS].map((p) => keepScreen(p).catch(() => {}))))
       .then(() => self.skipWaiting())
   );
 });
@@ -24,7 +59,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('atelier-') && k !== ASSETS && k !== SHELL).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('atelier-') && k !== ASSETS && k !== SHELL && k !== UPLOADS).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -34,7 +69,26 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/uploads/')) return;
+  if (url.pathname.startsWith('/api/')) return;
+
+  // Uploaded pictures never change (random names): keep them so boards show them offline.
+  if (url.pathname.startsWith('/uploads/') && /\.(png|jpe?g|webp|gif|avif)$/i.test(url.pathname)) {
+    event.respondWith(
+      caches.open(UPLOADS).then(async (cache) => {
+        const hit = await cache.match(req);
+        if (hit) return hit;
+        const res = await fetch(req);
+        if (res.ok) {
+          await cache.put(req, res.clone());
+          const keys = await cache.keys();
+          for (const k of keys.slice(0, Math.max(0, keys.length - MAX_UPLOADS))) await cache.delete(k);
+        }
+        return res;
+      })
+    );
+    return;
+  }
+  if (url.pathname.startsWith('/uploads/')) return;
 
   // Versioned files never change: answer from the phone when we have them.
   if (url.pathname.startsWith('/v/')) {
@@ -50,11 +104,25 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Pages: always the latest from the server; the offline page if there's no connection.
+  // Pages: always the latest from the server. With no connection, screens that work offline
+  // (the dossier) open from the copy on this device; anything else shows the offline page.
   if (req.mode === 'navigate') {
+    const screen = OFFLINE_SCREENS.find((p) => url.pathname === p);
     event.respondWith(
-      fetch(req).catch(async () => (await caches.match(OFFLINE)) || new Response('You’re offline.', { headers: { 'Content-Type': 'text/plain' } }))
+      fetch(req)
+        .then((res) => {
+          if (screen && res.ok) {
+            const copy = res.clone();
+            event.waitUntil(copy.text().then((html) => caches.open(SHELL).then((c) => c.put(screen, new Response(html, { headers: res.headers })).then(() => keepScreen(screen, html)))));
+          }
+          return res;
+        })
+        .catch(async () => (screen && (await caches.match(screen, { ignoreSearch: true }))) || (await caches.match(OFFLINE)) || new Response('You’re offline.', { headers: { 'Content-Type': 'text/plain' } }))
     );
+  }
+  else {
+    // Anything else (icons, the manifest…): the network, or what's kept on the device.
+    event.respondWith(fetch(req).catch(async () => (await caches.match(req)) || Response.error()));
   }
 });
 

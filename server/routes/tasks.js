@@ -367,9 +367,15 @@ router.post(
     const t = getTaskOr404(req.params.id);
     assertMember(t.project_id, req.user);
     const name = clean(req.body.name, 60) || `${req.user.name.split(' ')[0]}’s Page`;
+    // A page can start with content (e.g. edits made offline that are kept as a copy).
+    let data = buildTemplate(req.body.template || 'blank');
+    if (req.body.data && Array.isArray(req.body.data.nodes) && Array.isArray(req.body.data.edges)) {
+      if (JSON.stringify(req.body.data).length > 2_000_000) throw httpError(413, 'This page is too large to save.');
+      data = { nodes: req.body.data.nodes, edges: req.body.data.edges };
+    }
     const info = db
       .prepare('INSERT INTO dossier_pages (task_id, name, data, created_by) VALUES (?, ?, ?, ?)')
-      .run(t.id, name, JSON.stringify(buildTemplate(req.body.template || 'blank')), req.user.id);
+      .run(t.id, name, JSON.stringify(data), req.user.id);
     db.prepare('UPDATE tasks SET dossier_initialized = 1 WHERE id = ?').run(t.id);
     res.status(201).json({ page_id: info.lastInsertRowid, pages: pageList(t.id) });
   })
@@ -397,6 +403,11 @@ router.put(
   requireAuth,
   route((req, res) => {
     const { pg } = getPage(req.params.id, req.user);
+    // Syncing edits made offline: if the page changed since that copy was taken, say so
+    // instead of overwriting someone else's work.
+    if (req.body.base !== undefined && req.body.base !== pg.updated_at) {
+      return res.status(409).json({ error: 'This page changed while you were offline.', code: 'conflict', updated_at: pg.updated_at });
+    }
     const updates = {};
     if (req.body.data !== undefined) {
       const json = JSON.stringify(req.body.data);
@@ -414,7 +425,7 @@ router.put(
       ).run({ ...updates, id: pg.id });
       db.prepare("UPDATE tasks SET updated_at = datetime('now') WHERE id = ?").run(pg.task_id);
     }
-    res.json({ ok: true, updated_at: new Date().toISOString() });
+    res.json({ ok: true, updated_at: db.prepare('SELECT updated_at FROM dossier_pages WHERE id = ?').get(pg.id).updated_at });
   })
 );
 

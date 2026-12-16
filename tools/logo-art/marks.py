@@ -468,11 +468,11 @@ def impressionism():
     return img
 
 
-def spring():
+def spring(twig=True):
     s, ctx = surface()
     ctx.set_line_cap(cairo.LINE_CAP_ROUND)
-    # a twig down the middle of each bar
-    for i in range(3):
+    # a twig down the middle of each bar (left out for the app icon, where it reads as dark specks on white)
+    for i in (range(3) if twig else ()):
         a, b, u, n, L, r = bar_geom(i)
         ctx.set_source_rgb(0.3, 0.19, 0.15)
         ctx.set_line_width(r * 0.16)

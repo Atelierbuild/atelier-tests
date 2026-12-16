@@ -626,12 +626,13 @@ export function openPalette(initial = '') {
 }
 
 // ---------- The logo in the sidebar ----------
-// Spring pages wear the Spring mark and Storm the Cyber sigilism one; everywhere else the plain mark.
+// Spring pages wear the Spring mark and Storm the Cyber sigilism one; everywhere else the living
+// logo, turning through its styles (cheap: the graphics chip animates it on its own).
 function brandMark() {
   const p = location.pathname;
   if (p.startsWith('/spring')) return styledMark('spring');
   if (p.startsWith('/storm')) return styledMark('cyber');
-  return LOGO_SVG;
+  return livingLogo({ label: '', cls: 'logo-mark living', hold: 30, keep: 'sidebar', start: Math.floor(Math.random() * STYLES.length) });
 }
 
 // ---------- Loading screen ----------
@@ -644,7 +645,7 @@ function brandMark() {
   el.className = 'boot-splash';
   el.setAttribute('role', 'status');
   el.setAttribute('aria-label', 'Loading Atelier');
-  el.innerHTML = livingLogo({ size: 112, label: '', start: Math.floor(Math.random() * STYLES.length), skip: HOLD - 1.2 }) + '<b aria-hidden="true">Atelier</b>';
+  el.innerHTML = livingLogo({ size: 112, label: '', start: Math.floor(Math.random() * STYLES.length), skip: HOLD - 0.8 }) + '<b aria-hidden="true">Atelier</b>';
   document.body.appendChild(el);
   let shown = false;
   const reveal = () => {

@@ -139,6 +139,6 @@ $$('[data-rail]').forEach((b) =>
   b.addEventListener('click', () => $('#lp-rail').scrollBy({ left: Number(b.dataset.rail) * 640, behavior: 'smooth' }))
 );
 
-// ---- Hero: the living logo, turning through art styles ----
+// ---- Hero: the living logo, turning through its softer styles ----
 const mark = document.getElementById('lp-mark');
-if (mark) mark.innerHTML = livingLogo({ size: 104, label: 'Atelier' });
+if (mark) mark.innerHTML = livingLogo({ size: 104, label: 'Atelier', only: ['spring', 'pointillism', 'impressionism'] });

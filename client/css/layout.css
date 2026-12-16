@@ -2185,3 +2185,7 @@ html.in-mac-app .app.no-sidebar .topbar {
     padding-left: 84px;
   }
 }
+/* the living logo keeps the mark's own shape rather than the plain logo's square box */
+.brand .logo-mark.living {
+  height: auto;
+}

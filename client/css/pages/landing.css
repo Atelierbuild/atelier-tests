@@ -1170,5 +1170,5 @@
 }
 @media (max-width: 760px) {
   .lp-hero-mark { height: 70px; margin-bottom: 16px; }
-  .lp-hero-mark svg { width: 74px; height: auto; }
+  .lp-hero-mark .living-logo { width: 74px !important; height: auto !important; }
 }

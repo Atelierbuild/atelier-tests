@@ -9,15 +9,14 @@
   max-width: 600px;
   margin: 0 auto;
 }
-.storm-hero .badge-icon {
-  display: inline-grid;
-  place-items: center;
-  width: 56px;
-  height: 56px;
-  border-radius: 18px;
-  background: linear-gradient(135deg, #7c3aed, #ec4899);
-  color: #fff;
-  box-shadow: 0 10px 30px rgba(124, 58, 237, 0.3);
+/* Storm's mark: the Atelier logo in Cyber sigilism chrome */
+.storm-hero .storm-mark {
+  display: inline-block;
+  line-height: 0;
+}
+.storm-hero .storm-sigil {
+  width: 84px;
+  height: 79px;
 }
 .storm-hero h1 {
   font-size: 32px;

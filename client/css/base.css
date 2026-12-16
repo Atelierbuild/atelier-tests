@@ -727,9 +727,17 @@ button.chip:hover {
   transform: translateZ(0);
 }
 .lava-goo {
-  /* a little bigger than the card, so blobs leaving the edge don't get a soft rim */
+  /* a little bigger than the card, so blobs leaving the edge don't get a soft rim (−12% each side),
+     and drawn at half size then scaled up 2×: the blobs are soft, so it looks the same, but the
+     filter and the blobs cost a quarter as much to draw on every frame */
   position: absolute;
-  inset: -12%;
+  left: -12%;
+  top: -12%;
+  width: 62%;
+  height: 62%;
+  transform: scale(2);
+  transform-origin: 0 0;
+  will-change: transform;
   filter: url(#lava-goo-m);
 }
 .lava-goo[data-size='s'] { filter: url(#lava-goo-s); }
@@ -747,9 +755,7 @@ button.chip:hover {
   animation-play-state: paused;
   will-change: transform, border-radius;
 }
-.lava-on > .lava i {
-  animation-play-state: running;
-}
+/* the blobs stay paused: lava.js moves them along a few times a second, only while someone's looking */
 /* Blobs rise and sink across the card, passing close enough to merge and split again */
 .lava i:nth-child(1) { width: 46%; left: 6%;  top: 8%;  --dur: 26s; --wob: 9s;  --x1: 8%;   --y1: 55%;  --x2: 22%;  --y2: -10%; }
 .lava i:nth-child(2) { width: 38%; left: 52%; top: 46%; --dur: 21s; --wob: 7s;  --x1: -30%; --y1: -60%; --x2: -8%;  --y2: 20%; }

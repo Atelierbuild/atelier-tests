@@ -3,6 +3,12 @@
 // The colours come from CSS variables on the g-<name> class, so changing the class (e.g.
 // picking another colour in project settings) recolours the lava at once.
 // Blobs only move while they're on screen, and stay still for people who prefer less motion.
+//
+// Keeping it cheap: the gooey look is an SVG filter, which Chromium (and so the Mac app) redraws
+// on the processor for every frame, for every card. So the blobs aren't left to animate at 60
+// frames a second. A small clock moves them 15 times a second (they drift slowly, so it looks the
+// same), and the clock stops while the window is in the background, hidden, or nobody has touched
+// anything for a minute. Then the lava costs nothing.
 (function () {
   var NAMES = ['indigo', 'sunset', 'teal', 'plum', 'rose', 'ember', 'forest', 'aurora', 'crimson', 'lagoon'];
   var RE = new RegExp('(^|\\s)g-(' + NAMES.join('|') + ')(\\s|$)');
@@ -81,7 +87,8 @@
     svg.setAttribute('width', '0');
     svg.setAttribute('height', '0');
     svg.style.position = 'absolute';
-    svg.innerHTML = [['s', 5, 14, -6], ['m', 11, 22, -10], ['l', 18, 26, -12]]
+    // Blur sizes are divided by LOW because the lava is drawn at 1/LOW size (see base.css).
+    svg.innerHTML = [['s', 5 / LOW, 14, -6], ['m', 11 / LOW, 22, -10], ['l', 18 / LOW, 26, -12]]
       .map(function (f) {
         return '<filter id="lava-goo-' + f[0] + '" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">' +
           '<feGaussianBlur in="SourceGraphic" stdDeviation="' + f[1] + '" result="b"/>' +
@@ -92,8 +99,71 @@
     document.body.appendChild(svg);
   }
 
+  // ---------- the clock ----------
+  var FPS = 12;
+  var MAX = 6; // at most this many covers move at once (the biggest on screen); the rest hold still
+  var LOW = 2; // the lava is drawn at half size and scaled up: a quarter of the pixels, same look
+  var IDLE = 60000; // ms without input before the lava rests
+  var clock = 0; // ms of lava time so far; only moves while someone is looking
+  var last = 0;
+  var lastInput = Date.now();
+  var timer = null;
+  var anims = typeof WeakMap === 'function' ? new WeakMap() : null; // host -> its blob animations
+
+  function blobAnims(host) {
+    var a = anims && anims.get(host);
+    if (!a || !a.length || a[0].playState === 'idle') {
+      var layer = host.firstElementChild;
+      a = layer && layer.getAnimations ? layer.getAnimations({ subtree: true }) : [];
+      if (anims) anims.set(host, a);
+    }
+    return a;
+  }
+  function awake() {
+    return document.visibilityState === 'visible' && document.hasFocus() && Date.now() - lastInput < IDLE;
+  }
+  function tick() {
+    var now = performance.now();
+    if (!awake()) return stop();
+    clock += Math.min(now - last, 250);
+    last = now;
+    var hosts = Array.prototype.slice.call(document.querySelectorAll('.lava-on'));
+    if (hosts.length > MAX) {
+      hosts.sort(function (a, b) {
+        return b.offsetWidth * b.offsetHeight - a.offsetWidth * a.offsetHeight;
+      });
+      hosts.length = MAX;
+    }
+    for (var i = 0; i < hosts.length; i++) {
+      var a = blobAnims(hosts[i]);
+      for (var j = 0; j < a.length; j++) a[j].currentTime = clock;
+    }
+  }
+  function go() {
+    if (timer || !awake()) return;
+    last = performance.now();
+    timer = setInterval(tick, 1000 / FPS);
+  }
+  function stop() {
+    clearInterval(timer);
+    timer = null;
+  }
+  function poke() {
+    lastInput = Date.now();
+    go();
+  }
+  ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'].forEach(function (t) {
+    window.addEventListener(t, poke, { passive: true, capture: true });
+  });
+  window.addEventListener('focus', poke);
+  window.addEventListener('blur', stop);
+  document.addEventListener('visibilitychange', function () {
+    document.visibilityState === 'visible' ? poke() : stop();
+  });
+
   function start() {
     addFilters();
+    go();
     scan(document.body);
     new MutationObserver(function (muts) {
       for (var i = 0; i < muts.length; i++) {

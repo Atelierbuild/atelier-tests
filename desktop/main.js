@@ -15,6 +15,11 @@ const HOME = process.env.ATELIER_URL || 'https://atelier.atlcandela.name.ng';
 const ORIGIN = new URL(HOME).origin;
 const SHORTCUT = 'Alt+CommandOrControl+A';
 
+// The app isn't signed with a paid Apple developer certificate, so every new version looks like a
+// different app to macOS, which then asks again and again for the "Atelier Safe Storage" keychain
+// item Chromium uses to encrypt its cookies. Without the keychain there's nothing to ask for.
+app.commandLine.appendSwitch('use-mock-keychain');
+
 let win = null;
 let tray = null;
 let unread = 0;
@@ -35,6 +40,12 @@ function loadBounds() {
   } catch {
     return { width: 1360, height: 880 };
   }
+}
+let boundsTimer = null;
+// Moving or resizing the window fires many times a second: write the position once it settles.
+function saveBoundsSoon() {
+  clearTimeout(boundsTimer);
+  boundsTimer = setTimeout(saveBounds, 600);
 }
 function saveBounds() {
   if (!win || win.isDestroyed() || win.isFullScreen()) return;
@@ -97,8 +108,8 @@ function createWindow() {
       win.hide();
     }
   });
-  win.on('resize', saveBounds);
-  win.on('move', saveBounds);
+  win.on('resize', saveBoundsSoon);
+  win.on('move', saveBoundsSoon);
 }
 
 function show(url) {

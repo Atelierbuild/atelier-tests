@@ -2212,3 +2212,13 @@ html[data-theme='dark'] .fmt-pick .tc-sw[class*='tc-'] {
     font-size: 12px;
   }
 }
+
+/* Mac app: the dossier has its own header (layout.css isn't loaded here), so leave room for the
+   window's red/yellow/green buttons and let the header drag the window like a title bar. */
+html.in-mac-app .dz-top {
+  padding-left: 84px;
+  -webkit-app-region: drag;
+}
+html.in-mac-app .dz-top :is(a, button, input, select, textarea, [role='button'], .avatar, label, .save-state) {
+  -webkit-app-region: no-drag;
+}
